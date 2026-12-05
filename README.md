@@ -39,6 +39,7 @@ git ls-files | grep -Ei '\.(zst|jsonl|parquet|sqlite|duckdb)$|stl-hackathon-2026
 |---|---|
 | `scripts/probe_series.py` | Lists the event types in one VALORANT series feed, with an example of each |
 | `scripts/scan_supplements.py` | Counts ability casts by agent, ability, map and event across all ability supplements (aggregate counts only) |
+| `scripts/meta_overview.py` | Counts valid games per map and team, Cloud9 records and sentinel picks per map from the CSV tables |
 
 ## License
 
