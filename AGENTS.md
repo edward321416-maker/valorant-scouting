@@ -49,7 +49,7 @@ Also:
 | Folder | Owner | What it holds |
 |---|---|---|
 | `pipeline/`, `scripts/` | 봉성현 (`@edward321416-maker`) | data analysis and insights (Python, PyCharm) |
-| `web/`, `design/` | 김준영 | screen design and the web app (WebStorm, Junie) |
+| `web/`, `design/` | 김준영 (`@kimjy5111`) | screen design and the web app (WebStorm, Junie) |
 | `docs/` | both | `data-contract.md` needs both owners to agree |
 | `.github/`, `.githooks/`, root files | 봉성현 | repository setup, data guard |
 
