@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the data guard on the files staged for this commit.
+# Turn it on once per clone:  git config core.hooksPath .githooks
+hook_dir=$(cd "$(dirname "$0")" && pwd) || exit 1
+exec sh "$hook_dir/data-guard.sh" staged

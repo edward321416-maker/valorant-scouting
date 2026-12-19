@@ -1,0 +1,9 @@
+# Code owners are asked for review automatically when a pull request changes their folders.
+# See AGENTS.md ("Folder ownership").
+
+/pipeline/ @edward321416-maker
+/scripts/ @edward321416-maker
+
+# TODO (issue #2): when 김준영's GitHub username is known, replace <username> and uncomment these two lines.
+# /web/ @<username>
+# /design/ @<username>
