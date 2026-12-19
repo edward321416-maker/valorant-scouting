@@ -170,7 +170,7 @@ fi
       echo "file in a new commit: the old commit would still carry it."
       echo "Before pushing: undo the commit(s) (for example git reset --soft <commit before the first bad one>),"
       echo '  git restore --staged "<path>", then commit again.'
-      echo "If it shows up in GitHub Actions, the data is already on GitHub: follow CONTRIBUTING.md, section"
+      echo "If it shows up in GitHub Actions, the data is already on GitHub: follow CONTRIBUTING.md, section 5"
       echo '  "If data was pushed" (git filter-repo, force-push, tell the organizers).'
       ;;
     tree)
