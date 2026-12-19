@@ -4,6 +4,5 @@
 /pipeline/ @edward321416-maker
 /scripts/ @edward321416-maker
 
-# TODO (issue #2): when 김준영's GitHub username is known, replace <username> and uncomment these two lines.
-# /web/ @<username>
-# /design/ @<username>
+/web/ @kimjy5111
+/design/ @kimjy5111
