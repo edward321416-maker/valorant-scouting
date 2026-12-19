@@ -8,10 +8,8 @@ how particular teams work. Cloud9's internal checklist is unknown.
 
 ## When coaches can use the information
 
-The [2026 VCT competition rules](https://cdn.sanity.io/files/dsfx7636/news_live/f600a428dbcb54cff5814750f4c4be2b699d7934.pdf)
-(revised 2025-12-18) and the 2026 Game Changers (GC) season rules (revised 2026-02-28)
-define short windows for communication. Check the relevant event rules in
-[Riot's competition library](https://competitiveops.riotgames.com/en-US/library?GAME=val) before a match.
+The 2026 VCT official competition rules (revised 2025-12-18) and the 2026 Game Changers (GC)
+season rules (revised 2026-02-28) define short windows for communication.
 
 | Window | Decision and constraint |
 |---|---|
@@ -36,11 +34,14 @@ The higher seed chooses A or B. Each ban is mandatory (VCT §4.6.8, GC §10.10.5
 3. B picks map 2. A chooses the starting side.
 4. A bans again, then B bans again. A chooses the starting side on the remaining map.
 
+In a best-of-five, each team bans one map, the teams alternate four picks, and B chooses the
+starting side on the remaining map.
+
 ## Questions for video review
 
 [Liquid's LohaN](https://www.sheepesports.com/articles/liquid-lohan-from-the-start-i-wanted-the-players-to-develop-critical-thinking-in-game-not-just/en)
 described splitting map preparation across coaches. In another August 2025 interview,
-[Karmine Corp's ZE1SH](https://www.sheepesports.com/kr/articles/kc-ze1sh-if-i-had-to-summarize-our-year-so-far-i-d-call-it-the-season-of-frustration/en)
+[Karmine Corp's ZE1SH](https://www.sheepesports.com/us/articles/kc-ze1sh-if-i-had-to-summarize-our-year-so-far-i-d-call-it-the-season-of-frustration/en)
 put much of a coach's influence on attack in the first 25 seconds. That makes the opening a useful
 place to look for repeated decisions. A *default* is the team's usual way to take early map control.
 
@@ -76,6 +77,10 @@ practitioners described several formats for different audiences.
 
 For each tendency, identify the situation, the count out of eligible rounds and an example
 that a coach can locate in the video. Voice calls, strategic intent and scrims are outside the
-starter feed. The [VALORANT Data Portal](https://valorantesports.com/news/riot-games-and-grid-launch-new-valorant-data-portal/)
+starter feed. Official [VALORANT PC replays](https://playvalorant.com/en-us/news/dev/replays-everything-you-need-to-know)
+(released in Patch 11.06 on 2025-09-16) cover only a player's own and friends' matches, stay
+local without sharing, expire after 21 days or a patch, have no 2D overhead view and do not
+supply VCT or GC match files. The
+[VALORANT Data Portal](https://valorantesports.com/news/riot-games-and-grid-launch-new-valorant-data-portal/)
 launched in February 2023 for 30 VCT partner teams and includes access to a team's own practice
 data. That access is separate from the hackathon dataset.

@@ -13,7 +13,10 @@ and the number of eligible rounds or matches behind it. A percentage alone hides
 The brief offers two optional examples. One covers ability use, starting with placeable utility,
 then recon, smokes, stall and flashes. The other covers Operator or Odin purchases, who holds the
 weapon, defensive angles over time and transfers between players. Entrants can combine them or
-choose another scouting question. GRID records the cast, and judges do not require an exact landing point.
+choose another scouting question. Recommended filters include opponent, map, player, agent,
+composition, patch, side, weapon and ability. Optional stretch ideas include counter-strategy
+suggestions and self-scouting Cloud9's own predictable habits. GRID records the cast, and judges
+do not require an exact landing point.
 
 ## Submission checklist
 
@@ -34,8 +37,8 @@ See the [tool resources](https://cloud9.devpost.com/resources) and [build sessio
 
 ## Judging
 
-Stage 1 checks theme fit and meaningful JetBrains use on a pass/fail basis. Stage 2 gives equal
-weight to five criteria, in the order used to break ties.
+Stage 1 checks theme fit and meaningful JetBrains use on a pass/fail basis. Stage 2 weights
+five criteria equally, and Technical implementation breaks ties.
 
 | Criterion | Question for the judges |
 |---|---|
@@ -45,15 +48,12 @@ weight to five criteria, in the order used to break ties.
 | Quality of the idea | What is original about the approach? |
 | Presentation | Can viewers follow the problem, audience, value and complete demonstration? |
 
-If every criterion ties, the judges vote.
-
 ## Calendar
 
 All times use the 24-hour clock. Pacific Time is PST (UTC−8) throughout this period. Korea is 17 hours ahead.
 
 | Milestone | Korea (KST) | Pacific (PT) |
 |---|---|---|
-| Registration and submissions open | 2026-11-18 04:00 | 2026-11-17 11:00 |
 | Build session, 30-minute demo and 15-minute Q&A | 2026-12-10 03:00 | 2026-12-09 10:00 |
 | Office hours | 2026-12-17 06:00 | 2026-12-16 13:00 |
 | Office hours | 2026-12-31 09:00 | 2026-12-30 16:00 |
@@ -78,7 +78,7 @@ roster rows, databases and detailed replay traces out of Git, issues, PRs and pu
 
 - Display the full non-endorsement and trademark boilerplate from [Core Policies](https://developer.riotgames.com/policies/general) prominently in the product, with its actual name. The [repository notice](../../README.md#license) gives the wording. For fan work using Riot assets, include the separate notice in [Legal Jibber Jabber §6](https://www.riotgames.com/en/legal).
 - Keep **VALORANT** out of the app name. Avoid Riot branding in domains and video search tags. Do not imply sponsorship or use Riot logos as product branding.
-- Check each minimap, agent icon and ability graphic against [Riot's asset guidance](https://developer.riotgames.com/docs/valorant#assets). A community API cannot grant additional rights. Use only cleared footage, music and trademarks in the video. Do not republish a match broadcast or someone else's VOD.
+- Check each minimap, agent icon and ability graphic against [Riot's general](https://developer.riotgames.com/policies/general) and [game-specific](https://developer.riotgames.com/policies/game-specific) policies. Riot's VALORANT Public Content Catalog provides icons, text and minimaps for free non-commercial use under Riot policy; a community API cannot grant additional rights. Use only cleared footage, music and trademarks in the video. Do not republish a match broadcast or someone else's VOD.
 - Keep the demo free and exclude betting, gambling and unofficial skill ratings. [Riot's game policy](https://developer.riotgames.com/docs/valorant#game-policy) requires registration for player-facing products even without an official API. Confirm applicability before public release. It also lists pre-match opponent-stat scouting as unapproved. The hackathon brief covers historical pro matches. Do not extend it to ranked-player lookup or assume Riot has granted an exemption.
 
 ## Organizer guidance
@@ -87,11 +87,11 @@ These are paraphrases of Cloud9 Discord announcements and general Q&A in 2026. T
 
 | Date | Clarification |
 |---|---|
-| Nov 18–Dec 5 | Judges can use a password-protected demo. Small aggregate snapshots can support a demo without local data uploads. Organizers discussed showing individual actions in a demo. This repository keeps only aggregates. |
-| Nov 18–Dec 5 | Junie is optional. Shared IDE files help verify tool use. Minimap and icon use depends on Riot policy. |
+| Nov 18–Dec 5 | Judges can use a password-protected demo. Small aggregate snapshots can support a demo without local data uploads. Sending aggregated summaries to an LLM API to write explanations is permitted (keep raw GRID data out of external services). Organizers discussed showing individual actions in a demo; this repository keeps only aggregates. Entrants may submit multiple distinct projects. |
+| Nov 18–Dec 5 | Junie is optional; using another AI tool alongside a JetBrains IDE or Air is permitted. Shared IDE files help verify tool use. Minimap and icon use depends on Riot policy. |
 | Dec 4 | A finding for Cloud9's 2026 VCT or Game Changers team meets the audience requirement. The supplied [coverage](grid-data.md#coverage) includes only the latter for 2026. Do not publish the supplied GRID files. |
-| Dec 7 | No replay files or denser tracking feed were available. Organizers accepted game captures and match clips for demos subject to rights clearance. |
-| Dec 8 | Category 1 continues with unchanged requirements and judging. Findings can also be useful beyond a single roster. |
+| Dec 7 | No replay files or denser tracking feed are available for the hackathon (a project adopted by Cloud9 may assume richer internal data later). GRID omits `player-used-ability` for some abilities (such as Phoenix's ultimate), leaving round-level state changes only. Organizers accepted game captures and match clips for demos subject to responsible rights clearance. |
+| Dec 8 | Category 1 continues with unchanged requirements and judging, judged by Cloud9's VCT team manager (Johnny Pulatie). UI and game-level insights useful beyond a single roster remain valued. |
 | Dec 11 | Entrants may use legally obtained external data if they identify the sources at submission. The team chose [GRID only for matches](data-sources.md). |
 
 ## Previous edition
