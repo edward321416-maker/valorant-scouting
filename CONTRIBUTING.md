@@ -7,7 +7,7 @@
 - **Daily flow:** issue → branch from `main` named `type/<issue#>-slug` → commits → push → pull request with `Closes #<issue>` → review → squash merge.
 - **If data was pushed:** deleting it in a new commit is not enough. Remove it from history with `git filter-repo`, force-push, and tell the organizers.
 - **Log:** add one line to `docs/jetbrains-log.md` whenever you use a JetBrains tool.
-- README, methodology and commit messages are in English. Issue and PR discussion may be in Korean.
+- **Language:** Korean for `docs/research/README.md`, `docs/decisions.md` and `CONTRIBUTING.md`; English for everything else (README, `AGENTS.md`, other docs, code comments, commit messages, PR titles); issue and PR discussion may be in Korean.
 
 ---
 
@@ -20,6 +20,7 @@
 5. [데이터가 올라갔다면 (If data was pushed)](#5-데이터가-올라갔다면-if-data-was-pushed)
 6. [JetBrains 사용 기록 남기기](#6-jetbrains-사용-기록-남기기)
 7. [막혔을 때](#7-막혔을-때)
+8. [문서 위치와 언어](#8-문서-위치와-언어)
 
 처음 보는 말이 나오면 이 표를 보세요.
 
@@ -331,3 +332,12 @@ JetBrains 도구(PyCharm, WebStorm, Junie, Air 등)로 작업했다면 **같은 
 | `git hook run`이 없다고 나온다 | Git 버전이 오래된 것입니다. Git을 업데이트하거나 Git Bash에서 `sh .githooks/data-guard.sh staged`를 실행하세요 |
 | 데이터를 못 찾는다고 나온다 | [2-4](#2-4-데이터-위치가-다르면-stl_data_dir-지정하기)를 확인합니다. 환경 변수를 바꾼 뒤에는 IDE를 다시 켜야 합니다 |
 | 무엇을 해야 할지 모르겠다 | 혼자 해결하려고 push하지 말고 먼저 물어보세요. 아직 push하지 않았다면 되돌릴 방법이 거의 항상 있습니다 |
+
+---
+
+## 8. 문서 위치와 언어
+
+사람이 읽고 결정하는 문서는 한국어로, 개발과 심사에 쓰는 문서는 영어로 씁니다.
+
+- **한국어:** [팀 리서치 요약 (`docs/research/README.md`)](docs/research/README.md), [결정 기록 (`docs/decisions.md`)](docs/decisions.md), [협업 방법 (`CONTRIBUTING.md`)](CONTRIBUTING.md). 이슈와 PR 대화도 한국어로 해도 됩니다.
+- **영어 (그 외 모든 문서):** 리서치 본문([hackathon-rules.md](docs/research/hackathon-rules.md), [coach-needs.md](docs/research/coach-needs.md), [grid-data.md](docs/research/grid-data.md), [data-sources.md](docs/research/data-sources.md)), `README.md`, `AGENTS.md`, `docs/data-contract.md`, `docs/methodology.md`, `docs/jetbrains-log.md`, 코드 주석, 커밋 메시지, PR 제목.

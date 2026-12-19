@@ -74,8 +74,8 @@ The GitHub Action `data-guard` runs the same check on every pull request.
 
 ## 6. Language and documentation
 
-- Write in English: `README.md`, `docs/methodology.md`, code comments, commit messages and pull request titles.
-- `CONTRIBUTING.md` is in Korean (with an English summary). Talking with the team in issues and pull requests may be in Korean.
+- **Korean** (documents people read and decide from): [docs/research/README.md](docs/research/README.md), [docs/decisions.md](docs/decisions.md), and [CONTRIBUTING.md](CONTRIBUTING.md) (with an English summary). Talking with the team in issues and pull requests may be in Korean.
+- **English** (everything else — development and judging docs): `README.md`, `AGENTS.md`, the research docs ([hackathon-rules.md](docs/research/hackathon-rules.md), [coach-needs.md](docs/research/coach-needs.md), [grid-data.md](docs/research/grid-data.md), [data-sources.md](docs/research/data-sources.md)), `docs/data-contract.md`, `docs/methodology.md`, `docs/jetbrains-log.md`, code comments, commit messages, and pull request titles.
 - Keep the Riot Games notice in `README.md`.
 
 ## 7. JetBrains evidence

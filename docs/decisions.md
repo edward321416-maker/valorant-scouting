@@ -1,0 +1,12 @@
+# 결정 기록
+
+프로젝트를 진행하며 팀이 합의한 주요 결정입니다. 최신 결정이 위에 옵니다.
+
+| 날짜 | 결정 | 이유 | 링크 |
+|---|---|---|---|
+| 2026-12-20 | 문서 언어: 사람이 읽고 정하는 문서(리서치 요약, 결정 기록, CONTRIBUTING)는 한국어, 개발·심사용 문서는 영어 | 두 사람은 한국어가 편하고, 코드·AI 도구·심사위원은 영어가 편함 | [AGENTS.md](../AGENTS.md) |
+| 2026-12-20 | 팀 리서치는 공개 저장소 `docs/research/`에 요약본으로 둔다 | 팀원과 AI 도구가 코드 옆에서 같은 자료를 봄 | [docs/research/README.md](research/README.md) |
+| 2026-12-20 | 외부 경기 통계(VLR.gg, Kaggle 등)는 쓰지 않고 GRID 데이터만 쓴다. 게임 정보는 valorant-api.com | 외부 통계는 약관상 허락 없이 자동 수집·재사용할 수 없음 | [docs/research/data-sources.md](research/data-sources.md) |
+| 2026-12-19 | 역할: 봉성현은 데이터 분석과 인사이트(`pipeline/`, `scripts/`), 김준영은 화면 디자인과 구현(`web/`, `design/`). 발표 담당은 나중에 정함 | 각자 폴더를 맡아 충돌을 줄임 | [AGENTS.md](../AGENTS.md) |
+| 2026-12-19 | 작업 방식: 이슈 → 브랜치 → PR, Squash merge만, main은 PR과 data-guard 검사를 거쳐야 합칠 수 있음 | 데이터 유출 방지와 기록 정리 | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| 2026-12-06 | GRID 데이터와 그 파생 자료는 저장소에 올리지 않는다 | 데이터 라이선스 | [AGENTS.md](../AGENTS.md) |

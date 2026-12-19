@@ -14,5 +14,5 @@ Read it before you change anything.
 
 - Work from a GitHub issue, on a branch named `<type>/<issue#>-<slug>` created from `main`. Open a pull request with `Closes #<issue>`.
 - `web/` and `design/` belong to 김준영. Do not choose a new framework or major library without asking.
-- README, methodology and commit messages are in English.
+- Korean for `docs/research/README.md`, `docs/decisions.md` and `CONTRIBUTING.md`; English for everything else (README, `AGENTS.md`, other docs, code comments, commit messages, PR titles); issue and PR discussion may be in Korean (see `AGENTS.md` section 6).
 - Add a line to `docs/jetbrains-log.md` when Junie or a JetBrains IDE was used for the change.
