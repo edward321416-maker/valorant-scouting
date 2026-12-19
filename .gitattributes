@@ -1,0 +1,5 @@
+# Shell scripts must keep Unix (LF) line endings, or they fail on Windows with
+# "/bin/sh^M: bad interpreter". Without this, Git for Windows (core.autocrlf=true)
+# would turn the git hooks into CRLF files and the data guard would stop working.
+.githooks/* text eol=lf
+*.sh text eol=lf

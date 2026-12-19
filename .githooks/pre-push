@@ -1,0 +1,35 @@
+#!/bin/sh
+# Runs the data guard on every commit that this push would send to the remote.
+# Turn it on once per clone:  git config core.hooksPath .githooks
+#
+# git passes the remote name as $1 and its URL as $2, and one line per ref on stdin:
+#   <local ref> <local sha> <remote ref> <remote sha>
+
+remote=$1
+hook_dir=$(cd "$(dirname "$0")" && pwd) || exit 1
+status=0
+
+# True when the argument is an all-zero object id (a ref that does not exist, or a deletion).
+is_zero() {
+  case $1 in
+    *[!0]*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  is_zero "$local_sha" && continue # deleting a remote branch: nothing is uploaded
+
+  if ! is_zero "$remote_sha" && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    # Existing branch: the commits the remote does not have yet.
+    sh "$hook_dir/data-guard.sh" commits "$remote_sha..$local_sha" || status=1
+  else
+    # New branch (or the remote tip is unknown here): every commit not already on this remote.
+    sh "$hook_dir/data-guard.sh" commits "$local_sha" --not "--remotes=$remote" || status=1
+  fi
+done
+
+if [ "$status" -ne 0 ]; then
+  echo "data-guard: push cancelled. Nothing was sent to $remote." >&2
+fi
+exit "$status"

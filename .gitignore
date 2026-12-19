@@ -1,4 +1,8 @@
-# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+# ---------------------------------------------------------------------------
+# Sky's The Limit 2026 hackathon data: licensed, must never be committed.
+# Block from the data README, "Keep the data out of your project repo".
+# The pre-commit and pre-push hooks and the GitHub Action enforce the same rules.
+# ---------------------------------------------------------------------------
 stl-hackathon-2026-grid-starter/
 *.zst
 *.jsonl
@@ -6,7 +10,28 @@ stl-hackathon-2026-grid-starter/
 *.parquet
 *.sqlite
 *.duckdb
-data/
+# Other containers that can hold data built from GRID (also blocked by the hooks)
+*.ndjson
+*.sqlite3
+*.db
+*.feather
+*.arrow
+*.pkl
+*.pickle
+*.npy
+*.npz
+*.h5
+*.hdf5
+
+# Local output, scratch and cache folders (anything the pipeline builds from the data lives here).
+# Only the root-level /data/ is ignored: small snapshots for the app live in web/public/data/ and ARE committed.
+/data/
+/out/
+pipeline/data/
+pipeline/out/
+pipeline/cache/
+pipeline/.cache/
+.cache/
 
 # Python
 __pycache__/
@@ -14,12 +39,36 @@ __pycache__/
 .venv/
 venv/
 .env
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Node / web
+node_modules/
+dist/
+.vite/
+coverage/
+*.log
+.env.local
+.env.*.local
 
 # JetBrains: commit .idea/ (shows which tools were used), but not per-user state
 .idea/workspace.xml
 .idea/usage.statistics.xml
 .idea/shelf/
+.idea/dataSources.local.xml
+.idea/dataSources/
+.idea/httpRequests/
+.idea/caches/
+*.iws
+
+# Local AI-agent state (personal; the shared rules are in AGENTS.md and .junie/)
+.omc/
+.claude/settings.local.json
 
 # OS
 .DS_Store
 Thumbs.db
+desktop.ini

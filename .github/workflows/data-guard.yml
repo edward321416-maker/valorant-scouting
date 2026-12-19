@@ -1,0 +1,57 @@
+name: Data guard
+
+# Blocks GRID hackathon data (and files derived from it) from reaching this public repository.
+# Runs the same script as the local git hooks: .githooks/data-guard.sh
+# No path filters on purpose, so the check always reports and can be a required status check.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # The job id and name are both "data-guard": this is the name to require in branch protection.
+  data-guard:
+    name: data-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Self-test the guard
+        run: sh .githooks/test.sh
+
+      - name: Check the pull request's commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: sh .githooks/data-guard.sh commits "$BASE_SHA..$HEAD_SHA"
+
+      - name: Check the pushed commits
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          # A new branch or a force-push has no usable "before" commit: the whole-tree check below still runs.
+          if git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            sh .githooks/data-guard.sh commits "$BEFORE_SHA..$AFTER_SHA"
+          else
+            echo "No previous commit to compare with; checking the whole tree only."
+          fi
+
+      - name: Check every tracked file
+        run: sh .githooks/data-guard.sh tree
+
+      - name: Data README check (must print nothing)
+        run: |
+          if git ls-files | grep -Ei '\.(zst|jsonl|parquet|sqlite|duckdb)$|stl-hackathon-2026-grid-starter'; then
+            echo "::error::Data files are tracked. See CONTRIBUTING.md, section 5 (If data was pushed)."
+            exit 1
+          fi
