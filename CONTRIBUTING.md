@@ -7,7 +7,7 @@
 - **Daily flow:** issue → branch from `main` named `type/<issue#>-slug` → commits → push → pull request with `Closes #<issue>` → review → squash merge.
 - **If data was pushed:** deleting it in a new commit is not enough. Remove it from history with `git filter-repo`, force-push, and tell the organizers.
 - **Log:** add one line to `docs/jetbrains-log.md` whenever you use a JetBrains tool.
-- README, methodology and commit messages are in English. Issue and PR discussion may be in Korean.
+- **Language:** Korean for `docs/research/README.md`, `docs/decisions.md` and `CONTRIBUTING.md`; English for everything else (README, `AGENTS.md`, other docs, code comments, commit messages, PR titles); issue and PR discussion may be in Korean.
 
 ---
 
