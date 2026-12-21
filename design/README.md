@@ -1,6 +1,6 @@
 # design/
 
-Design comps and screen mockups go here. Owner: 김준영.
+Design comps and screen mockups go here.
 
 - Put exported comps (PNG, SVG, PDF) and short notes about them in this folder, for example `first-screen-v1.png`.
 - Keep each file under 1 MB. The data guard blocks bigger files. Export at a smaller size, or compress the image.

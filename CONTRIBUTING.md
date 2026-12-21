@@ -60,10 +60,10 @@ PC마다 처음 한 번만 하면 됩니다. 순서대로 따라 하세요.
 |---|---|---|
 | Git ([Git for Windows](https://git-scm.com/download/win)) | 모두 | 설치할 때 기본 옵션 그대로 두면 됩니다. `Git Bash`도 같이 설치됩니다 |
 | GitHub 계정 | 모두 | 협업자 초대 메일을 수락해야 이 저장소에 올릴 수 있습니다 |
-| PyCharm | 성현 님 | `pipeline/`을 열고 실행하는 데 씁니다. Python 3.14 이상이 필요합니다 |
-| WebStorm (+ Junie) | 준영 님 | `web/`을 만드는 데 씁니다. Node.js가 필요하면 이슈 #4에서 정합니다 |
+| PyCharm | 주로 성현 님 | `pipeline/`을 열고 실행하는 데 씁니다. Python 3.14 이상이 필요합니다 |
+| WebStorm (+ Junie) | 주로 준영 님 | `web/`을 만드는 데 씁니다. Node.js가 필요하면 이슈 #4에서 정합니다 |
 
-Python은 `pipeline/`을 만지는 사람만, Node.js는 `web/`을 만지는 사람만 있으면 됩니다. 상대 폴더 쪽 프로그램은 설치하지 않아도 데이터 검사와 PR 작업에는 아무 문제가 없습니다.
+Python은 `pipeline/`을 실행할 때, Node.js는 `web/`을 실행할 때만 필요합니다. 쓰지 않는 프로그램은 설치하지 않아도 데이터 검사와 PR 작업에는 아무 문제가 없습니다. 어느 폴더든 두 사람 모두 고칠 수 있습니다.
 
 Git에 이름과 이메일을 알려 줍니다. 커밋에 이 정보가 찍힙니다.
 
@@ -135,7 +135,7 @@ macOS, Linux, Git Bash:
 export STL_DATA_DIR="$HOME/data/stl-hackathon-2026-grid-starter"   # ~/.bashrc 나 ~/.zshrc 에 적어 두면 계속 적용됩니다
 ```
 
-제대로 잡혔는지 확인합니다 (Python이 있는 사람만).
+제대로 잡혔는지 확인합니다 (Python을 설치한 경우에만).
 
 ```bash
 python pipeline/config.py
@@ -147,8 +147,8 @@ python pipeline/config.py
 
 두 사람 모두 **저장소 맨 위 폴더(`valorant-scouting`)를 통째로** 엽니다. `pipeline/`이나 `web/`만 따로 열지 않습니다. 맨 위 폴더를 열어야 Junie와 AI 에이전트가 `AGENTS.md`와 `.junie/guidelines.md`를 읽습니다.
 
-- **PyCharm (성현 님):** `File > Open`으로 `valorant-scouting`을 엽니다. Python 인터프리터는 3.14 이상을 고릅니다. `pipeline/`에서 작업하고 실행합니다. 환경 변수가 필요하면 Run/Debug Configuration의 `Environment variables`에 `STL_DATA_DIR=...`를 적습니다.
-- **WebStorm (준영 님):** `File > Open`으로 `valorant-scouting`을 엽니다. `web/`에서 작업합니다. 앱 만들기는 이슈 #4에서 합니다.
+- **PyCharm:** `File > Open`으로 `valorant-scouting`을 엽니다. Python 인터프리터는 3.14 이상을 고릅니다. `pipeline/`의 코드를 실행할 때 씁니다. 환경 변수가 필요하면 Run/Debug Configuration의 `Environment variables`에 `STL_DATA_DIR=...`를 적습니다.
+- **WebStorm:** `File > Open`으로 `valorant-scouting`을 엽니다. `web/`의 앱을 만들 때 씁니다. 앱 만들기는 이슈 #4에서 합니다.
 - 프로젝트를 처음 열면 `.idea/` 폴더가 생깁니다. 이 폴더의 **공유 설정**은 커밋합니다 (JetBrains를 썼다는 증거가 됩니다). 내 컴퓨터에만 해당하는 파일(`workspace.xml` 등)은 `.gitignore`가 알아서 빼 줍니다. `.idea/` 변경은 상대에게 알리고 PR로 올립니다.
 - AI 도구(Junie, Claude, Codex 등)는 학습·보관에 내 데이터를 쓰지 않는 옵션이 있으면 **반드시 켭니다.** 데이터 라이선스가 요구하는 사항입니다.
 
@@ -219,8 +219,8 @@ PR 아래쪽에 검사 목록이 나옵니다. `data-guard`에 초록 체크가 
 
 ### 8) 리뷰 요청
 
-- 폴더 담당자(`CODEOWNERS`)에게는 리뷰 요청이 자동으로 갑니다. 오른쪽 `Reviewers`에서 상대를 직접 지정해도 됩니다.
-- **상대 담당 폴더의 파일을 고쳤다면** 상대가 확인한 뒤에 합칩니다. 승인(Approve) 버튼이 필수는 아니지만, 확인했다는 댓글이나 승인을 받고 합치세요.
+- `CODEOWNERS` 설정에 따라 PR을 연 사람의 상대에게 리뷰 요청이 자동으로 갑니다. 상대가 봐 주면 좋지만, 승인(Approve)을 기다릴 필요는 없습니다. 오른쪽 `Reviewers`에서 상대를 직접 지정해도 됩니다.
+- 두 사람 모두 어느 파일이든 고칠 수 있고, `data-guard` 검사가 초록이면 바로 합칠 수 있습니다. 합치기 전에 열린 PR과 이슈 담당자(Assignee)를 보고, 상대가 같은 파일을 작업 중인지 확인하세요.
 - 고칠 점을 받으면 같은 브랜치에서 수정해 다시 커밋하고 push합니다. PR은 자동으로 갱신됩니다.
 
 ### 9) Squash and merge
@@ -237,7 +237,7 @@ git branch -d feat/12-heatmap-grid   # 합친 브랜치는 내 PC에서도 지�
 
 이제 다음 이슈로 1번부터 다시 시작합니다.
 
-> **충돌(conflict)이 났다면** 혼자 고민하지 말고 먼저 물어보세요. 같은 파일을 두 사람이 고치지 않도록 폴더로 영역을 나누었으니, 충돌이 났다면 보통 영역을 넘어 작업했다는 신호입니다.
+> **충돌(conflict)이 났다면** 혼자 고민하지 말고 먼저 물어보세요. 두 사람이 같은 파일을 동시에 고쳤다는 뜻이니, 합치기 전에 상대와 어느 쪽을 남길지 정하세요. 작업을 시작하기 전에 열린 PR과 이슈 담당자를 확인하면 줄일 수 있습니다.
 
 ---
 

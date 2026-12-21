@@ -1,6 +1,6 @@
 # web/
 
-The scouting app that coaches and judges see. Owner: 김준영 (screen design and implementation). IDE: WebStorm with Junie.
+The scouting app that coaches and judges see. Screen design and implementation. IDE: WebStorm with Junie.
 
 This folder only has this README for now. 김준영 creates the app here (Vite + React + TypeScript) in WebStorm with Junie,
 as [issue #4](https://github.com/edward321416-maker/valorant-scouting/issues/4). If the scaffold tool says the folder is
