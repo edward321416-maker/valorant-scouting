@@ -8,7 +8,7 @@ Closes #
 - [ ] The branch is named `type/<issue#>-slug` and `Closes #` above points to the issue
 - [ ] **UI change:** screenshots are attached below (or: not a UI change)
 - [ ] **JetBrains log:** I added a line to `docs/jetbrains-log.md` if I used PyCharm, WebStorm, Junie or Air (or: no JetBrains tool used)
-- [ ] I changed files in the other person's folder, so I asked them to review (or: no)
+- [ ] I changed files the other person may be working on, so I asked them to take a look (or: no)
 
 ## Screenshots
 <!-- Before / after for UI changes. 화면을 바꿨다면 전후 스크린샷을 붙여 주세요. -->

@@ -1,7 +1,7 @@
 # pipeline/
 
 Python code that turns the GRID hackathon data into small aggregate results for the app.
-Owner: 봉성현 (data analysis and insights). IDE: PyCharm.
+Data analysis and insights. IDE: PyCharm.
 
 ## Where the data comes from
 

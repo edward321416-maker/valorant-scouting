@@ -1,8 +1,2 @@
-# Code owners are asked for review automatically when a pull request changes their folders.
-# See AGENTS.md ("Folder ownership").
-
-/pipeline/ @edward321416-maker
-/scripts/ @edward321416-maker
-
-/web/ @kimjy5111
-/design/ @kimjy5111
+# Shared ownership: both members are asked to look at each PR; this only asks, no approval is needed to merge (see AGENTS.md section 4).
+* @edward321416-maker @kimjy5111

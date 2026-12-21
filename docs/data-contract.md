@@ -11,7 +11,7 @@ and the pipeline fills in real numbers in the same format.
 - Snapshots live in `web/public/data/`. The app reads them as static files; it never reads GRID data.
 - **Small aggregates only:** counts, rates, heatmap grids. No raw events, no per-event dumps, nothing that lets someone rebuild the GRID data.
 - Each file stays well under 1 MB (the data guard blocks bigger files).
-- A pull request that changes this file or a snapshot format must be looked at by both owners (봉성현 and 김준영).
+- A pull request that changes this file or a snapshot format should be looked at by both members (봉성현 and 김준영). This is a heads-up, not a merge condition.
 
 ## Conventions (to confirm in #3)
 
