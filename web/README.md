@@ -10,11 +10,18 @@ cd web
 npm install
 npm run dev            # http://localhost:5173
 npm run build          # type-check and build to dist/
-npm run example-data   # rewrite the simulated example snapshots in public/data/
+```
+
+The data files come from the pipeline (run from the repository root, needs the GRID data and Node 24+):
+
+```bash
+node pipeline/build_web_snapshots.mjs
 ```
 
 ## Screens
 
+- **Teams:** every team in the dataset, grouped by the league it plays most (VCT Americas, Masters Toronto,
+  Game Changers NA / Brazil / LATAM / EMEA / Asia-Pacific / Championship), with search and a minimum-games filter.
 - **Overview:** the opponent's map pool (games, map wins, attack/defense round wins, pistols, most played comp)
   and the strongest repeated habits across all maps.
 - **Map:** stat tiles, expected compositions, where and when they plant, repeated patterns, and a utility panel
@@ -27,8 +34,8 @@ The selected team and map live in the URL hash (`#team=<id>&map=<name>`), so a v
 The app never reads GRID data. It shows small aggregate snapshots (JSON) that the pipeline writes to `web/public/data/`.
 The format of each file is agreed in [docs/data-contract.md](../docs/data-contract.md).
 
-- The files there now are **simulated examples** (`"is_example": true`, invented teams and players), written by
-  `scripts/make-example-data.mjs`. The app shows an "Example data" badge while they are in use.
+- `pipeline/build_web_snapshots.mjs` writes them: `index.json` and one `teams/<team_id>.json` per team.
+- If a file has `"is_example": true`, the app shows an "Example data" badge.
 - Minimap images and agent icons are loaded at runtime from valorant-api.com (static game metadata). Without network
   the app still works, with names instead of images.
 - Snapshots are small aggregates only: counts, rates, heatmap grids. No raw events, no per-event dumps.

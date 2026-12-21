@@ -13,7 +13,7 @@ function sum(entries: UtilityEntry[]) {
   const timing = new Array(bins).fill(0);
   let casts = 0;
   for (const e of entries) {
-    e.grid.counts.forEach((v, i) => (grid[i] += v));
+    for (const [i, v] of e.grid.cells) grid[i] += v;
     e.timing.counts.forEach((v, i) => (timing[i] += v));
     casts += e.n_casts;
   }
@@ -28,11 +28,12 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
 
   const onSide = m.utility.filter((u) => u.side === side);
   const byPlayer = player === "all" ? onSide : onSide.filter((u) => u.player_id === player);
-  const abilities = [...new Set(byPlayer.map((u) => `${u.agent}|${u.ability}`))];
+  const abilityCasts = new Map<string, number>();
+  for (const u of byPlayer) abilityCasts.set(`${u.agent}|${u.ability}`, (abilityCasts.get(`${u.agent}|${u.ability}`) ?? 0) + u.n_casts);
+  const abilities = [...abilityCasts.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const selected = ability === "all" ? byPlayer : byPlayer.filter((u) => `${u.agent}|${u.ability}` === ability);
   const agg = sum(selected);
 
-  const players = [...new Map(m.utility.map((u) => [u.player_id, u])).values()];
 
   return (
     <section className="card">
@@ -62,9 +63,9 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
             }}
           >
             <option value="all">All players</option>
-            {players.map((p) => (
+            {m.players.map((p) => (
               <option key={p.player_id} value={p.player_id}>
-                {p.player_name} ({title(p.agent)})
+                {p.name} ({p.agents.map((a) => title(a.agent)).join(", ")})
               </option>
             ))}
           </select>

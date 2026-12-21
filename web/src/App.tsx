@@ -4,6 +4,7 @@ import { loadIndex, loadTeam, title, useGameAssets } from "./data";
 import { Overview } from "./components/Overview";
 import { CompList, SitePlan, StatTiles, TendencyList } from "./components/MapSections";
 import { UtilityPanel } from "./components/UtilityPanel";
+import { TeamDirectory } from "./components/TeamDirectory";
 
 // Selection lives in the URL hash (#team=<id>&map=<name>) so a view can be bookmarked or shared.
 function readHash() {
@@ -27,17 +28,14 @@ export default function App() {
 
   useEffect(() => {
     loadIndex()
-      .then((idx) => {
-        setIndex(idx);
-        setTeamId((t) => t ?? idx.teams[0]?.team_id ?? null);
-      })
+      .then(setIndex)
       .catch((e: Error) => setError(e.message));
   }, []);
 
   useEffect(() => {
+    setTeam(null);
     if (!teamId) return;
     let alive = true;
-    setTeam(null);
     loadTeam(teamId)
       .then((t) => alive && setTeam(t))
       .catch((e: Error) => alive && setError(e.message));
@@ -52,7 +50,7 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       const h = readHash();
-      if (h.team) setTeamId(h.team);
+      setTeamId(h.team);
       setMap(h.map);
     };
     window.addEventListener("hashchange", onHash);
@@ -60,34 +58,40 @@ export default function App() {
   }, []);
 
   const mapReport = team?.maps.find((m) => m.map === map) ?? null;
+  const openTeam = (id: string | null) => {
+    setTeamId(id);
+    setMap(null);
+    window.scrollTo(0, 0);
+  };
 
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
+        <button className="brand" onClick={() => openTeam(null)} title="All teams">
           <span className="brand__mark" aria-hidden />
           Opponent Scout
-        </div>
+        </button>
         {index ? (
           <label className="team-picker">
             Opponent
-            <select
-              value={teamId ?? ""}
-              onChange={(e) => {
-                setTeamId(e.target.value);
-                setMap(null);
-              }}
-            >
-              {index.teams.map((t) => (
-                <option key={t.team_id} value={t.team_id}>
-                  {t.name} ({t.n_games} games)
-                </option>
+            <select value={teamId ?? ""} onChange={(e) => openTeam(e.target.value || null)}>
+              <option value="">All teams…</option>
+              {index.categories.map((cat) => (
+                <optgroup key={cat} label={cat}>
+                  {index.teams
+                    .filter((t) => t.category === cat)
+                    .map((t) => (
+                      <option key={t.team_id} value={t.team_id}>
+                        {t.name} ({t.n_games} maps)
+                      </option>
+                    ))}
+                </optgroup>
               ))}
             </select>
           </label>
         ) : null}
         {index?.is_example ? (
-          <span className="badge" title={index.note}>
+          <span className="badge">
             Example data, not real results
           </span>
         ) : null}
@@ -98,7 +102,14 @@ export default function App() {
       {team ? (
         <main>
           <section className="team-head">
+            <p className="crumbs">
+              <button className="linklike" onClick={() => openTeam(null)}>
+                Teams
+              </button>{" "}
+              / {team.category}
+            </p>
             <h1>{team.name}</h1>
+            {team.other_names.length ? <p className="muted small">Also listed as {team.other_names.join(", ")}</p> : null}
             <p className="muted">
               {team.n_games} maps in {team.n_series} series · {team.date_range.from} to {team.date_range.to} · patches{" "}
               {team.patches.join(", ")}
@@ -135,6 +146,10 @@ export default function App() {
           ) : (
             <Overview team={team} assets={assets} onOpenMap={setMap} />
           )}
+        </main>
+      ) : !teamId && index ? (
+        <main>
+          <TeamDirectory index={index} onOpen={openTeam} />
         </main>
       ) : error ? null : (
         <p className="muted loading">Loading…</p>

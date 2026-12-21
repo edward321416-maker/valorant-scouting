@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "example-data": "node scripts/make-example-data.mjs"
+    "preview": "vite preview"
   },
   "dependencies": {
     "react": "^19.3.1",
