@@ -1,26 +1,2581 @@
 {
-  "schema_version": 1,
-  "is_example": true,
-  "generated_at": "2026-12-21T07:39:04Z",
-  "note": "Simulated example data. Teams, players and numbers are invented; not GRID data.",
-  "teams": [
-    {
-      "team_id": "example-1",
-      "name": "Example Team Alpha",
-      "n_games": 26,
-      "last_played": "2026-09-20"
-    },
-    {
-      "team_id": "example-2",
-      "name": "Example Team Bravo",
-      "n_games": 31,
-      "last_played": "2026-09-20"
-    },
-    {
-      "team_id": "example-3",
-      "name": "Example Team Charlie",
-      "n_games": 38,
-      "last_played": "2026-09-20"
-    }
-  ]
+ "schema_version": 2,
+ "is_example": false,
+ "generated_at": "2026-12-21T08:27:38Z",
+ "categories": [
+  "VCT Americas",
+  "Masters Toronto",
+  "Game Changers NA",
+  "Game Changers Brazil",
+  "Game Changers LATAM",
+  "Game Changers EMEA",
+  "Game Changers Asia-Pacific",
+  "Game Changers Championship"
+ ],
+ "teams": [
+  {
+   "team_id": "1079",
+   "name": "Sentinels",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas",
+    "Masters Toronto"
+   ],
+   "n_games": 73,
+   "n_wins": 44,
+   "top_maps": [
+    "lotus",
+    "split",
+    "pearl"
+   ],
+   "last_played": "2025-08-31"
+  },
+  {
+   "team_id": "96",
+   "name": "G2 Esports",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas",
+    "Masters Toronto"
+   ],
+   "n_games": 72,
+   "n_wins": 52,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "ascent"
+   ],
+   "last_played": "2025-08-31"
+  },
+  {
+   "team_id": "81",
+   "name": "MIBR (1)",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas",
+    "Masters Toronto"
+   ],
+   "n_games": 55,
+   "n_wins": 28,
+   "top_maps": [
+    "lotus",
+    "split",
+    "icebox"
+   ],
+   "last_played": "2025-08-18"
+  },
+  {
+   "team_id": "97",
+   "name": "NRG",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 49,
+   "n_wins": 24,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "bind"
+   ],
+   "last_played": "2025-08-31"
+  },
+  {
+   "team_id": "337",
+   "name": "100 Thieves",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 45,
+   "n_wins": 23,
+   "top_maps": [
+    "bind",
+    "haven",
+    "icebox"
+   ],
+   "last_played": "2025-08-24"
+  },
+  {
+   "team_id": "79",
+   "name": "Cloud9",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 45,
+   "n_wins": 23,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2025-08-30"
+  },
+  {
+   "team_id": "48457",
+   "name": "KRÜ Esports",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 45,
+   "n_wins": 22,
+   "top_maps": [
+    "haven",
+    "bind",
+    "lotus"
+   ],
+   "last_played": "2025-08-23"
+  },
+  {
+   "team_id": "1611",
+   "name": "Leviatán Esports",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 40,
+   "n_wins": 17,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "icebox"
+   ],
+   "last_played": "2025-08-24"
+  },
+  {
+   "team_id": "281",
+   "name": "Evil Geniuses",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 38,
+   "n_wins": 18,
+   "top_maps": [
+    "lotus",
+    "pearl",
+    "haven"
+   ],
+   "last_played": "2025-08-24"
+  },
+  {
+   "team_id": "3412",
+   "name": "LOUD (1)",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 36,
+   "n_wins": 13,
+   "top_maps": [
+    "split",
+    "haven",
+    "lotus"
+   ],
+   "last_played": "2025-08-18"
+  },
+  {
+   "team_id": "99",
+   "name": "FURIA",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 29,
+   "n_wins": 5,
+   "top_maps": [
+    "ascent",
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2025-08-16"
+  },
+  {
+   "team_id": "53367",
+   "name": "2GAME eSports",
+   "category": "VCT Americas",
+   "leagues": [
+    "VCT Americas"
+   ],
+   "n_games": 28,
+   "n_wins": 7,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "ascent"
+   ],
+   "last_played": "2025-08-17"
+  },
+  {
+   "team_id": "94",
+   "name": "Fnatic",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 19,
+   "n_wins": 11,
+   "top_maps": [
+    "lotus",
+    "split",
+    "sunset"
+   ],
+   "last_played": "2025-06-22"
+  },
+  {
+   "team_id": "53322",
+   "name": "WOLVES ESPORTS",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 16,
+   "n_wins": 9,
+   "top_maps": [
+    "split",
+    "lotus",
+    "ascent"
+   ],
+   "last_played": "2025-06-21"
+  },
+  {
+   "team_id": "917",
+   "name": "Paper Rex",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 15,
+   "n_wins": 13,
+   "top_maps": [
+    "lotus",
+    "split",
+    "sunset"
+   ],
+   "last_played": "2025-06-22"
+  },
+  {
+   "team_id": "404",
+   "name": "Gen.G",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 10,
+   "n_wins": 5,
+   "top_maps": [
+    "sunset",
+    "haven",
+    "split"
+   ],
+   "last_played": "2025-06-17"
+  },
+  {
+   "team_id": "48626",
+   "name": "Bilibili Gaming",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 8,
+   "n_wins": 3,
+   "top_maps": [
+    "icebox",
+    "sunset",
+    "haven"
+   ],
+   "last_played": "2025-06-11"
+  },
+  {
+   "team_id": "83",
+   "name": "Team Liquid",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 8,
+   "n_wins": 4,
+   "top_maps": [
+    "sunset",
+    "icebox",
+    "haven"
+   ],
+   "last_played": "2025-06-11"
+  },
+  {
+   "team_id": "3604",
+   "name": "Rex Regum Qeon",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 5,
+   "n_wins": 1,
+   "top_maps": [
+    "ascent",
+    "icebox",
+    "lotus"
+   ],
+   "last_played": "2025-06-15"
+  },
+  {
+   "team_id": "173",
+   "name": "Team Heretics",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 4,
+   "n_wins": 0,
+   "top_maps": [
+    "pearl",
+    "icebox",
+    "lotus"
+   ],
+   "last_played": "2025-06-10"
+  },
+  {
+   "team_id": "54395",
+   "name": "Xi Lai Gaming",
+   "category": "Masters Toronto",
+   "leagues": [
+    "Masters Toronto"
+   ],
+   "n_games": 4,
+   "n_wins": 0,
+   "top_maps": [
+    "sunset",
+    "lotus",
+    "icebox"
+   ],
+   "last_played": "2025-06-15"
+  },
+  {
+   "team_id": "3612",
+   "name": "Ghost Gaming",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 75,
+   "n_wins": 36,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "ascent"
+   ],
+   "last_played": "2026-06-04"
+  },
+  {
+   "team_id": "55258",
+   "name": "Wadadaa",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 71,
+   "n_wins": 46,
+   "top_maps": [
+    "lotus",
+    "ascent",
+    "sunset"
+   ],
+   "last_played": "2026-05-30"
+  },
+  {
+   "team_id": "52324",
+   "name": "FlyQuest Red",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 63,
+   "n_wins": 37,
+   "top_maps": [
+    "haven",
+    "split",
+    "lotus"
+   ],
+   "last_played": "2026-07-20"
+  },
+  {
+   "team_id": "55261",
+   "name": ":3",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 62,
+   "n_wins": 32,
+   "top_maps": [
+    "ascent",
+    "haven",
+    "icebox"
+   ],
+   "last_played": "2026-08-04"
+  },
+  {
+   "team_id": "55796",
+   "name": "SEN Otters",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 54,
+   "n_wins": 27,
+   "top_maps": [
+    "haven",
+    "ascent",
+    "corrode"
+   ],
+   "last_played": "2026-08-17"
+  },
+  {
+   "team_id": "55259",
+   "name": "100 Thieves GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 52,
+   "n_wins": 27,
+   "top_maps": [
+    "haven",
+    "ascent",
+    "icebox"
+   ],
+   "last_played": "2026-02-28"
+  },
+  {
+   "team_id": "3427",
+   "name": "Shopify Rebellion Gold",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA",
+    "Game Changers Championship"
+   ],
+   "n_games": 52,
+   "n_wins": 40,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "ascent"
+   ],
+   "last_played": "2025-11-30"
+  },
+  {
+   "team_id": "55262",
+   "name": "Teevee",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 49,
+   "n_wins": 18,
+   "top_maps": [
+    "haven",
+    "ascent",
+    "lotus"
+   ],
+   "last_played": "2026-05-14"
+  },
+  {
+   "team_id": "53435",
+   "name": "YFP X",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 40,
+   "n_wins": 25,
+   "top_maps": [
+    "lotus",
+    "sunset",
+    "ascent"
+   ],
+   "last_played": "2025-10-12"
+  },
+  {
+   "team_id": "55260",
+   "name": "Kiri Magenta",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 33,
+   "n_wins": 17,
+   "top_maps": [
+    "haven",
+    "corrode",
+    "bind"
+   ],
+   "last_played": "2025-10-11"
+  },
+  {
+   "team_id": "55675",
+   "name": "Shopify Rebellion Gold",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 27,
+   "n_wins": 19,
+   "top_maps": [
+    "split",
+    "breeze",
+    "haven"
+   ],
+   "last_played": "2026-06-06"
+  },
+  {
+   "team_id": "57049",
+   "name": "SwimTrek Blue",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 23,
+   "n_wins": 19,
+   "top_maps": [
+    "fracture",
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2026-09-02"
+  },
+  {
+   "team_id": "3429",
+   "name": "Cloud9 GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 21,
+   "n_wins": 10,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "summit"
+   ],
+   "last_played": "2026-09-03"
+  },
+  {
+   "team_id": "57055",
+   "name": "MVSK Treasure",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 16,
+   "n_wins": 7,
+   "top_maps": [
+    "haven",
+    "split",
+    "lotus"
+   ],
+   "last_played": "2026-05-21"
+  },
+  {
+   "team_id": "55795",
+   "name": "YDZ Black",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 16,
+   "n_wins": 7,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "sunset"
+   ],
+   "last_played": "2025-09-09"
+  },
+  {
+   "team_id": "4557",
+   "name": "^-^",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 15,
+   "n_wins": 6,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "sunset"
+   ],
+   "last_played": "2025-09-11"
+  },
+  {
+   "team_id": "57048",
+   "name": "Puppy Thieves",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 15,
+   "n_wins": 8,
+   "top_maps": [
+    "haven",
+    "breeze",
+    "split"
+   ],
+   "last_played": "2026-06-01"
+  },
+  {
+   "team_id": "55798",
+   "name": "Tenax GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 15,
+   "n_wins": 6,
+   "top_maps": [
+    "sunset",
+    "ascent",
+    "bind"
+   ],
+   "last_played": "2025-09-09"
+  },
+  {
+   "team_id": "54087",
+   "name": "Teddy Tactics",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 14,
+   "n_wins": 6,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "ascent"
+   ],
+   "last_played": "2025-05-12"
+  },
+  {
+   "team_id": "57054",
+   "name": "EMPIRE GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 13,
+   "n_wins": 5,
+   "top_maps": [
+    "lotus",
+    "split",
+    "haven"
+   ],
+   "last_played": "2026-05-18"
+  },
+  {
+   "team_id": "55264",
+   "name": "Fisher Fumblers",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 13,
+   "n_wins": 5,
+   "top_maps": [
+    "ascent",
+    "haven",
+    "icebox"
+   ],
+   "last_played": "2025-05-16"
+  },
+  {
+   "team_id": "55794",
+   "name": "Mak N Cheese",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 13,
+   "n_wins": 4,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "ascent"
+   ],
+   "last_played": "2025-09-09"
+  },
+  {
+   "team_id": "57056",
+   "name": "Monarch-X GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 13,
+   "n_wins": 4,
+   "top_maps": [
+    "split",
+    "pearl",
+    "bind"
+   ],
+   "last_played": "2026-05-18"
+  },
+  {
+   "team_id": "57052",
+   "name": "SaD GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 13,
+   "n_wins": 7,
+   "top_maps": [
+    "split",
+    "lotus",
+    "fracture"
+   ],
+   "last_played": "2026-05-20"
+  },
+  {
+   "team_id": "55799",
+   "name": "Artificial Intelligence",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 12,
+   "n_wins": 3,
+   "top_maps": [
+    "haven",
+    "corrode",
+    "sunset"
+   ],
+   "last_played": "2025-08-26"
+  },
+  {
+   "team_id": "55263",
+   "name": "Berzerkers Dawn",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 12,
+   "n_wins": 4,
+   "top_maps": [
+    "lotus",
+    "split",
+    "pearl"
+   ],
+   "last_played": "2025-05-13"
+  },
+  {
+   "team_id": "57051",
+   "name": "Frost White",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 12,
+   "n_wins": 4,
+   "top_maps": [
+    "split",
+    "pearl",
+    "lotus"
+   ],
+   "last_played": "2026-05-18"
+  },
+  {
+   "team_id": "55797",
+   "name": "Alliance Angels",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 11,
+   "n_wins": 3,
+   "top_maps": [
+    "haven",
+    "sunset",
+    "corrode"
+   ],
+   "last_played": "2025-08-19"
+  },
+  {
+   "team_id": "55268",
+   "name": "Prosperity X",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 11,
+   "n_wins": 4,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "sunset"
+   ],
+   "last_played": "2025-05-16"
+  },
+  {
+   "team_id": "57053",
+   "name": "Auraboros",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 10,
+   "n_wins": 3,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "split"
+   ],
+   "last_played": "2026-05-13"
+  },
+  {
+   "team_id": "55267",
+   "name": "Evolution",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 10,
+   "n_wins": 2,
+   "top_maps": [
+    "lotus",
+    "split",
+    "haven"
+   ],
+   "last_played": "2025-05-10"
+  },
+  {
+   "team_id": "57050",
+   "name": "HyperSpeed Golden",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 9,
+   "n_wins": 1,
+   "top_maps": [
+    "split",
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2026-05-07"
+  },
+  {
+   "team_id": "55265",
+   "name": "kessoku band",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 9,
+   "n_wins": 2,
+   "top_maps": [
+    "pearl",
+    "haven",
+    "lotus"
+   ],
+   "last_played": "2025-05-09"
+  },
+  {
+   "team_id": "55266",
+   "name": "Catnappers",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 7,
+   "n_wins": 1,
+   "top_maps": [
+    "lotus",
+    "ascent",
+    "haven"
+   ],
+   "last_played": "2025-04-28"
+  },
+  {
+   "team_id": "56733",
+   "name": "Evictix GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 7,
+   "n_wins": 3,
+   "top_maps": [
+    "haven",
+    "breeze",
+    "pearl"
+   ],
+   "last_played": "2026-02-23"
+  },
+  {
+   "team_id": "56734",
+   "name": "Maui Wowie",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 4,
+   "n_wins": 0,
+   "top_maps": [
+    "breeze",
+    "bind",
+    "haven"
+   ],
+   "last_played": "2026-02-21"
+  },
+  {
+   "team_id": "57787",
+   "name": "HIMMERS",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 3,
+   "n_wins": 2,
+   "top_maps": [
+    "abyss",
+    "lotus",
+    "ascent"
+   ],
+   "last_played": "2026-09-03"
+  },
+  {
+   "team_id": "57791",
+   "name": "Los Chudeles",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 2,
+   "n_wins": 0,
+   "top_maps": [
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2026-08-13"
+  },
+  {
+   "team_id": "48623",
+   "name": "Overkill",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 2,
+   "n_wins": 2,
+   "top_maps": [
+    "pearl",
+    "lotus"
+   ],
+   "last_played": "2025-04-14"
+  },
+  {
+   "team_id": "57788",
+   "name": "Revitalize GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 2,
+   "n_wins": 0,
+   "top_maps": [
+    "haven",
+    "lotus"
+   ],
+   "last_played": "2026-08-10"
+  },
+  {
+   "team_id": "57789",
+   "name": "ROSO GC",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 2,
+   "n_wins": 0,
+   "top_maps": [
+    "lotus",
+    "pearl"
+   ],
+   "last_played": "2026-07-13"
+  },
+  {
+   "team_id": "57794",
+   "name": "The Spiders",
+   "category": "Game Changers NA",
+   "leagues": [
+    "Game Changers NA"
+   ],
+   "n_games": 2,
+   "n_wins": 2,
+   "top_maps": [
+    "lotus",
+    "summit"
+   ],
+   "last_played": "2026-07-27"
+  },
+  {
+   "team_id": "53638",
+   "name": "Made In Brazil",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil",
+    "Game Changers Championship"
+   ],
+   "n_games": 121,
+   "n_wins": 76,
+   "top_maps": [
+    "haven",
+    "split",
+    "lotus"
+   ],
+   "last_played": "2026-07-09"
+  },
+  {
+   "team_id": "53005",
+   "name": "Team Liquid Visa",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil",
+    "Game Changers Championship"
+   ],
+   "n_games": 108,
+   "n_wins": 87,
+   "top_maps": [
+    "haven",
+    "split",
+    "lotus"
+   ],
+   "last_played": "2026-07-09"
+  },
+  {
+   "team_id": "54588",
+   "name": "Corinthians Esports (2)",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 51,
+   "n_wins": 23,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "pearl"
+   ],
+   "last_played": "2025-09-24"
+  },
+  {
+   "team_id": "54888",
+   "name": "2Game",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 44,
+   "n_wins": 22,
+   "top_maps": [
+    "haven",
+    "icebox",
+    "sunset"
+   ],
+   "last_played": "2025-10-10"
+  },
+  {
+   "team_id": "56617",
+   "name": "Evil Geniuses (2)",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 37,
+   "n_wins": 19,
+   "top_maps": [
+    "haven",
+    "split",
+    "lotus"
+   ],
+   "last_played": "2026-06-23"
+  },
+  {
+   "team_id": "56826",
+   "name": "Pão com Rato",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 27,
+   "n_wins": 11,
+   "top_maps": [
+    "haven",
+    "split",
+    "lotus"
+   ],
+   "last_played": "2026-06-11"
+  },
+  {
+   "team_id": "54886",
+   "name": "Não estamos aqui",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 21,
+   "n_wins": 5,
+   "top_maps": [
+    "haven",
+    "icebox",
+    "sunset"
+   ],
+   "last_played": "2025-09-10"
+  },
+  {
+   "team_id": "57291",
+   "name": "Low Cortisol",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 20,
+   "n_wins": 9,
+   "top_maps": [
+    "lotus",
+    "ascent",
+    "haven"
+   ],
+   "last_played": "2026-06-25"
+  },
+  {
+   "team_id": "53675",
+   "name": "Team Brave Soldiers (2)",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 19,
+   "n_wins": 8,
+   "top_maps": [
+    "lotus",
+    "sunset",
+    "ascent"
+   ],
+   "last_played": "2025-10-09"
+  },
+  {
+   "team_id": "54589",
+   "name": "Vila das Flores V2",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 16,
+   "n_wins": 5,
+   "top_maps": [
+    "split",
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2025-04-17"
+  },
+  {
+   "team_id": "54889",
+   "name": "Stellae Gaming (2)",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 13,
+   "n_wins": 3,
+   "top_maps": [
+    "haven",
+    "split",
+    "sunset"
+   ],
+   "last_played": "2025-09-24"
+  },
+  {
+   "team_id": "56620",
+   "name": "Beta Division GC",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 11,
+   "n_wins": 3,
+   "top_maps": [
+    "haven",
+    "bind",
+    "breeze"
+   ],
+   "last_played": "2026-03-30"
+  },
+  {
+   "team_id": "56828",
+   "name": "oi posso fala",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 11,
+   "n_wins": 5,
+   "top_maps": [
+    "split",
+    "haven",
+    "breeze"
+   ],
+   "last_played": "2026-04-05"
+  },
+  {
+   "team_id": "54587",
+   "name": "GG GC",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 10,
+   "n_wins": 6,
+   "top_maps": [
+    "haven",
+    "fracture",
+    "bind"
+   ],
+   "last_played": "2025-02-12"
+  },
+  {
+   "team_id": "57293",
+   "name": "Arashi",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 9,
+   "n_wins": 2,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "split"
+   ],
+   "last_played": "2026-06-10"
+  },
+  {
+   "team_id": "55647",
+   "name": "Ballerina Cappucina",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 9,
+   "n_wins": 3,
+   "top_maps": [
+    "sunset",
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2025-07-05"
+  },
+  {
+   "team_id": "54887",
+   "name": "RET",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 9,
+   "n_wins": 2,
+   "top_maps": [
+    "ascent",
+    "pearl",
+    "split"
+   ],
+   "last_played": "2025-04-07"
+  },
+  {
+   "team_id": "56829",
+   "name": "Forged To Shine",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 8,
+   "n_wins": 2,
+   "top_maps": [
+    "haven",
+    "abyss",
+    "bind"
+   ],
+   "last_played": "2026-04-04"
+  },
+  {
+   "team_id": "56827",
+   "name": "malvadinhas 3.0",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 8,
+   "n_wins": 2,
+   "top_maps": [
+    "haven",
+    "bind",
+    "split"
+   ],
+   "last_played": "2026-04-04"
+  },
+  {
+   "team_id": "57294",
+   "name": "the luizas",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 8,
+   "n_wins": 2,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "ascent"
+   ],
+   "last_played": "2026-06-11"
+  },
+  {
+   "team_id": "54590",
+   "name": "Kiwizitos",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 7,
+   "n_wins": 2,
+   "top_maps": [
+    "bind",
+    "haven",
+    "abyss"
+   ],
+   "last_played": "2025-02-11"
+  },
+  {
+   "team_id": "54591",
+   "name": "Caramelin",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 6,
+   "n_wins": 2,
+   "top_maps": [
+    "haven",
+    "bind",
+    "fracture"
+   ],
+   "last_played": "2025-02-11"
+  },
+  {
+   "team_id": "55648",
+   "name": "Curralzinho",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 6,
+   "n_wins": 0,
+   "top_maps": [
+    "sunset",
+    "pearl",
+    "lotus"
+   ],
+   "last_played": "2025-06-28"
+  },
+  {
+   "team_id": "56619",
+   "name": "quero injustiça",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 6,
+   "n_wins": 3,
+   "top_maps": [
+    "bind",
+    "breeze",
+    "haven"
+   ],
+   "last_played": "2026-02-08"
+  },
+  {
+   "team_id": "53672",
+   "name": "Team Leveling",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 5,
+   "n_wins": 1,
+   "top_maps": [
+    "haven",
+    "bind",
+    "fracture"
+   ],
+   "last_played": "2025-02-10"
+  },
+  {
+   "team_id": "57292",
+   "name": "Angels of Delusion",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 4,
+   "n_wins": 0,
+   "top_maps": [
+    "ascent",
+    "fracture",
+    "lotus"
+   ],
+   "last_played": "2026-05-31"
+  },
+  {
+   "team_id": "56618",
+   "name": "OUROBOROS",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 4,
+   "n_wins": 2,
+   "top_maps": [
+    "pearl",
+    "corrode",
+    "split"
+   ],
+   "last_played": "2026-02-08"
+  },
+  {
+   "team_id": "55870",
+   "name": "Paintress",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 4,
+   "n_wins": 0,
+   "top_maps": [
+    "abyss",
+    "haven",
+    "bind"
+   ],
+   "last_played": "2025-09-10"
+  },
+  {
+   "team_id": "56622",
+   "name": "Barões da Academia",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 3,
+   "n_wins": 2,
+   "top_maps": [
+    "split",
+    "corrode",
+    "bind"
+   ],
+   "last_played": "2026-02-08"
+  },
+  {
+   "team_id": "56621",
+   "name": "Aura Farming",
+   "category": "Game Changers Brazil",
+   "leagues": [
+    "Game Changers Brazil"
+   ],
+   "n_games": 2,
+   "n_wins": 0,
+   "top_maps": [
+    "pearl",
+    "corrode"
+   ],
+   "last_played": "2026-02-04"
+  },
+  {
+   "team_id": "3416",
+   "name": "VISA KRÜ Blaze",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM",
+    "Game Changers Championship"
+   ],
+   "n_games": 103,
+   "n_wins": 79,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "split"
+   ],
+   "last_played": "2026-07-13"
+  },
+  {
+   "team_id": "53550",
+   "name": "MYVRA",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 84,
+   "n_wins": 49,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2026-06-12"
+  },
+  {
+   "team_id": "3769",
+   "name": "Akave Esports",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 80,
+   "n_wins": 73,
+   "top_maps": [
+    "haven",
+    "pearl",
+    "split"
+   ],
+   "last_played": "2026-07-14"
+  },
+  {
+   "team_id": "4313",
+   "name": "Fusion",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 76,
+   "n_wins": 37,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "pearl"
+   ],
+   "last_played": "2026-07-14"
+  },
+  {
+   "team_id": "3773",
+   "name": "Leviatan",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 72,
+   "n_wins": 44,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "ascent"
+   ],
+   "last_played": "2026-07-07"
+  },
+  {
+   "team_id": "54685",
+   "name": "Nos Sweat Blossom",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 67,
+   "n_wins": 28,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2026-07-09"
+  },
+  {
+   "team_id": "53548",
+   "name": "University War",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 62,
+   "n_wins": 31,
+   "top_maps": [
+    "haven",
+    "sunset",
+    "split"
+   ],
+   "last_played": "2026-03-25"
+  },
+  {
+   "team_id": "53866",
+   "name": "Zen Esports (2)",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 55,
+   "n_wins": 27,
+   "top_maps": [
+    "haven",
+    "sunset",
+    "lotus"
+   ],
+   "last_played": "2025-09-03"
+  },
+  {
+   "team_id": "53867",
+   "name": "Bon Bon Bum",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 53,
+   "n_wins": 19,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "ascent"
+   ],
+   "last_played": "2026-06-14"
+  },
+  {
+   "team_id": "55609",
+   "name": "Polar Squad Esports",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 49,
+   "n_wins": 20,
+   "top_maps": [
+    "haven",
+    "ascent",
+    "lotus"
+   ],
+   "last_played": "2026-07-08"
+  },
+  {
+   "team_id": "55626",
+   "name": "Stray Cats (2)",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 43,
+   "n_wins": 10,
+   "top_maps": [
+    "haven",
+    "split",
+    "bind"
+   ],
+   "last_played": "2026-07-07"
+  },
+  {
+   "team_id": "55610",
+   "name": "Olimpo Gold",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 41,
+   "n_wins": 19,
+   "top_maps": [
+    "split",
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2026-06-13"
+  },
+  {
+   "team_id": "54683",
+   "name": "Las Cabras GC",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 32,
+   "n_wins": 10,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "icebox"
+   ],
+   "last_played": "2025-08-18"
+  },
+  {
+   "team_id": "56602",
+   "name": "Looking For Laburo GC",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 32,
+   "n_wins": 15,
+   "top_maps": [
+    "split",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2026-07-13"
+  },
+  {
+   "team_id": "54681",
+   "name": "HellGuardians Esports",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 28,
+   "n_wins": 5,
+   "top_maps": [
+    "haven",
+    "split",
+    "icebox"
+   ],
+   "last_played": "2025-07-07"
+  },
+  {
+   "team_id": "54687",
+   "name": "KTANA GC",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 21,
+   "n_wins": 3,
+   "top_maps": [
+    "lotus",
+    "pearl",
+    "split"
+   ],
+   "last_played": "2025-06-28"
+  },
+  {
+   "team_id": "54684",
+   "name": "Antares Esports",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 17,
+   "n_wins": 10,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "ascent"
+   ],
+   "last_played": "2025-04-30"
+  },
+  {
+   "team_id": "54682",
+   "name": "MIX",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 16,
+   "n_wins": 3,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "icebox"
+   ],
+   "last_played": "2025-03-31"
+  },
+  {
+   "team_id": "54680",
+   "name": "Prasso Clan",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 16,
+   "n_wins": 4,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "icebox"
+   ],
+   "last_played": "2025-03-31"
+  },
+  {
+   "team_id": "55625",
+   "name": "Nekoma Club",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 15,
+   "n_wins": 4,
+   "top_maps": [
+    "sunset",
+    "haven",
+    "lotus"
+   ],
+   "last_played": "2025-07-09"
+  },
+  {
+   "team_id": "57088",
+   "name": "Daruma Synergy",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 11,
+   "n_wins": 1,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "fracture"
+   ],
+   "last_played": "2026-06-11"
+  },
+  {
+   "team_id": "54688",
+   "name": "1UP Esports",
+   "category": "Game Changers LATAM",
+   "leagues": [
+    "Game Changers LATAM"
+   ],
+   "n_games": 10,
+   "n_wins": 0,
+   "top_maps": [
+    "split",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2025-04-01"
+  },
+  {
+   "team_id": "53372",
+   "name": "GIANTX (2)",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA",
+    "Game Changers Championship"
+   ],
+   "n_games": 75,
+   "n_wins": 38,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "pearl"
+   ],
+   "last_played": "2026-05-22"
+  },
+  {
+   "team_id": "3530",
+   "name": "G2 Gozen",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA",
+    "Game Changers Championship"
+   ],
+   "n_games": 65,
+   "n_wins": 38,
+   "top_maps": [
+    "haven",
+    "split",
+    "sunset"
+   ],
+   "last_played": "2026-05-23"
+  },
+  {
+   "team_id": "54594",
+   "name": "SK Nebula",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 52,
+   "n_wins": 30,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "split"
+   ],
+   "last_played": "2026-05-24"
+  },
+  {
+   "team_id": "48235",
+   "name": "Karmine Corp GC",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA",
+    "Game Changers Championship"
+   ],
+   "n_games": 48,
+   "n_wins": 24,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "split"
+   ],
+   "last_played": "2026-05-14"
+  },
+  {
+   "team_id": "55496",
+   "name": "Twisted Minds Orchid",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 45,
+   "n_wins": 21,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "bind"
+   ],
+   "last_played": "2026-05-20"
+  },
+  {
+   "team_id": "56598",
+   "name": "Gentle Mates (2)",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 40,
+   "n_wins": 29,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "breeze"
+   ],
+   "last_played": "2026-05-24"
+  },
+  {
+   "team_id": "56599",
+   "name": "Barça eSports",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 24,
+   "n_wins": 9,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "split"
+   ],
+   "last_played": "2026-05-20"
+  },
+  {
+   "team_id": "56135",
+   "name": "ZennIT Orange",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 22,
+   "n_wins": 7,
+   "top_maps": [
+    "split",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2026-05-12"
+  },
+  {
+   "team_id": "48232",
+   "name": "FOKUS Sakura",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 19,
+   "n_wins": 5,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "pearl"
+   ],
+   "last_played": "2026-05-14"
+  },
+  {
+   "team_id": "53956",
+   "name": "ALTERNATE aTTaX Ruby",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 18,
+   "n_wins": 4,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "bind"
+   ],
+   "last_played": "2026-05-14"
+  },
+  {
+   "team_id": "54593",
+   "name": "BLVKHVND",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 3,
+   "n_wins": 1,
+   "top_maps": [
+    "pearl",
+    "lotus",
+    "sunset"
+   ],
+   "last_played": "2025-06-15"
+  },
+  {
+   "team_id": "55497",
+   "name": "AlQadsiah Corals",
+   "category": "Game Changers EMEA",
+   "leagues": [
+    "Game Changers EMEA"
+   ],
+   "n_games": 2,
+   "n_wins": 0,
+   "top_maps": [
+    "bind",
+    "ascent"
+   ],
+   "last_played": "2025-10-16"
+  },
+  {
+   "team_id": "3686",
+   "name": "FENNEL HOTELAVA",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 35,
+   "n_wins": 29,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2026-07-04"
+  },
+  {
+   "team_id": "55477",
+   "name": "Ninetails",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific",
+    "Game Changers Championship"
+   ],
+   "n_games": 35,
+   "n_wins": 16,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "pearl"
+   ],
+   "last_played": "2026-07-20"
+  },
+  {
+   "team_id": "48233",
+   "name": "Team Falcons Vega",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 29,
+   "n_wins": 22,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "sunset"
+   ],
+   "last_played": "2025-10-10"
+  },
+  {
+   "team_id": "55641",
+   "name": "Xipto Esports",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific",
+    "Game Changers Championship"
+   ],
+   "n_games": 29,
+   "n_wins": 18,
+   "top_maps": [
+    "lotus",
+    "ascent",
+    "haven"
+   ],
+   "last_played": "2025-11-23"
+  },
+  {
+   "team_id": "55288",
+   "name": "EOTO",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 28,
+   "n_wins": 13,
+   "top_maps": [
+    "split",
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2026-07-03"
+  },
+  {
+   "team_id": "55602",
+   "name": "Sasanqua",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 18,
+   "n_wins": 4,
+   "top_maps": [
+    "pearl",
+    "lotus",
+    "haven"
+   ],
+   "last_played": "2026-07-04"
+  },
+  {
+   "team_id": "48619",
+   "name": "DRX Changers",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 17,
+   "n_wins": 7,
+   "top_maps": [
+    "ascent",
+    "haven",
+    "lotus"
+   ],
+   "last_played": "2025-06-27"
+  },
+  {
+   "team_id": "3426",
+   "name": "Gen.G GC",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 17,
+   "n_wins": 15,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "ascent"
+   ],
+   "last_played": "2026-07-20"
+  },
+  {
+   "team_id": "55642",
+   "name": "HYPA HYPA Esports",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 17,
+   "n_wins": 9,
+   "top_maps": [
+    "lotus",
+    "haven",
+    "ascent"
+   ],
+   "last_played": "2025-10-09"
+  },
+  {
+   "team_id": "54802",
+   "name": "MAD Army",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 17,
+   "n_wins": 9,
+   "top_maps": [
+    "fracture",
+    "haven",
+    "lotus"
+   ],
+   "last_played": "2025-07-04"
+  },
+  {
+   "team_id": "54803",
+   "name": "Precision Power Quickness",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 14,
+   "n_wins": 5,
+   "top_maps": [
+    "haven",
+    "fracture",
+    "lotus"
+   ],
+   "last_played": "2025-07-04"
+  },
+  {
+   "team_id": "3906",
+   "name": "REIGNITE Lily",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 13,
+   "n_wins": 6,
+   "top_maps": [
+    "ascent",
+    "sunset",
+    "pearl"
+   ],
+   "last_played": "2025-10-08"
+  },
+  {
+   "team_id": "55661",
+   "name": "Rising Esports GC",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 13,
+   "n_wins": 6,
+   "top_maps": [
+    "ascent",
+    "icebox",
+    "sunset"
+   ],
+   "last_played": "2025-10-08"
+  },
+  {
+   "team_id": "55601",
+   "name": "SOLEIL GAMING GC",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 12,
+   "n_wins": 3,
+   "top_maps": [
+    "haven",
+    "sunset",
+    "pearl"
+   ],
+   "last_played": "2026-07-03"
+  },
+  {
+   "team_id": "54800",
+   "name": "ascend",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 11,
+   "n_wins": 5,
+   "top_maps": [
+    "fracture",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2025-03-16"
+  },
+  {
+   "team_id": "55662",
+   "name": "KISS",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 10,
+   "n_wins": 5,
+   "top_maps": [
+    "sunset",
+    "pearl",
+    "lotus"
+   ],
+   "last_played": "2025-06-29"
+  },
+  {
+   "team_id": "56990",
+   "name": "Meikai Dolls",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 10,
+   "n_wins": 5,
+   "top_maps": [
+    "haven",
+    "lotus",
+    "breeze"
+   ],
+   "last_played": "2026-05-06"
+  },
+  {
+   "team_id": "54805",
+   "name": "Salapao",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 10,
+   "n_wins": 4,
+   "top_maps": [
+    "pearl",
+    "lotus",
+    "sunset"
+   ],
+   "last_played": "2025-07-05"
+  },
+  {
+   "team_id": "53680",
+   "name": "Meteor",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 9,
+   "n_wins": 6,
+   "top_maps": [
+    "pearl",
+    "haven",
+    "lotus"
+   ],
+   "last_played": "2025-06-28"
+  },
+  {
+   "team_id": "56991",
+   "name": "SUZ",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 8,
+   "n_wins": 0,
+   "top_maps": [
+    "breeze",
+    "pearl",
+    "split"
+   ],
+   "last_played": "2026-07-07"
+  },
+  {
+   "team_id": "57567",
+   "name": "DRX Academy GC",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 7,
+   "n_wins": 2,
+   "top_maps": [
+    "haven",
+    "pearl",
+    "lotus"
+   ],
+   "last_played": "2026-07-14"
+  },
+  {
+   "team_id": "55603",
+   "name": "Delight GC",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 6,
+   "n_wins": 2,
+   "top_maps": [
+    "sunset",
+    "haven",
+    "icebox"
+   ],
+   "last_played": "2025-06-26"
+  },
+  {
+   "team_id": "57067",
+   "name": "Uwinks",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 6,
+   "n_wins": 2,
+   "top_maps": [
+    "split",
+    "lotus",
+    "pearl"
+   ],
+   "last_played": "2026-05-05"
+  },
+  {
+   "team_id": "55664",
+   "name": "Divine ",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 5,
+   "n_wins": 3,
+   "top_maps": [
+    "sunset",
+    "pearl",
+    "lotus"
+   ],
+   "last_played": "2025-06-28"
+  },
+  {
+   "team_id": "55640",
+   "name": "Kitty Nya Nya",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 5,
+   "n_wins": 1,
+   "top_maps": [
+    "lotus",
+    "icebox",
+    "haven"
+   ],
+   "last_played": "2025-07-03"
+  },
+  {
+   "team_id": "53900",
+   "name": "LILAX",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 5,
+   "n_wins": 1,
+   "top_maps": [
+    "lotus",
+    "fracture",
+    "haven"
+   ],
+   "last_played": "2025-03-14"
+  },
+  {
+   "team_id": "54801",
+   "name": "LUX GC",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 5,
+   "n_wins": 3,
+   "top_maps": [
+    "fracture",
+    "pearl",
+    "haven"
+   ],
+   "last_played": "2025-03-14"
+  },
+  {
+   "team_id": "55972",
+   "name": "Asterisk Women",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 4,
+   "n_wins": 0,
+   "top_maps": [
+    "corrode",
+    "abyss",
+    "haven"
+   ],
+   "last_played": "2025-10-08"
+  },
+  {
+   "team_id": "55663",
+   "name": "Eternal Valor Esports",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 4,
+   "n_wins": 0,
+   "top_maps": [
+    "ascent",
+    "icebox",
+    "sunset"
+   ],
+   "last_played": "2025-06-28"
+  },
+  {
+   "team_id": "55643",
+   "name": "Kimmy's Kitchen",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 4,
+   "n_wins": 0,
+   "top_maps": [
+    "lotus",
+    "pearl",
+    "sunset"
+   ],
+   "last_played": "2025-07-03"
+  },
+  {
+   "team_id": "55478",
+   "name": "CNE GC",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 3,
+   "n_wins": 0,
+   "top_maps": [
+    "ascent",
+    "haven",
+    "pearl"
+   ],
+   "last_played": "2025-07-04"
+  },
+  {
+   "team_id": "54804",
+   "name": "ECHO Aura",
+   "category": "Game Changers Asia-Pacific",
+   "leagues": [
+    "Game Changers Asia-Pacific"
+   ],
+   "n_games": 2,
+   "n_wins": 0,
+   "top_maps": [
+    "fracture",
+    "pearl"
+   ],
+   "last_played": "2025-03-13"
+  },
+  {
+   "team_id": "56253",
+   "name": "Nova Esports GC",
+   "category": "Game Changers Championship",
+   "leagues": [
+    "Game Changers Championship"
+   ],
+   "n_games": 6,
+   "n_wins": 2,
+   "top_maps": [
+    "haven",
+    "split",
+    "bind"
+   ],
+   "last_played": "2025-11-24"
+  }
+ ]
 }
