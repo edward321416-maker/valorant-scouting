@@ -40,7 +40,7 @@ Also:
 2. **Branch from `main`.** Name it `<type>/<issue#>-<slug>`, for example `feat/12-heatmap-grid`, `fix/15-round-timer`, `docs/20-methodology`, `chore/1-team-setup`. Types: `feat`, `fix`, `docs`, `chore`, `refactor`.
 3. **Commit** small, focused changes with English messages in the imperative: `Add heatmap grid to the map screen`.
 4. **Pull request** with a title in English and `Closes #<issue>` in the description. Fill in the PR template.
-5. **Review:** both members are asked automatically (CODEOWNERS). It is a heads-up only; no approval is needed (see section 4).
+5. **Review:** the other member is asked automatically (CODEOWNERS). It is a heads-up only; no approval is needed (see section 4).
 6. **Squash merge** is the only merge method. The branch is deleted after the merge. Do not merge unless the user asked you to.
 7. Never push directly to `main` and never force-push shared branches.
 
@@ -49,7 +49,7 @@ Also:
 - Both members (`@edward321416-maker`, `@kimjy5111`) may change any file and merge any pull request into `main` once `data-guard` passes. No approval is needed.
 - An issue's assignee shows who is working on it now. It does not say who may touch the files.
 - Before you start, check open pull requests and issue assignees, so two people do not edit the same files at once. Keep pull requests small and merge often.
-- CODEOWNERS lists both members on every path. It asks them to look at a pull request; it does not block the merge.
+- CODEOWNERS lists both members on every path. GitHub asks the other member to look at a pull request; it does not block the merge.
 
 ## 5. Run the data guard before committing
 
