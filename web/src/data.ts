@@ -1,0 +1,63 @@
+import { useEffect, useState } from "react";
+import type { TeamIndex, TeamReport } from "./types";
+
+const BASE = `${import.meta.env.BASE_URL}data`;
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${url}`);
+  return res.json() as Promise<T>;
+}
+
+export const loadIndex = () => getJson<TeamIndex>(`${BASE}/index.json`);
+export const loadTeam = (teamId: string) =>
+  getJson<TeamReport>(`${BASE}/teams/${encodeURIComponent(teamId)}.json`);
+
+// Static game art (minimaps, agent icons) from valorant-api.com. This is public game metadata,
+// not match data. If the request fails the app still works, with text instead of images.
+export interface GameAssets {
+  minimap: Record<string, string>; // lowercase map name -> image URL
+  agentIcon: Record<string, string>; // lowercase agent name -> image URL
+  agentRole: Record<string, string>;
+}
+
+let assetsPromise: Promise<GameAssets> | null = null;
+
+function loadAssets(): Promise<GameAssets> {
+  assetsPromise ??= (async () => {
+    const assets: GameAssets = { minimap: {}, agentIcon: {}, agentRole: {} };
+    try {
+      const [maps, agents] = await Promise.all([
+        getJson<{ data: { displayName: string; displayIcon: string | null }[] }>("https://valorant-api.com/v1/maps"),
+        getJson<{ data: { displayName: string; displayIcon: string; role: { displayName: string } | null }[] }>(
+          "https://valorant-api.com/v1/agents?isPlayableCharacter=true",
+        ),
+      ]);
+      for (const m of maps.data) if (m.displayIcon) assets.minimap[m.displayName.toLowerCase()] = m.displayIcon;
+      for (const a of agents.data) {
+        const key = a.displayName.toLowerCase();
+        assets.agentIcon[key] = a.displayIcon;
+        if (a.role) assets.agentRole[key] = a.role.displayName;
+      }
+    } catch {
+      // Offline: fall back to names only.
+    }
+    return assets;
+  })();
+  return assetsPromise;
+}
+
+export function useGameAssets(): GameAssets | null {
+  const [assets, setAssets] = useState<GameAssets | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadAssets().then((a) => alive && setAssets(a));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return assets;
+}
+
+export const pct = (n: number, of: number) => (of > 0 ? Math.round((100 * n) / of) : 0);
+export const title = (s: string) => s.replace(/(^|[\s/-])\w/g, (c) => c.toUpperCase());

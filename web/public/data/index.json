@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "is_example": true,
+  "generated_at": "2026-12-21T07:39:04Z",
+  "note": "Simulated example data. Teams, players and numbers are invented; not GRID data.",
+  "teams": [
+    {
+      "team_id": "example-1",
+      "name": "Example Team Alpha",
+      "n_games": 26,
+      "last_played": "2026-09-20"
+    },
+    {
+      "team_id": "example-2",
+      "name": "Example Team Bravo",
+      "n_games": 31,
+      "last_played": "2026-09-20"
+    },
+    {
+      "team_id": "example-3",
+      "name": "Example Team Charlie",
+      "n_games": 38,
+      "last_played": "2026-09-20"
+    }
+  ]
+}
