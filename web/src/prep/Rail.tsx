@@ -1,18 +1,17 @@
+import type React from "react";
 // Left rail: the plan and the maps as ONE list. Each map appears once, in the group the plan gives it.
 import type { MapClass, PrepData, PrepMap } from "./model";
-import { CLASS_LABEL, isThin, mapName, pctOf } from "./model";
+import { CLASS_LABEL, isThin, leftOutNote, mapName, pctOf } from "./model";
 
 function Bars({ m, d }: { m: PrepMap; d: PrepData }) {
   const side = (who: string, t: PrepMap["us"], tone: string) => (
     <span className="rr__team" title={`${who}: ${t.rounds_won} of ${t.rounds_played} rounds won on ${t.maps} maps`}>
-      <span className="rr__line">
-        <span className="rr__who">{who}</span>
-        <strong>{pctOf(t.round_rate)}</strong>
-        <span className="rr__maps">{t.maps}</span>
-      </span>
+      <span className="rr__who">{who}</span>
       <span className="rr__track" aria-hidden>
         {t.round_rate !== null ? <span className={`rr__fill rr__fill--${tone}`} style={{ width: `${t.round_rate * 100}%` }} /> : null}
       </span>
+      <strong>{pctOf(t.round_rate)}</strong>
+      <span className="rr__maps">{t.maps}</span>
     </span>
   );
   return (
@@ -52,13 +51,16 @@ export function Rail({ d, map, setMap }: { d: PrepData; map: string; setMap: (m:
   const byMap = new Map(d.prep.maps.map((m) => [m.map, m]));
   const habitCount = (m: string) => d.cands.candidates.filter((h) => h.map === m).length;
   const shown = new Set<string>();
-  const group = (cls: MapClass, label: string, items: { map: string; rank?: number }[], ranked: boolean) => {
+  const group = (cls: MapClass, label: string, items: { map: string; rank?: number }[], ranked: boolean, extra?: React.ReactNode) => {
     const rows = items.map((x) => byMap.get(x.map)).filter((m): m is PrepMap => !!m && !shown.has(m.map));
     rows.forEach((m) => shown.add(m.map));
     if (!rows.length) return null;
     return (
       <section className={`rg rg--${cls}`} aria-label={label}>
-        <h3 className="rg__head">{label}</h3>
+        <h3 className="rg__head">
+          {label}
+          {extra}
+        </h3>
         <ol>
           {rows.map((m, i) => (
             <Row key={m.map} m={m} rank={ranked ? i + 1 : null} d={d} active={m.map === map} onOpen={() => setMap(m.map)} habits={habitCount(m.map)} />
@@ -68,29 +70,36 @@ export function Rail({ d, map, setMap }: { d: PrepData; map: string; setMap: (m:
     );
   };
   const fallback = o.fallback_pick;
+  const left = leftOutNote(d);
   const fallbackRank = fallback ? o.practice_order.findIndex((x) => x.map === fallback.map) : -1;
   return (
     <aside className="rail" aria-label="Plan and maps">
       <p className="rail__key">
         <b>%</b> share of rounds won on earlier maps, then the number of maps. <b>Banned</b>: this stage's vetoes.
       </p>
-      {group("pick", "Pick", o.pick_order, false)}
-      {fallback ? (
-        <p className="rail__fallback">
-          <span className="rg__head">If banned</span>{" "}
-          <button className="linklike" onClick={() => setMap(fallback.map)}>
-            {mapName(fallback.map)}
-          </button>
-          {fallbackRank >= 0 ? <span className="muted"> (practice {fallbackRank + 1}, below)</span> : null}
-        </p>
-      ) : null}
+      {group(
+        "pick",
+        "Pick",
+        o.pick_order,
+        false,
+        fallback ? (
+          <span className="rail__fallback">
+            {" "}
+            · If banned:{" "}
+            <button className="linklike" onClick={() => setMap(fallback.map)}>
+              {mapName(fallback.map)}
+            </button>
+            {fallbackRank >= 0 ? ` (practice ${fallbackRank + 1}, below)` : null}
+          </span>
+        ) : undefined,
+      )}
       {group("practice", "Practice, in order", o.practice_order, true)}
       {group("ban", "Ban, in order", o.ban_order, true)}
       {/* Not enough data, and any map no order names (evaluated after the groups above) */}
       {group("hold", CLASS_LABEL.hold, d.prep.maps.filter((m) => !shown.has(m.map)), false)}
       <p className="rail__pool">
         Map pool: {d.prep.pool.maps.length} maps, from the latest complete map veto of {d.prep.pool.stage} before this match, by any two teams of the
-        league.
+        league.{left ? ` ${left}` : null}
       </p>
     </aside>
   );

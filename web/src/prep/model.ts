@@ -38,9 +38,27 @@ export interface OrderItem {
   map: string;
   rank?: number;
 }
+export interface LeftOutVeto {
+  series_id: string;
+  status: "missing" | "unexpected" | "partial";
+  reason: string | null;
+}
+export interface LeftOutGame {
+  game_id: string;
+  series_id: string;
+  map: string;
+  reason: "repeated_game_id" | "no_score" | "no_winner" | "no_map" | string;
+}
+export interface TeamInfo {
+  team_id: string;
+  name: string;
+  total_maps_before_cutoff: number;
+  vetoes_left_out?: LeftOutVeto[];
+  games_left_out?: LeftOutGame[];
+}
 export interface MatchPrep {
   as_of: { target_series_id?: string; cutoff_utc: string; included_series: number; scope: { leagues: string[]; season: number } };
-  teams: { us: { team_id: string; name: string; total_maps_before_cutoff: number }; them: { team_id: string; name: string; total_maps_before_cutoff: number } };
+  teams: { us: TeamInfo; them: TeamInfo };
   config: Record<string, number>;
   pool: { status: string; stage: string; maps: string[] };
   maps: PrepMap[];
@@ -165,10 +183,12 @@ export const isSetup = (h: { window: { index: number } }) => h.window.index === 
 export type Win = "setup" | "early";
 export const winOf = (h: { window: { index: number } }): Win => (isSetup(h) ? "setup" : "early");
 
-/** "First 20 seconds", with the length taken from the data. */
-export function earlyLabel(d: PrepData): string {
+/** The same words on the coach's page and the player's: a link cannot carry the window length. */
+export const earlyLabel = (_d?: PrepData) => "Early in the round";
+/** "The first 20 seconds of the round", with the length taken from the data; for hover hints on the coach's page. */
+export function earlyHint(d: PrepData): string | undefined {
   const w = d.cands.candidates.find((h) => !isSetup(h))?.window;
-  return w?.to_s !== undefined ? `First ${w.to_s - (w.from_s ?? 0)} seconds` : "Early in the round";
+  return w?.to_s !== undefined ? `The first ${w.to_s - (w.from_s ?? 0)} seconds of the round` : undefined;
 }
 export const winLabel = (w: Win, d: PrepData) => (w === "setup" ? "Before the round" : earlyLabel(d));
 
@@ -232,4 +252,25 @@ export function noHabitsWhy(m: PrepMap, d: PrepData): string {
   const played = `${them} played ${m.them.maps} ${m.them.maps === 1 ? "map" : "maps"} on ${mapName(m.map)} before this match`;
   if (m.them.maps < f.minGames) return `${played}, and a habit needs at least ${f.minGames} games.`;
   return `${played}, but no setup came back in ${Math.round(f.minRate * 100)}% of the rounds over ${f.minGames} games${near ? ` (${near} came close)` : ""}.`;
+}
+
+const listWords = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
+const VETO_WHY: Record<string, string> = { missing: "is missing", unexpected: "contradicts itself", partial: "stops before every ban is known" };
+const GAME_WHY: Record<string, string> = { no_score: "has no score", no_winner: "has no winner", no_map: "has no map", repeated_game_id: "repeats another map" };
+
+/** "Not counted: 2 NRG vetoes and 1 Cloud9 veto, because the record is missing or contradicts itself." Null when nothing was left out. */
+export function leftOutNote(d: PrepData): string | null {
+  const { us, them } = d.prep.teams;
+  const part = (kind: "vetoes_left_out" | "games_left_out", one: string, many: string, why: Record<string, string>, key: (x: LeftOutVeto | LeftOutGame) => string) => {
+    const counts = [them, us].map((t) => ({ t, xs: (t[kind] ?? []) as (LeftOutVeto | LeftOutGame)[] })).filter((x) => x.xs.length > 0);
+    if (!counts.length) return null;
+    const who = counts.map(({ t, xs }) => `${xs.length} ${t.name} ${xs.length === 1 ? one : many}`).join(" and ");
+    const reasons = [...new Set(counts.flatMap(({ xs }) => xs.map((x) => why[key(x)] ?? "is incomplete")))];
+    return `Not counted: ${who}, because the record ${listWords(reasons)}.`;
+  };
+  const notes = [
+    part("vetoes_left_out", "veto", "vetoes", VETO_WHY, (x) => (x as LeftOutVeto).status),
+    part("games_left_out", "map", "maps", GAME_WHY, (x) => (x as LeftOutGame).reason),
+  ].filter((x): x is string => !!x);
+  return notes.length ? notes.join(" ") : null;
 }

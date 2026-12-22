@@ -7,7 +7,7 @@ import { usePrepAssets } from "./assets";
 import { AfterMatch } from "./AfterMatch";
 import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
-import { C9_PLAYERS, habitId, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
+import { C9_PLAYERS, earlyHint, habitId, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
 import { LinkPage } from "./LinkPage";
 import { useNotes, type NotesState } from "./notes";
 import { Panel } from "./Panel";
@@ -132,7 +132,7 @@ function Prep({ d }: { d: PrepData }) {
     return (
       <div className="prep prep--player">
         <PlayerPage d={d} notes={notes} assets={assets} player={player} map={map} setMap={setMapRaw} onBack={() => setPlayer(null)} setPlayer={setPlayer} />
-        <Footer notes={notes} />
+        <Footer />
       </div>
     );
   }
@@ -199,7 +199,14 @@ function Prep({ d }: { d: PrepData }) {
               </div>
               <div className="segmented" role="radiogroup" aria-label="When">
                 {(["setup", "early"] as Win[]).map((w) => (
-                  <button key={w} role="radio" aria-checked={win === w} className={win === w ? "on" : ""} onClick={() => (setWin(w), setOpenId(null))}>
+                  <button
+                    key={w}
+                    role="radio"
+                    aria-checked={win === w}
+                    className={win === w ? "on" : ""}
+                    title={w === "early" ? earlyHint(d) : undefined}
+                    onClick={() => (setWin(w), setOpenId(null))}
+                  >
                     {winLabel(w, d)} <span className="muted">{count(side, w)}</span>
                   </button>
                 ))}
@@ -243,7 +250,7 @@ function Prep({ d }: { d: PrepData }) {
           />
         </div>
       )}
-      <Footer notes={notes} />
+      <Footer />
     </div>
   );
 }
@@ -259,32 +266,9 @@ function SaveNotice({ notes }: { notes: NotesState }) {
   return parts.length ? <span className="notice notice--warn"> · {parts.join(". ")}</span> : null;
 }
 
-/** A quiet "Clear all notes" that asks a second time on the page itself. */
-function ClearNotes({ notes }: { notes: NotesState }) {
-  const [asking, setAsking] = useState(false);
-  const n = Object.keys(notes.book).length;
-  if (notes.save.mode === "example" || n === 0) return null;
-  return asking ? (
-    <span className="clear">
-      Clear all {n} {n === 1 ? "note" : "notes"} for this match from this browser?{" "}
-      <button className="linklike clear__yes" onClick={() => (notes.clearAll(), setAsking(false))}>
-        Clear them
-      </button>{" "}
-      <button className="linklike" onClick={() => setAsking(false)}>
-        Keep them
-      </button>
-    </span>
-  ) : (
-    <button className="linklike clear" onClick={() => setAsking(true)}>
-      Clear all notes
-    </button>
-  );
-}
-
-function Footer({ notes }: { notes?: NotesState }) {
+function Footer() {
   return (
     <footer className="ft">
-      {notes ? <ClearNotes notes={notes} /> : null}
       Match data: GRID hackathon dataset, as of the match cutoff. Game art and map callouts: valorant-api.com. valorant-scouting isn't endorsed by Riot Games
       and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and
       all associated properties are trademarks or registered trademarks of Riot Games, Inc.

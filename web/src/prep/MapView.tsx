@@ -69,16 +69,23 @@ export function MapView(p: MapViewProps) {
         return { id, h, text, to, x: h.spot!.u * size, y: h.spot!.v * size, r: quiet ? r : R, label: labelled ? { w: Math.ceil(w), h: LABEL_H } : null };
       });
     const placed = placeLabels(size, marks, sites);
-    // Area names of the habits shown, only where they cover nothing.
+    // Area names of the labelled habits: all of them or none, each near its callout and covering nothing.
     const taken: Box[] = [...marks.map((m) => ({ x: m.x - m.r, y: m.y - m.r, w: 2 * m.r, h: 2 * m.r })), ...sites, ...Object.values(placed).map((x) => x.box)];
-    const areas: { name: string; box: Box }[] = [];
-    for (const name of new Set(p.habits.map((h) => h.area))) {
+    let areas: { name: string; box: Box }[] = [];
+    const named = new Set(marks.filter((m) => m.label).map((m) => m.h.area));
+    const NUDGE = [[0, 0], [0, -14], [0, 14], [0, -26], [0, 26], [-30, 0], [30, 0]];
+    for (const name of named) {
       const c = geo?.callouts.find((k) => k.name === name);
-      if (!c) continue;
       const w = textWidth(name, `11px system-ui`) + 4;
-      const box = { x: c.u * size - w / 2, y: c.v * size - 8, w, h: 16 };
-      if (box.x < 2 || box.y < 2 || box.x + w > size - 2 || box.y + 16 > size - 2) continue;
-      if (taken.some((t) => overlaps(box, t, 1))) continue;
+      const box = c
+        ? NUDGE.map(([dx, dy]) => ({ x: c.u * size - w / 2 + dx, y: c.v * size - 8 + dy, w, h: 16 })).find(
+            (b) => b.x >= 2 && b.y >= 2 && b.x + w <= size - 2 && b.y + 16 <= size - 2 && !taken.some((t) => overlaps(b, t, 1)),
+          )
+        : undefined;
+      if (!box) {
+        areas = [];
+        break;
+      }
       taken.push(box);
       areas.push({ name, box });
     }

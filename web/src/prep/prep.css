@@ -60,8 +60,8 @@ body { overflow: hidden; }
 .rail { overflow: auto; min-height: 0; padding-right: 4px; display: flex; flex-direction: column; gap: 6px; }
 .rail__key, .rail__pool { margin: 0; font-size: 11.5px; color: var(--text-2); line-height: 1.35; }
 .rail__key b { color: var(--text); font-weight: 600; }
-.rail__fallback { margin: -2px 0 0; font-size: 13px; padding-left: 2px; }
-.rail__fallback .rg__head { display: inline; }
+.rail__fallback { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-2); font-size: 12px; }
+.rail__fallback .linklike { color: var(--text); font-size: 12px; }
 .rg ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .rg__head { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); font-weight: 600; margin: 0 0 2px; }
 .rg--pick .rg__head { color: var(--pick); }
@@ -86,13 +86,14 @@ body { overflow: hidden; }
 .rr__both { font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
 .rr__name { line-height: 1.25; }
 .rr__bars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-left: 18px; }
-.rr__team { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rr__team { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.rr__team strong { font-size: 12.5px; }
 .rr__line { display: flex; gap: 5px; align-items: baseline; font-size: 12px; font-variant-numeric: tabular-nums; }
-.rr__who { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr__who { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; max-width: 52px; }
 .rr__line strong { margin-left: auto; font-size: 12.5px; }
 .rr__maps { color: var(--text-2); min-width: 14px; text-align: right; }
 .rr--thin .rr__maps { text-decoration: underline dashed; text-underline-offset: 2px; }
-.rr__track { position: relative; height: 4px; border-radius: 2px; background: var(--gridline); }
+.rr__track { flex: 1 1 0; min-width: 6px; position: relative; height: 4px; border-radius: 2px; background: var(--gridline); }
 .rr__track::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--axis); }
 .rr__fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
 .rr__fill--us { background: #e8e8e8; }
@@ -233,7 +234,8 @@ body { overflow: hidden; }
 .st--live { color: #0e1116; background: #fff; border-color: #fff; font-weight: 600; }
 
 /* ---------- player page ---------- */
-.prep--player { height: auto; min-height: 100vh; display: block; overflow: visible; }
+.prep--player { height: auto; min-height: 100vh; display: flex; flex-direction: column; overflow: visible; }
+.prep--player > main { flex: 1 0 auto; }
 body:has(.prep--player) { overflow: auto; }
 .pp { width: min(100%, 980px); margin: 0 auto; padding: 10px 16px; }
 .pp__top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -294,8 +296,11 @@ body:has(.prep--player) { overflow: auto; }
 .cl__field { display: flex; flex-direction: column; gap: 3px; }
 .cl__field input { width: 100%; font: 12px ui-monospace, monospace; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; }
 .cl__warn { color: #fff; }
-.clear { font-size: 10.5px; color: var(--text-2); margin-right: 10px; }
+.clear { font-size: 12px; font-weight: 400; color: var(--text-2); margin-left: auto; }
 .clear__yes { color: #fff; font-weight: 700; }
 .lp__error { margin: 40px auto; max-width: 520px; font-size: 18px; line-height: 1.4; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
 .primary:disabled, .ghost:disabled { opacity: 0.45; cursor: not-allowed; }
 .cl .ghost { color: inherit; }
+.rr__team strong, .rr__maps { flex: none; }
+@media (max-width: 1360px) { .rr__bars { gap: 8px; padding-left: 16px; } .rr__who { max-width: 44px; } }
+@media (max-width: 1360px) { .rr__team { flex-wrap: wrap; row-gap: 2px; } .rr__track { order: 9; flex: 1 0 100%; } .rr__who { max-width: none; flex: 1 1 auto; } }

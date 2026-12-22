@@ -133,6 +133,28 @@ export function CopyLink({ d, notes, player, compact }: { d: PrepData; notes: No
   );
 }
 
+/** A quiet "Clear all notes" that asks a second time on the page itself. */
+export function ClearNotes({ notes }: { notes: NotesState }) {
+  const [asking, setAsking] = useState(false);
+  const n = Object.keys(notes.book).length;
+  if (notes.save.mode === "example" || n === 0) return null;
+  return asking ? (
+    <span className="clear">
+      Clear all {n} {n === 1 ? "note" : "notes"} for this match from this browser?{" "}
+      <button className="linklike clear__yes" onClick={() => (notes.clearAll(), setAsking(false))}>
+        Clear them
+      </button>{" "}
+      <button className="linklike" onClick={() => setAsking(false)}>
+        Keep them
+      </button>
+    </span>
+  ) : (
+    <button className="linklike clear" onClick={() => setAsking(true)}>
+      Clear all notes
+    </button>
+  );
+}
+
 /** The coach's preview of a player's page, with the link to send. */
 export function PlayerPage(p: { d: PrepData; notes: NotesState; assets: PrepAssets | null; player: string; map: string; setMap: (m: string) => void; onBack: () => void; setPlayer: (pl: string) => void }) {
   const { d, notes, player } = p;
@@ -157,6 +179,7 @@ export function PlayerPage(p: { d: PrepData; notes: NotesState; assets: PrepAsse
               </button>
             ))}
           </nav>
+          <ClearNotes notes={notes} />
         </>
       }
       below={<CopyLink d={d} notes={notes} player={player} />}
