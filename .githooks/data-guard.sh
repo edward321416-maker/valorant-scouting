@@ -13,7 +13,7 @@
 #   sh .githooks/data-guard.sh tree                      every tracked file (git ls-files)
 #
 # Blocked: GRID data file types, any path containing "stl-hackathon-2026-grid-starter",
-# copies of the starter repo's meta/ tables, and files over 1 MB (see MAX_BYTES below).
+# copies of the starter repo's meta/ tables, the prep page's data files, and files over 1 MB (see MAX_BYTES below).
 # Exit codes: 0 = nothing blocked, 1 = something was blocked, 2 = usage or git error.
 
 set -u
@@ -38,7 +38,8 @@ rules() {
     '\.(sqlite|sqlite3|duckdb|db)$' 'database file: it may contain GRID data' \
     '\.(pkl|pickle|npy|npz|h5|hdf5)$' 'binary dump or cache: it may contain data built from GRID data' \
     '(^|/)meta/.*\.csv$' 'copy of the starter repo meta/ tables (teams, players, games ...), which are licensed data' \
-    '(^|/)(val|lol)/series\.csv$' 'copy of the starter repo series index, which is licensed data'
+    '(^|/)(val|lol)/series\.csv$' 'copy of the starter repo series index, which is licensed data' \
+    '(^|/)(match_prep|match_outcome|match_scenes|reminder_candidates|reminder_outcome|own_habits)\.json$' 'a data file of the match prep page: it is built from GRID data for one match and stays outside the repository'
 }
 
 # Reads diff --raw lines on stdin and prints "<blob id> <path>" for each one.
