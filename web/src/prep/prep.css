@@ -332,11 +332,13 @@ body:has(.prep--player) { overflow: auto; }
 .ps__asof { font-size: 7.5pt; }
 .ps__maps { display: flex; gap: 8pt; margin: 4pt 0 4pt; break-inside: avoid; }
 .ps__group { flex-basis: 0; min-width: 0; }
+.ps__maps--rows { flex-wrap: wrap; }
+.ps__maps--rows .ps__group { flex-basis: 100%; }
 .ps__group h2 { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 0.75pt solid #000; margin-bottom: 3pt; }
 .ps__cards { display: grid; gap: 4pt; }
 .pc { border: 0.75pt solid #000; border-radius: 3pt; padding: 2pt 5pt 3pt; font-size: 7.5pt; line-height: 1.2; }
-.pc__name { font-size: 10pt; font-weight: 700; display: flex; align-items: baseline; gap: 4pt; }
-.pc__name .pc__if { margin-left: auto; font-size: 7.5pt; white-space: nowrap; }
+.pc__name { font-size: 10pt; font-weight: 700; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4pt; }
+.pc__name .pc__if { margin-left: auto; font-size: 7.5pt; } /* drops to its own line when the pair does not fit */
 .pc__rank {
   display: inline-grid; place-items: center; width: 10pt; height: 10pt; border-radius: 2pt; margin-right: 3pt; font-size: 7.5pt;
   background: #000; color: #fff; vertical-align: 1pt; print-color-adjust: exact; -webkit-print-color-adjust: exact;
@@ -348,12 +350,12 @@ body:has(.prep--player) { overflow: auto; }
 .ps__note { font-size: 8pt; margin: 2pt 0 4pt !important; padding: 2pt 5pt; border: 0.75pt dashed #000; display: inline-block; }
 .pb { display: grid; grid-template-columns: minmax(0, 1fr) 1.3in minmax(0, 1fr); gap: 10pt; border-top: 1.5pt solid #000; padding: 4pt 0 5pt; break-inside: avoid; }
 .pb__col h3 { font-size: 7.5pt; letter-spacing: 0.06em; margin-bottom: 3pt; display: flex; align-items: center; gap: 4pt; }
-.pb__col h3 .snum { width: 9pt; height: 9pt; }
+.pb__col h3 .snum { width: 9pt; height: 9pt; flex: none; }
 .pb__col ol { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4pt; }
 .pe { display: grid; grid-template-columns: 14pt minmax(0, 1fr); gap: 4pt; align-items: start; }
-.pe__line { font-size: 10.5pt; line-height: 1.2; }
+.pe__line { font-size: 10.5pt; line-height: 1.2; overflow-wrap: anywhere; }
 .pe__line b { font-weight: 800; }
-.pe__meta { font-size: 7.5pt; color: #222; margin-top: 1pt !important; }
+.pe__meta { font-size: 7.5pt; color: #222; margin-top: 1pt !important; overflow-wrap: anywhere; }
 .pe__none { font-size: 7.5pt; color: #333; }
 .pb__map h2 { font-size: 12pt; line-height: 1.1; margin-bottom: 2pt; text-align: center; }
 .pb__map h2 span { font-size: 7.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }

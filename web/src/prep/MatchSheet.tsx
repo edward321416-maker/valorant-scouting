@@ -9,7 +9,7 @@ import type { MapGroup } from "./groups";
 import type { PrepData } from "./model";
 import { C9_PLAYERS, abilityName, mapName, pctOf, ptDate, ptDateTime, stageLabel } from "./model";
 import type { NotesState } from "./notes";
-import { buildSheet, leftOutWords, placeLetters, type SheetBlock, type SheetCard, type SheetEntry } from "./sheet";
+import { CARDS_PER_ROW, buildSheet, leftOutWords, placeLetters, type SheetBlock, type SheetCard, type SheetEntry } from "./sheet";
 import { windowLabel } from "./windows";
 
 const GROUP_LABEL = (g: MapGroup, us: string): string =>
@@ -43,6 +43,8 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
     }
     return "";
   };
+  // Up to seven cards share one row; more (an unknown pool) wrap to further rows of seven, no narrower than that.
+  const wrapCards = all.groups.reduce((n, g) => n + g.cards.length, 0) > CARDS_PER_ROW;
   const example = s.blocks.some((b) => b.entries.some((e) => notes.isExample(e.id)));
 
   return (
@@ -83,11 +85,11 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
           {example ? <p className="ps__note">Example: the lines on this sheet were written for the demo, not by a coach.</p> : null}
         </header>
 
-        <section className="ps__maps" aria-label="Maps">
+        <section className={wrapCards ? "ps__maps ps__maps--rows" : "ps__maps"} aria-label="Maps">
           {all.groups.map((g) => (
             <div key={g.group} className="ps__group" style={{ flexGrow: g.cards.length }}>
               <h2>{GROUP_LABEL(g.group, us)}</h2>
-              <div className="ps__cards" style={{ gridTemplateColumns: `repeat(${g.cards.length}, minmax(0, 1fr))` }}>
+              <div className="ps__cards" style={{ gridTemplateColumns: `repeat(${wrapCards ? CARDS_PER_ROW : g.cards.length}, minmax(0, 1fr))` }}>
                 {g.cards.map((c) => (
                   <Card key={c.map} c={c} us={us} them={them} />
                 ))}

@@ -76,6 +76,9 @@ export interface Sheet {
   leftOut: { id: string; player: string; map: string; why: "map" | "player" | "habit" }[];
 }
 
+/** Map cards in one row of the sheet; more wrap to the next row. */
+export const CARDS_PER_ROW = 7;
+
 /** Smallest distance between two numbers, in minimap widths: a number is 13pt (0.18in) on a 1.3in map, plus a small gap. */
 export const MIN_GAP = 0.15;
 /** How far a number's center stays from the minimap's edge. */
