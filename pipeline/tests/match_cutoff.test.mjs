@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import {
@@ -13,7 +14,7 @@ import {
 } from "../match_cutoff.mjs";
 import { buildC9VctMatchupSummary, readCsv } from "../c9_vct_matchup_summary.mjs";
 
-const TEMP_BASE = "D:/Temp";
+const TEMP_BASE = tmpdir();
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..");
 const CLI_PATH = resolve(import.meta.dirname, "..", "match_cutoff.mjs");
 const SUMMARY_CLI_PATH = resolve(import.meta.dirname, "..", "c9_vct_matchup_summary.mjs");

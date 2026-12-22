@@ -3,7 +3,7 @@
 // No single score, no win probability, no prose sentences — reasons are structured data only.
 // Never receives real match outcome data. Reuses existing veto and timestamp helpers.
 
-import { classifySeriesVeto } from "./c9_vct_matchup_summary.mjs";
+import { allBansRecorded, classifySeriesVeto } from "./c9_vct_matchup_summary.mjs";
 import { parseUtcTimestampMs } from "./match_cutoff.mjs";
 import { stageOfEvent } from "./backtest_map_signals.mjs";
 
@@ -245,6 +245,10 @@ export function buildMatchPrep({
   // Filter valid finished games from the as-of view.
   const validGames = [];
   const gamesBySeries = new Map();
+  const observedTeamsBySeries = new Map();
+  const countedGameIds = new Set();
+  const usGamesLeftOut = [];
+  const themGamesLeftOut = [];
   for (const raw of games) {
     if (raw.title != null && raw.title !== "val") continue;
     if (!isTruthyFlag(raw.session_valid) || !isTruthyFlag(raw.finished)) continue;
@@ -252,17 +256,34 @@ export function buildMatchPrep({
     const t2 = String(raw.team2_id ?? "");
     const w = String(raw.winner_team_id ?? "");
     const map = String(raw.map ?? "").trim().toLowerCase();
+    const gameId = String(raw.game_id);
     const s1 = Number(raw.team1_score);
     const s2 = Number(raw.team2_score);
     const startMs = parseUtcTimestampMs(raw.started_at) ?? 0;
-    if (!t1 || !t2 || t1 === t2 || !map || (w !== t1 && w !== t2)) continue;
-    if (!Number.isFinite(s1) || !Number.isFinite(s2)) continue;
+    if (!t1 || !t2 || t1 === t2) continue;
+    const sid = String(raw.series_id);
+    if (!observedTeamsBySeries.has(sid)) observedTeamsBySeries.set(sid, new Set());
+    observedTeamsBySeries.get(sid).add(t1).add(t2);
+    const scorePresent = (score) => (typeof score === "number" || typeof score === "string") && String(score).trim() !== "";
+    let reason = null;
+    if (countedGameIds.has(gameId)) reason = "repeated_game_id";
+    else if (!scorePresent(raw.team1_score) || !scorePresent(raw.team2_score) ||
+      !Number.isInteger(s1) || !Number.isInteger(s2) || s1 < 0 || s2 < 0 || s1 + s2 <= 0) reason = "no_score";
+    else if (w !== t1 && w !== t2) reason = "no_winner";
+    else if (!map) reason = "no_map";
+    if (reason) {
+      const leftOut = { game_id: gameId, series_id: String(raw.series_id), map, reason };
+      if (t1 === usId || t2 === usId) usGamesLeftOut.push(leftOut);
+      if (t1 === themId || t2 === themId) themGamesLeftOut.push(leftOut);
+      continue;
+    }
+    countedGameIds.add(gameId);
 
     if (!teamNames.has(t1) && raw.team1_name) teamNames.set(t1, String(raw.team1_name));
     if (!teamNames.has(t2) && raw.team2_name) teamNames.set(t2, String(raw.team2_name));
 
     const g = {
-      game_id: String(raw.game_id),
+      game_id: gameId,
       series_id: String(raw.series_id),
       map,
       started_at: String(raw.started_at ?? ""),
@@ -317,7 +338,8 @@ export function buildMatchPrep({
     sameStageSeries.push({
       series_id: sid,
       order_ms: orderMs,
-      team_ids: teamIds,
+      start_ms: parseUtcTimestampMs(s.scheduled_start) ?? (sg.length > 0 ? Math.min(...sg.map((g) => g.started_ms)) : 0),
+      team_ids: teamIds.size > 0 ? teamIds : (observedTeamsBySeries.get(sid) ?? new Set()),
       classified,
     });
   }
@@ -349,20 +371,28 @@ export function buildMatchPrep({
     evaluatedMaps = [...new Set([...usAllGames, ...themAllGames].map((g) => g.map))].sort(cmpAsc);
   }
 
-  // Same-stage veto counts for us and for them (all recorded vetoes in the same stage).
-  const usStageVetoSeries = sameStageSeries.filter(
-    (s) => s.team_ids.has(usId) && s.classified.actions.length > 0,
-  );
-  const themStageVetoSeries = sameStageSeries.filter(
-    (s) => s.team_ids.has(themId) && s.classified.actions.length > 0,
-  );
+  const countedStageVetoes = sameStageSeries.filter((s) => allBansRecorded(s.classified));
+  const usStageVetoSeries = countedStageVetoes.filter((s) => s.team_ids.has(usId));
+  const themStageVetoSeries = countedStageVetoes.filter((s) => s.team_ids.has(themId));
+  const leftOutVetoes = (teamId) => sameStageSeries
+    .filter((s) => s.team_ids.has(teamId) && !allBansRecorded(s.classified))
+    .sort((a, b) => a.start_ms - b.start_ms || cmpAsc(a.series_id, b.series_id))
+    .map((s) => ({ series_id: s.series_id, status: s.classified.status, reason: s.classified.reason }));
+  const usVetoesLeftOut = leftOutVetoes(usId);
+  const themVetoesLeftOut = leftOutVetoes(themId);
 
   function countTeamStageVetoOnMap(vetoSeriesList, teamId, mapName) {
+    let vetoesSeen = 0;
     let banned = 0;
     let picked = 0;
     let bannedAgainst = 0;
     for (const s of vetoSeriesList) {
-      for (const a of s.classified.actions) {
+      const actions = s.classified.actions;
+      // All bans are recorded, so unmentioned pool maps were not banned.
+      if (!actions.some((a) => a.map === mapName) &&
+        !(s.classified.status === "partial" && pool.maps.includes(mapName))) continue;
+      vetoesSeen++;
+      for (const a of actions) {
         if (a.map !== mapName) continue;
         if (a.action === "ban") {
           if (a.team_id === teamId) banned++;
@@ -373,7 +403,7 @@ export function buildMatchPrep({
       }
     }
     return {
-      vetoes_seen: vetoSeriesList.length,
+      vetoes_seen: vetoesSeen,
       banned,
       picked,
       banned_against: bannedAgainst,
@@ -587,6 +617,8 @@ export function buildMatchPrep({
           total_maps_before_cutoff: usAllGames.length,
           latest_match_game_id: usLatestRoster.game_id,
           latest_roster_size: usLatestRoster.players.size,
+          games_left_out: usGamesLeftOut,
+          vetoes_left_out: usVetoesLeftOut,
         },
         them: {
           team_id: themId,
@@ -594,6 +626,8 @@ export function buildMatchPrep({
           total_maps_before_cutoff: themAllGames.length,
           latest_match_game_id: themLatestRoster.game_id,
           latest_roster_size: themLatestRoster.players.size,
+          games_left_out: themGamesLeftOut,
+          vetoes_left_out: themVetoesLeftOut,
         },
       },
       config: { ...cfg },
@@ -682,7 +716,7 @@ export function buildMatchPrep({
           excluded_pick_maps: pickMapsAll.map((m) => m.map).sort(cmpAsc),
           count: pickMapsAll.length,
         }
-      : null;
+      : pickMapsAll.length === 0 ? { code: "no_pick_maps" } : null;
 
   const pickOrder = pickMaps.map((m, idx) => ({
     map: m.map,
@@ -918,6 +952,8 @@ export function buildMatchPrep({
         total_maps_before_cutoff: usAllGames.length,
         latest_match_game_id: usLatestRoster.game_id,
         latest_roster_size: usLatestRoster.players.size,
+        games_left_out: usGamesLeftOut,
+        vetoes_left_out: usVetoesLeftOut,
       },
       them: {
         team_id: themId,
@@ -925,6 +961,8 @@ export function buildMatchPrep({
         total_maps_before_cutoff: themAllGames.length,
         latest_match_game_id: themLatestRoster.game_id,
         latest_roster_size: themLatestRoster.players.size,
+        games_left_out: themGamesLeftOut,
+        vetoes_left_out: themVetoesLeftOut,
       },
     },
     config: { ...cfg },

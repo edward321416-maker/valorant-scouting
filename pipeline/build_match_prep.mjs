@@ -3,7 +3,8 @@
 // Optionally reads the real match outcome from --full-data <dir> and writes a
 // separate match_outcome.json — the rule code (match_prep.mjs) NEVER receives it.
 //
-//   node pipeline/build_match_prep.mjs --us 79 --out D:/Temp/c9-asof-run/2843069 [--them 97] [--stage "Stage 2"] [--full-data <dir>]
+//   node pipeline/build_match_prep.mjs --us 79 --out <dir> [--them 97] [--stage "Stage 2"] [--full-data <dir>]
+//   --stage or --full-data is required; --them is required without --full-data.
 
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -159,7 +160,7 @@ function parseCliArgs(argv) {
     const a = argv[i];
     if (a === "--us" && argv[i + 1]) usTeamId = argv[++i];
     else if (a === "--them" && argv[i + 1]) themTeamId = argv[++i];
-    else if (a === "--stage" && argv[i + 1]) targetStage = argv[++i];
+    else if (a === "--stage" && i + 1 < argv.length) targetStage = argv[++i];
     else if (a === "--out" && argv[i + 1]) outDir = argv[++i];
     else if ((a === "--full-data" || a === "--outcome-dir") && argv[i + 1]) fullDataDir = argv[++i];
     else throw new Error(`Unknown or incomplete argument: ${a}`);
@@ -191,11 +192,18 @@ async function runCli() {
 
   let themTeamId = cliThem;
   let targetStage = cliStage;
-  if ((!themTeamId || !targetStage) && fullDataDir) {
+  const stageMessage = 'The stage of the target match is not known; --stage "<Kickoff|Stage 1|Stage 2>" or --full-data <dir> is needed.';
+  const validStage = (stage) => ["Kickoff", "Stage 1", "Stage 2"].includes(stage);
+  if (targetStage != null && !validStage(targetStage)) throw new Error(stageMessage);
+  if (fullDataDir) {
     const meta = resolvePreMatchFixtureMeta(fullDataDir, asOf.target_series_id, usTeamId);
+    if (targetStage != null && targetStage !== meta.stage) {
+      throw new Error(`The --stage value "${targetStage}" differs from the full-data stage "${meta.stage}".`);
+    }
     if (!themTeamId) themTeamId = meta.opponentId;
-    if (!targetStage) targetStage = meta.stage;
+    if (targetStage == null) targetStage = meta.stage;
   }
+  if (!validStage(targetStage)) throw new Error(stageMessage);
   if (!themTeamId) {
     throw new Error("--them <team_id> is required when --full-data is not provided.");
   }
@@ -206,14 +214,6 @@ async function runCli() {
   const rosters = existsSync(rostersPath) ? readCsv(rostersPath) : [];
   const teamsPath = join(viewDir, "meta", "teams.csv");
   const teams = existsSync(teamsPath) ? readCsv(teamsPath) : [];
-
-  if (!targetStage) {
-    // Fallback to latest stage in the view if not explicitly provided.
-    const sortedSeries = [...series].sort((a, b) =>
-      String(a.scheduled_start ?? "").localeCompare(String(b.scheduled_start ?? "")),
-    );
-    targetStage = sortedSeries.length ? stageOfEvent(sortedSeries.at(-1).event) : "Unknown";
-  }
 
   // Extract vetoes only for same-stage series inside the filtered as-of view (stopping at game 1 start).
   const sameStageSeries = series.filter((s) => stageOfEvent(s.event) === targetStage);
