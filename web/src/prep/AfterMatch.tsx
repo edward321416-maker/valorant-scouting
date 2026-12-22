@@ -21,7 +21,7 @@ export function AfterMatch({ d }: { d: PrepData }) {
   // Without a recorded veto, nothing can be said about who picked or banned what. Only a complete record is judged
   // (verdicts, "decider"); an incomplete one shows what it has.
   const vetoKnown = acts.length > 0;
-  const status = vetoStatus(outcome.veto);
+  const status = vetoStatus(outcome.veto, { seriesTeamIds: [usId, prep.teams.them.team_id], playedMaps: outcome.maps.map((m) => m.map) });
   const complete = status === "complete";
   const pickedBy = (map: string) => {
     if (!vetoKnown) return "";

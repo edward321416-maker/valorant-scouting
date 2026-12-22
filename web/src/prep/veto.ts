@@ -26,7 +26,14 @@ const formatOf = (raw: unknown): string => {
   return "unknown";
 };
 
-export function vetoStatus(veto: { format?: unknown; actions: readonly VetoAction[] }): VetoStatus {
+/**
+ * `seriesTeamIds`: the two teams of the series (a veto by any other team contradicts the record; checked only when
+ * exactly two are given). `playedMaps`: the maps played (a ban on one of them contradicts the record).
+ */
+export function vetoStatus(
+  veto: { format?: unknown; actions: readonly VetoAction[] },
+  series: { seriesTeamIds?: readonly string[] | null; playedMaps?: readonly string[] | null } = {},
+): VetoStatus {
   const actions: VetoAction[] = [];
   const seen = new Set<string>();
   for (const a of veto.actions ?? []) {
@@ -43,6 +50,10 @@ export function vetoStatus(veto: { format?: unknown; actions: readonly VetoActio
   const templates = TEMPLATES[formatOf(veto.format)];
   if (!templates) return "unexpected";
   if (new Set(actions.map((a) => a.map)).size !== actions.length) return "unexpected";
+  const teams = new Set(series.seriesTeamIds ?? []);
+  if (teams.size === 2 && actions.some((a) => a.team_id !== null && !teams.has(a.team_id))) return "unexpected";
+  const played = new Set(series.playedMaps ?? []);
+  if (played.size > 0 && actions.some((a) => a.action === "ban" && played.has(a.map))) return "unexpected";
   const actors = new Map<string, string>();
   const tokens: string[] = [];
   for (const a of actions) {
