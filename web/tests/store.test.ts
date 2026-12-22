@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approve, edit, isLive, newDraft } from "../src/reminders/approval.ts";
 import type { CoachNote } from "../src/reminders/approval.ts";
-import { STORE_VERSION, clearSaved, loadSaved, readNote, saveSaved, storeKey, type StorageLike } from "../src/prep/store.ts";
+import { MAX_SIG_CHARS, STORE_VERSION, browserStorage, canWrite, clearSaved, loadSaved, readNote, saveSaved, storeKey, type StorageLike } from "../src/prep/store.ts";
 
 const NOW = "2026-01-01T00:00:00Z";
 const KEY = storeKey("2843069", "T1");
@@ -129,4 +129,43 @@ test("readNote copies, so later edits never touch the stored object", () => {
   const r = readNote(JSON.parse(JSON.stringify(a)), "T1")!;
   assert.equal(r.status, "draft");
   assert.notEqual(r.evidence, a.evidence);
+});
+
+test("full storage still shows the saved notes; only writing is refused", () => {
+  const s = new Mem();
+  saveSaved(s, KEY, { notes: { a: ok("a") }, copied: { OXY: "sig" } });
+  s.full = true;
+  const g = globalThis as { localStorage?: StorageLike };
+  const before = g.localStorage;
+  g.localStorage = s;
+  try {
+    const found = browserStorage();
+    assert.equal(found, s);
+    assert.equal(canWrite(found), false);
+    const l = loadSaved(found, KEY, "T1");
+    assert.ok(isLive(l.notes.a));
+    assert.equal(l.copied.OXY, "sig");
+    assert.equal(clearSaved(found, KEY), true);
+    s.full = false;
+    assert.equal(canWrite(found), true);
+    assert.equal(s.getItem("c9prep.probe"), null);
+  } finally {
+    g.localStorage = before;
+  }
+});
+
+test("saving nothing removes the entry instead of writing an empty one", () => {
+  const s = new Mem();
+  saveSaved(s, KEY, { notes: { a: ok("a") }, copied: {} });
+  assert.equal(saveSaved(s, KEY, { notes: {}, copied: {} }), true);
+  assert.equal(s.getItem(KEY), null);
+  s.full = true;
+  assert.equal(saveSaved(s, KEY, { notes: {}, copied: {} }), true); // removing works even when storage is full
+});
+
+test("a copy signature as long as a valid link allows survives a reload", () => {
+  const s = new Mem();
+  const sig = "x".repeat(MAX_SIG_CHARS);
+  saveSaved(s, KEY, { notes: { a: ok("a") }, copied: { OXY: sig } });
+  assert.equal(loadSaved(s, KEY, "T1").copied.OXY, sig);
 });

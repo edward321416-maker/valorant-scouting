@@ -252,6 +252,10 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
         <p className="ap__err" role="alert">
           ⚠ {err}
         </p>
+      ) : notes.numbersChanged(id) ? (
+        <p className="ap__err" role="status">
+          The numbers changed since you approved this. Check them and approve again.
+        </p>
       ) : live ? null : (
         <p className="small muted">A player sees a line only after you approve it and send their link. Changing the line, the drill or the player takes the approval back. Approving as {REVIEWER}.</p>
       )}

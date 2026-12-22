@@ -3,10 +3,12 @@
 // left out and counted, and an approval whose fingerprint does not match counts as not approved. Pure apart from the
 // storage passed in, so it can be tested without a browser.
 import { MAX_PER_PLAYER_MAP, isIsoUtc, isLive, noteProblem, reopen, type CoachNote } from "../reminders/approval.ts";
+import { MAX_JSON_BYTES } from "./link.ts";
 
 export const STORE_VERSION = 1;
 const MAX_STORED_CHARS = 2_000_000;
-const MAX_SIG_CHARS = 20_000;
+/** A copied-link signature is never longer than the JSON a valid link unpacks to, so this keeps every real one. */
+export const MAX_SIG_CHARS = MAX_JSON_BYTES;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -29,17 +31,31 @@ export interface Loaded extends Saved {
   broken: boolean;
 }
 
-/** The browser's localStorage, or null when it is missing or refuses to work (private mode, blocked, full). */
+/**
+ * The browser's localStorage whenever it can be read, or null when it is missing or blocked. Full storage still
+ * counts: saved notes must show even when nothing new can be written (see canWrite).
+ */
 export function browserStorage(): StorageLike | null {
   try {
     const s = globalThis.localStorage;
     if (!s) return null;
-    const probe = "c9prep.probe";
-    s.setItem(probe, "1");
-    s.removeItem(probe);
+    s.getItem("c9prep.probe");
     return s;
   } catch {
     return null;
+  }
+}
+
+/** True when a write goes through. Decides "not saved"; reading never depends on it. */
+export function canWrite(s: StorageLike | null): boolean {
+  if (!s) return false;
+  const probe = "c9prep.probe";
+  try {
+    s.setItem(probe, "1");
+    s.removeItem(probe);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -112,9 +128,13 @@ export function loadSaved(storage: StorageLike | null, key: string, opponentTeam
   return out;
 }
 
-/** Writes the notes. Returns false when storage is missing or refused (for example when it is full). */
+/**
+ * Writes the notes. Nothing to keep removes the entry instead of writing an empty one. Returns false when storage
+ * is missing or refused (for example when it is full).
+ */
 export function saveSaved(storage: StorageLike | null, key: string, s: Saved): boolean {
   if (!storage) return false;
+  if (Object.keys(s.notes).length === 0 && Object.keys(s.copied).length === 0) return clearSaved(storage, key);
   try {
     storage.setItem(key, JSON.stringify({ version: STORE_VERSION, notes: Object.values(s.notes), copied: s.copied }));
     return true;

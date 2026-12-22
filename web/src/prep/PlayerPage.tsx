@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { title } from "../data";
 import type { PlayerReminder } from "../reminders/approval";
 import type { PrepAssets } from "./assets";
-import { DISCORD_LIMIT, encodeLink, makePayload } from "./link";
+import { DISCORD_LIMIT, makePayload, signature, verifiedLink } from "./link";
 import { SpotMap } from "./MapView";
 import type { PrepData } from "./model";
 import { C9_PLAYERS, abilityName, mapName } from "./model";
@@ -83,11 +83,17 @@ const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "Americ
 
 /** "Copy link for OXY", with what the coach needs to know about that link. */
 export function CopyLink({ d, notes, player, compact }: { d: PrepData; notes: NotesState; player: string; compact?: boolean }) {
-  const [shown, setShown] = useState<{ url: string; clipboard: boolean } | null>(null);
+  const [shown, setShown] = useState<{ url: string; sig: string; clipboard: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const reminders = notes.remindersFor(player);
+  const sig = signature(reminders);
   const state = notes.linkState(player);
-  useEffect(() => setShown(null), [player]);
+  // A link on screen always matches the player's current reminders: another player, an edit or clearing hides it.
+  useEffect(() => {
+    setShown(null);
+    setError(null);
+  }, [player, sig]);
   useEffect(() => {
     if (shown && !shown.clipboard) field.current?.select();
   }, [shown]);
@@ -95,17 +101,24 @@ export function CopyLink({ d, notes, player, compact }: { d: PrepData; notes: No
     notes.save.mode === "example" ? "Links are off in the example: its lines were not written by a coach." : reminders.length === 0 ? `Approve a reminder for ${player} first.` : null;
 
   const copy = async () => {
-    const hash = await encodeLink(makePayload(player, d.prep.teams.them.name, matchLabel(d), todayPT(), reminders));
-    const url = `${window.location.origin}${window.location.pathname}${hash}`;
+    setShown(null);
+    setError(null);
+    // Read the link back as the player would; a link that does not open is never copied.
+    const link = await verifiedLink(makePayload(player, d.prep.teams.them.name, matchLabel(d), todayPT(), reminders));
+    if (!link.ok) {
+      setError(link.error);
+      return;
+    }
+    const url = `${window.location.origin}${window.location.pathname}${link.hash}`;
     let clipboard = false;
     try {
       await navigator.clipboard.writeText(url);
       clipboard = true;
     } catch {
-      clipboard = false; // blocked: show the link to copy by hand
+      clipboard = false; // blocked: show the link to copy by hand; it counts as copied only when the coach copies it
     }
-    notes.markCopied(player);
-    setShown({ url, clipboard });
+    if (clipboard) notes.markCopied(player, sig);
+    setShown({ url, sig, clipboard });
   };
 
   return (
@@ -125,8 +138,13 @@ export function CopyLink({ d, notes, player, compact }: { d: PrepData; notes: No
       {shown && !shown.clipboard ? (
         <label className="cl__field">
           <span className="small muted">The browser blocked copying. Copy this link:</span>
-          <input ref={field} readOnly value={shown.url} onFocus={(e) => e.currentTarget.select()} />
+          <input ref={field} readOnly value={shown.url} onFocus={(e) => e.currentTarget.select()} onCopy={() => notes.markCopied(player, shown.sig)} />
         </label>
+      ) : null}
+      {error ? (
+        <p className="cl__warn small" role="alert">
+          ⚠ {error}
+        </p>
       ) : null}
       {shown && shown.url.length > DISCORD_LIMIT ? (
         <p className="cl__warn small">This link is {shown.url.length.toLocaleString("en-US")} characters, so it may not fit in one Discord message.</p>

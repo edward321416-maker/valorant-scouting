@@ -9,6 +9,7 @@ import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
 import { C9_PLAYERS, habitId, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
 import { LinkPage } from "./LinkPage";
+import { hashChangeNeedsReload } from "./link";
 import { useNotes, type NotesState } from "./notes";
 import { Panel } from "./Panel";
 import { PlayerPage } from "./PlayerPage";
@@ -61,7 +62,7 @@ function Prep({ d }: { d: PrepData }) {
     () => (url.example ? null : { storage: browserStorage(), key: storeKey(d.prep.as_of.target_series_id ?? "match", d.cands.team_id) }),
     [url.example, d],
   );
-  const notes = useNotes(d.cands.team_id, seed, persist);
+  const notes = useNotes(d.cands.team_id, d.cands.candidates, seed, persist);
   const them = d.prep.teams.them.name;
   const first = d.prep.orders.practice_order[0]?.map ?? d.prep.maps[0].map;
   const [map, setMapRaw] = useState(url.map && d.prep.maps.some((m) => m.map === url.map) ? url.map : first);
@@ -263,7 +264,23 @@ function SaveNotice({ notes }: { notes: NotesState }) {
   if (s.mode === "unsaved") parts.push("This browser is not saving notes: they will be gone after a reload");
   if (s.broken) parts.push("Saved notes could not be read and were left out");
   else if (s.unreadable > 0) parts.push(`${s.unreadable} saved ${s.unreadable === 1 ? "note" : "notes"} could not be read and ${s.unreadable === 1 ? "was" : "were"} left out`);
-  return parts.length ? <span className="notice notice--warn"> · {parts.join(". ")}</span> : null;
+  const g = notes.goneCount;
+  if (g > 0) parts.push(`${g} saved ${g === 1 ? "note is" : "notes are"} about a habit that is no longer on this page, so ${g === 1 ? "it is" : "they are"} not sent`);
+  if (!parts.length) return null;
+  return (
+    <span className="notice notice--warn">
+      {" "}
+      · {parts.join(". ")}.
+      {g > 0 ? (
+        <>
+          {" "}
+          <button className="linklike" onClick={notes.removeGone}>
+            Remove {g === 1 ? "it" : "them"}
+          </button>
+        </>
+      ) : null}
+    </span>
+  );
 }
 
 function Footer() {
@@ -280,7 +297,10 @@ function Root() {
   // A player's link (#p=...) shows only that player's page: nothing else is loaded, nothing saved is read.
   const [hash] = useState(() => window.location.hash);
   useEffect(() => {
-    const onHash = () => window.location.reload();
+    // Only a change to or from a player link reloads: any other # change keeps what the coach is typing.
+    const onHash = (e: HashChangeEvent) => {
+      if (hashChangeNeedsReload(e.oldURL, e.newURL)) window.location.reload();
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);

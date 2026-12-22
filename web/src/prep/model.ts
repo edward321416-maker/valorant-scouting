@@ -191,9 +191,7 @@ export function earlyLabel(d: PrepData): string {
 }
 export const winLabel = (w: Win, d: PrepData) => (w === "setup" ? SETUP_LABEL : earlyLabel(d));
 
-export function habitId(h: { player: { id: string }; map: string; side: Side; ability: { key: string }; area: string; window: { index: number } }) {
-  return `${h.player.id}|${h.map}|${h.side}|${h.ability.key}|${h.area}|${h.window.index}`;
-}
+export { habitId, howOften } from "./noteSync";
 
 /** How particular the habit is to this player. */
 export function kindWords(h: Habit): string {
@@ -208,7 +206,6 @@ export function kindWords(h: Habit): string {
 export const KIND_LABEL: Record<Kind, string> = { own: "Their own", mixed: "Partly theirs", unknown: "Can't compare", common: "Common" };
 export const KIND_ORDER: Kind[] = ["own", "mixed", "unknown", "common"];
 
-export const howOften = (h: Habit) => `${h.rounds_seen} of ${h.eligible_rounds} rounds, ${h.games} games`;
 
 export const sideWords = (s: Side, them: string) => (s === "attack" ? `${them} attacking` : `${them} defending`);
 

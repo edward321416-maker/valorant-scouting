@@ -10,7 +10,7 @@ export const LINK_PREFIX = `#p=${LINK_VERSION}.`;
 /** Longer than this may not fit into one Discord message. */
 export const DISCORD_LIMIT = 1900;
 const MAX_LINK_CHARS = 12_000; // packed, before unpacking
-const MAX_JSON_BYTES = 48_000; // after unpacking
+export const MAX_JSON_BYTES = 48_000; // after unpacking
 /** Longest reminder or drill line, in characters. The coach's fields stop at the same length. */
 export const MAX_LINE = 160;
 const MAX_NAME = 60;
@@ -18,7 +18,7 @@ const MAX_REMINDERS = 40;
 export const DAMAGED = "This link is incomplete or damaged. Ask your coach for a new one.";
 
 /** Maps a link may name. A link naming anything else is refused. */
-export const KNOWN_MAPS = ["abyss", "ascent", "bind", "breeze", "corrode", "fracture", "haven", "icebox", "lotus", "pearl", "split", "sunset"] as const;
+export const KNOWN_MAPS = ["abyss", "ascent", "bind", "breeze", "corrode", "fracture", "haven", "icebox", "lotus", "pearl", "split", "summit", "sunset"] as const;
 
 export interface LinkPayload {
   v: number;
@@ -123,16 +123,29 @@ function checkReminder(r: unknown, player: string): r is PlayerReminder {
   return true;
 }
 
+/** True for a real calendar day written as YYYY-MM-DD. */
+function isDay(s: unknown): s is string {
+  if (typeof s !== "string") return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const [y, mo, d] = m.slice(1).map(Number);
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
+}
+
 export function checkPayload(v: unknown): LinkPayload | null {
   if (!isObj(v) || !exactKeys(v, PAYLOAD_KEYS)) return null;
   if (v.v !== LINK_VERSION) return null;
   if (!isText(v.player, MAX_NAME) || !isText(v.opponent, MAX_NAME) || !isText(v.match, 120)) return null;
-  if (typeof v.made !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v.made)) return null;
+  if (!isDay(v.made)) return null;
   if (!Array.isArray(v.reminders) || v.reminders.length > MAX_REMINDERS) return null;
   const player = v.player;
   if (!v.reminders.every((r) => checkReminder(r, player))) return null;
+  const rs = v.reminders as PlayerReminder[];
+  if (new Set(rs.map((r) => r.id)).size !== rs.length) return null;
+  if (new Set(rs.map((r) => r.opponentTeamId)).size > 1) return null;
   const perMap = new Map<string, number>();
-  for (const r of v.reminders as PlayerReminder[]) perMap.set(r.map, (perMap.get(r.map) ?? 0) + 1);
+  for (const r of rs) perMap.set(r.map, (perMap.get(r.map) ?? 0) + 1);
   if ([...perMap.values()].some((n) => n > MAX_PER_PLAYER_MAP)) return null;
   return v as unknown as LinkPayload;
 }
@@ -164,4 +177,30 @@ export async function decodeLink(hash: string): Promise<{ ok: true; payload: Lin
   }
   const p = checkPayload(v);
   return p ? { ok: true, payload: p } : bad;
+}
+
+export const NOT_COPIED = "This link would not open for the player, so it was not copied. Check the approved lines and try again.";
+
+/** Packs the payload and reads it back as a player would: a link is returned only when it opens and holds the same. */
+export async function verifiedLink(p: LinkPayload): Promise<{ ok: true; hash: string } | { ok: false; error: string }> {
+  try {
+    const hash = await encodeLink(p);
+    const back = await decodeLink(hash);
+    if (back.ok && JSON.stringify(back.payload) === JSON.stringify(p)) return { ok: true, hash };
+  } catch {
+    // fall through: never hand out a link that was not read back
+  }
+  return { ok: false, error: NOT_COPIED };
+}
+
+/** The coach page reloads on a # change only when a player link is involved, so typing elsewhere is never lost. */
+export function hashChangeNeedsReload(oldUrl: string, newUrl: string): boolean {
+  const isPlayer = (u: string) => {
+    try {
+      return new URL(u).hash.startsWith("#p=");
+    } catch {
+      return false;
+    }
+  };
+  return isPlayer(oldUrl) || isPlayer(newUrl);
 }

@@ -1,50 +1,16 @@
 // Coach notes, kept in memory in ONE plain object (note id -> CoachNote) and saved in this browser after every change
-// (./store.ts). The example (?example=1) neither reads nor writes saved notes. All rules live in ../reminders/approval.ts.
+// (./store.ts). The example (?example=1) neither reads nor writes saved notes. All rules live in ../reminders/approval.ts;
+// how notes stay tied to the habits on the page lives in ./noteSync.ts.
 import { useCallback, useEffect, useState } from "react";
-import { approve, drillOrNull, edit, isLive, newDraft, playerView, reopen, type CoachNote, type PlayerReminder } from "../reminders/approval";
+import { approve, isLive, playerView, reopen, type PlayerReminder } from "../reminders/approval";
 import type { Habit } from "./model";
-import { habitId, howOften } from "./model";
 import { signature } from "./link";
-import { clearSaved, loadSaved, saveSaved, type StorageLike } from "./store";
+import { EXAMPLE_MARK, approveHabit, draftFor, reconcile, type NoteBook } from "./noteSync";
+import { canWrite, clearSaved, loadSaved, saveSaved, type StorageLike } from "./store";
 
 export const REVIEWER = "Coach";
-/** coachText of the example notes that ?example=1 loads. Shown as "Example text" wherever the line appears. */
-export const EXAMPLE_MARK = "Example written for the demo, not by a coach.";
-
-export type NoteBook = Record<string, CoachNote>;
-
-function draftFor(h: Habit, teamId: string, text: string, forPlayer: string, drill: string | null = null): CoachNote {
-  return newDraft({
-    id: habitId(h),
-    opponentTeamId: teamId,
-    map: h.map,
-    side: h.side,
-    playerName: h.player.name,
-    ability: h.ability.name,
-    evidence: {
-      teamId,
-      map: h.map,
-      playerName: h.player.name,
-      ability: h.ability.name,
-      playerId: h.player.id,
-      agent: h.agent,
-      slot: h.ability.slot,
-      side: h.side,
-      totalCasts: null, // not in the candidate file: unknown, not zero
-      roundsWithCast: null,
-      eligibleRounds: h.eligible_rounds,
-      setupRoundsMatching: h.rounds_seen,
-      setupArea: h.area,
-      setupWindowIndex: h.window.index,
-      spot: h.spot ? { u: h.spot.u, v: h.spot.v } : null,
-    },
-    evidenceSummary: `${howOften(h)} · ${h.area}`,
-    coachText: "",
-    scrimDrill: drillOrNull(drill),
-    reminderText: text,
-    forPlayer,
-  });
-}
+export { EXAMPLE_MARK };
+export type { NoteBook };
 
 /** Where the notes live: null for the example, which keeps them in memory only. */
 export interface Persist {
@@ -65,49 +31,57 @@ export interface NotesState {
   remindersFor: (player: string, map?: string) => PlayerReminder[];
   isExample: (id: string) => boolean;
   live: (id: string) => boolean;
+  /** True when this habit's approval was dropped on load because its numbers changed since. */
+  numbersChanged: (id: string) => boolean;
+  /** Saved notes about habits no longer on the page. Never sent. */
+  goneCount: number;
+  removeGone: () => void;
   save: SaveState;
   clearAll: () => void;
-  /** Remember what the last copied link for this player carried. */
-  markCopied: (player: string) => void;
+  /** Remember what a link the coach really copied for this player carried (its signature). */
+  markCopied: (player: string, sig: string) => void;
   /** "never" before any copy; "changed" when the player's approved reminders differ from the last copied link. */
   linkState: (player: string) => "never" | "current" | "changed";
 }
 
-export function useNotes(teamId: string, seed: { habit: Habit; text: string; player: string; drill?: string | null }[], persist: Persist | null): NotesState {
+export function useNotes(
+  teamId: string,
+  habits: readonly Habit[],
+  seed: { habit: Habit; text: string; player: string; drill?: string | null }[],
+  persist: Persist | null,
+): NotesState {
   const [first] = useState(() => {
     if (persist) {
       const l = loadSaved(persist.storage, persist.key, teamId);
-      return { book: l.notes, copied: l.copied, unreadable: l.unreadable, broken: l.broken };
+      const r = reconcile(l.notes, habits, teamId);
+      return { book: r.book, gone: r.gone, changed: r.changed, copied: l.copied, unreadable: l.unreadable, broken: l.broken };
     }
     const b: NoteBook = {};
     for (const s of seed) {
-      const n = newDraft({ ...draftFor(s.habit, teamId, s.text, s.player, s.drill ?? null), coachText: EXAMPLE_MARK });
+      const n = draftFor(s.habit, teamId, { text: s.text, forPlayer: s.player, drill: s.drill ?? null, coachText: EXAMPLE_MARK });
       b[n.id] = approve(n, REVIEWER, new Date().toISOString(), Object.values(b));
     }
-    return { book: b, copied: {} as Record<string, string>, unreadable: 0, broken: false };
+    return { book: b, gone: {} as NoteBook, changed: [] as string[], copied: {} as Record<string, string>, unreadable: 0, broken: false };
   });
   const [book, setBook] = useState<NoteBook>(first.book);
+  const [gone, setGone] = useState<NoteBook>(first.gone);
+  const [changed, setChanged] = useState<ReadonlySet<string>>(() => new Set(first.changed));
   const [copied, setCopied] = useState<Record<string, string>>(first.copied);
-  const [stored, setStored] = useState(!!persist?.storage);
+  const [stored, setStored] = useState(() => canWrite(persist?.storage ?? null));
 
-  // Save after every change (not on load, so a damaged entry stays until the coach changes something).
+  // Save after every change (not on load, so a damaged entry stays until the coach changes something). Notes about
+  // habits that are gone are saved too, until the coach removes them. Nothing left removes the entry.
   useEffect(() => {
-    if (!persist || (book === first.book && copied === first.copied)) return;
-    setStored(saveSaved(persist.storage, persist.key, { notes: book, copied }));
-  }, [book, copied, persist]);
+    if (!persist || (book === first.book && copied === first.copied && gone === first.gone)) return;
+    setStored(saveSaved(persist.storage, persist.key, { notes: { ...gone, ...book }, copied }));
+  }, [book, copied, gone, persist]);
 
   const approveFor = useCallback(
     (h: Habit, text: string, player: string, drill: string | null = null): string | null => {
-      const id = habitId(h);
       try {
-        let n = book[id] ?? draftFor(h, teamId, text, player, drill);
-        if (n.status !== "draft") n = reopen(n); // approving again, or after a rejection
-        const before = [n.reminderText, n.scrimDrill];
-        n = edit(n, { reminderText: text, forPlayer: player, scrimDrill: drillOrNull(drill) });
-        const reworded = n.reminderText !== before[0] || n.scrimDrill !== before[1];
-        if (reworded && n.coachText === EXAMPLE_MARK) n = edit(n, { coachText: "" }); // now the coach's own words
-        n = approve(n, REVIEWER, new Date().toISOString(), Object.values(book));
-        setBook({ ...book, [id]: n });
+        const n = approveHabit(book, h, teamId, { text, player, drill }, REVIEWER, new Date().toISOString());
+        setBook({ ...book, [n.id]: n });
+        setChanged((c) => (c.has(n.id) ? new Set([...c].filter((x) => x !== n.id)) : c));
         return null;
       } catch (e) {
         return (e as Error).message;
@@ -130,15 +104,20 @@ export function useNotes(teamId: string, seed: { habit: Habit; text: string; pla
     remindersFor,
     isExample: (id) => book[id]?.coachText === EXAMPLE_MARK,
     live: (id) => !!book[id] && isLive(book[id]),
+    numbersChanged: (id) => changed.has(id) && !!book[id] && !isLive(book[id]),
+    goneCount: Object.keys(gone).length,
+    removeGone: () => setGone({}),
     save: !persist
       ? { mode: "example" }
       : { mode: stored ? "saved" : "unsaved", unreadable: first.unreadable, broken: first.broken },
     clearAll: () => {
       setBook({});
+      setGone({});
+      setChanged(new Set());
       setCopied({});
       if (persist) clearSaved(persist.storage, persist.key);
     },
-    markCopied: (player) => setCopied({ ...copied, [player]: signature(viewOf(player)) }),
+    markCopied: (player, sig) => setCopied((prev) => ({ ...prev, [player]: sig })),
     linkState: (player) => (copied[player] === undefined ? "never" : copied[player] === signature(viewOf(player)) ? "current" : "changed"),
   };
 }

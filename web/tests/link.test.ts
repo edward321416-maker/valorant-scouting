@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approve, newDraft, playerView } from "../src/reminders/approval.ts";
 import type { CoachNote, PlayerReminder } from "../src/reminders/approval.ts";
-import { DAMAGED, DISCORD_LIMIT, LINK_PREFIX, MAX_LINE, decodeLink, encodeLink, makePayload, signature } from "../src/prep/link.ts";
+import { DAMAGED, DISCORD_LIMIT, KNOWN_MAPS, LINK_PREFIX, MAX_JSON_BYTES, MAX_LINE, decodeLink, encodeLink, hashChangeNeedsReload, makePayload, signature, verifiedLink } from "../src/prep/link.ts";
+import { MAX_SIG_CHARS } from "../src/prep/store.ts";
 
 const NOW = "2026-01-01T00:00:00Z";
 const note = (id: string, forPlayer: string, map = "lotus", text = "Expect Paint Shells at A Main early"): CoachNote =>
@@ -163,4 +164,73 @@ test("a line or drill exactly at the limit is accepted", async () => {
   const r0 = p.reminders[0];
   const r = await decodeLink(await pack({ ...p, reminders: [{ ...r0, text: "x".repeat(MAX_LINE), drill: "y".repeat(MAX_LINE) }] }));
   assert.equal(r.ok, true);
+});
+
+test("made must be a real calendar day", async () => {
+  const p = good();
+  for (const made of ["9999-99-99", "2026-02-31", "2025-13-01", "2025-00-10", "2025-04-00"]) {
+    assert.equal((await decodeLink(await pack({ ...p, made }))).ok, false, made);
+  }
+  for (const made of ["2024-02-29", "2025-12-31"]) assert.equal((await decodeLink(await pack({ ...p, made }))).ok, true, made);
+});
+
+test("reminder ids must be unique, and all reminders must name the same opponent", async () => {
+  const p = good();
+  const [a, b] = p.reminders;
+  assert.equal((await decodeLink(await pack({ ...p, reminders: [a, { ...b, id: a.id }] }))).ok, false);
+  assert.equal((await decodeLink(await pack({ ...p, reminders: [a, { ...b, opponentTeamId: "999" }] }))).ok, false);
+  assert.equal((await decodeLink(await pack(p))).ok, true);
+});
+
+test("summit is a known map", async () => {
+  assert.ok((KNOWN_MAPS as readonly string[]).includes("summit"));
+  const p = good();
+  assert.equal((await decodeLink(await pack({ ...p, reminders: [{ ...p.reminders[0], map: "summit" }] }))).ok, true);
+});
+
+test("verifiedLink returns a link only when it opens and holds the same reminders", async () => {
+  const p = good();
+  const r = await verifiedLink(p);
+  assert.ok(r.ok);
+  const back = await decodeLink(r.ok ? r.hash : "");
+  assert.deepEqual(back.ok && back.payload, p);
+  const r0 = p.reminders[0];
+  for (const bad of [
+    { ...p, reminders: [{ ...r0, map: "Ascent" }] },
+    { ...p, reminders: [{ ...r0, text: "x".repeat(MAX_LINE + 1) }] },
+    { ...p, made: "2026-02-31" },
+  ]) {
+    const v = await verifiedLink(bad);
+    assert.equal(v.ok, false);
+    assert.ok(!v.ok && !v.error.includes("Copied") && v.error.length > 0);
+  }
+});
+
+test("a stored copy signature is never shorter than what a valid link can carry", async () => {
+  assert.ok(MAX_SIG_CHARS >= MAX_JSON_BYTES);
+  // The longest link that still opens: three reminders on every known map, every field at its limit.
+  const long = (c: string, n: number) => c.repeat(n);
+  const reminders = KNOWN_MAPS.flatMap((map) => [0, 1, 2].map((i) => ({
+    id: `${map}-${i}-`.padEnd(200, "i"), opponentTeamId: long("t", 60), forPlayer: "OXY", map, side: "attack" as const,
+    text: long("x", MAX_LINE), drill: long("y", MAX_LINE), opponentPlayer: long("p", 60), agent: long("a", 60), ability: long("b", 60),
+    area: long("r", 60), windowIndex: 4, spot: { u: 0.123456789, v: 0.987654321 },
+  })));
+  for (let n = reminders.length; n > 0; n--) {
+    const p = { v: 1, player: "OXY", opponent: "NRG", match: "m", made: "2025-08-29", reminders: reminders.slice(0, n) };
+    const r = await decodeLink(await pack(p));
+    if (!r.ok) continue;
+    assert.ok(signature(p.reminders).length <= MAX_SIG_CHARS, `n=${n}`);
+    return;
+  }
+  assert.ok(false, "no size opened");
+});
+
+test("only a change to or from a player link reloads the page", () => {
+  const at = (h: string) => `http://localhost:5174/prep.html?map=lotus${h}`;
+  assert.equal(hashChangeNeedsReload(at(""), at("#p=1.abc")), true);
+  assert.equal(hashChangeNeedsReload(at("#p=1.abc"), at("")), true);
+  assert.equal(hashChangeNeedsReload(at("#p=1.abc"), at("#p=1.def")), true);
+  assert.equal(hashChangeNeedsReload(at(""), at("#notes")), false);
+  assert.equal(hashChangeNeedsReload(at("#a"), at("#b")), false);
+  assert.equal(hashChangeNeedsReload("not a url", at("#x")), false);
 });
