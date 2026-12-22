@@ -6,16 +6,17 @@ import type { CoachNote, NoteEvidence } from "../src/reminders/approval.ts";
 const NOW = "2026-01-01T00:00:00Z";
 const evidence: NoteEvidence = {
   teamId: "T1", map: "lotus", playerName: "Fix", ability: "Guided Salvo", playerId: "p1", agent: "tejo", slot: "ABILITY_2", side: "defense", totalCasts: 40, roundsWithCast: 10,
-  eligibleRounds: 12, setupRoundsMatching: 6, setupArea: "A Link", setupWindowIndex: 0,
+  eligibleRounds: 12, setupRoundsMatching: 6, setupArea: "A Link", setupWindowIndex: 0, spot: { u: 0.4, v: 0.6 },
 };
 const draft = (o: Partial<CoachNote> = {}): CoachNote => ({
   ...newDraft({
     id: "n1", opponentTeamId: "T1", map: "lotus", side: "defense", playerName: "Fix", ability: "Guided Salvo", evidence,
     evidenceSummary: "6 of 12 eligible rounds", coachText: "COACH ONLY secret", scrimDrill: "drill", reminderText: "Expect Salvo early",
+    forPlayer: "OXY",
   }),
   ...o,
 });
-const ctx = { opponentTeamId: "T1" };
+const ctx = { opponentTeamId: "T1", forPlayer: "OXY" };
 const approved = () => approve(draft(), "Coach Kim", NOW);
 
 test("drafts and rejected notes never reach players", () => {
@@ -24,18 +25,25 @@ test("drafts and rejected notes never reach players", () => {
 
 test("approved notes reach players through a strict allowlist", () => {
   const [r] = playerView([approved()], ctx);
-  assert.deepEqual(Object.keys(r).sort(), ["drill", "id", "map", "opponentTeamId", "side", "text"]);
+  assert.deepEqual(Object.keys(r).sort(), [
+    "ability", "agent", "area", "drill", "forPlayer", "id", "map", "opponentPlayer", "opponentTeamId", "side", "spot", "text", "windowIndex",
+  ]);
   assert.ok(!JSON.stringify(r).includes("COACH ONLY"));
-  assert.ok(!JSON.stringify(r).includes("Fix"));
   assert.ok(!JSON.stringify(r).includes("eligible"));
+  assert.ok(!JSON.stringify(r).includes("p1")); // no player id, slot or counts
+  assert.deepEqual(
+    { who: r.opponentPlayer, agent: r.agent, ability: r.ability, area: r.area, w: r.windowIndex, spot: r.spot, to: r.forPlayer },
+    { who: "Fix", agent: "tejo", ability: "Guided Salvo", area: "A Link", w: 0, spot: { u: 0.4, v: 0.6 }, to: "OXY" },
+  );
 });
 
 test("player view needs an explicit opponent and never mixes teams", () => {
-  assert.throws(() => playerView([approved()], { opponentTeamId: " " }));
-  assert.throws(() => playerView([approved()], undefined as unknown as { opponentTeamId: string }));
+  assert.throws(() => playerView([approved()], { opponentTeamId: " ", forPlayer: "OXY" }));
+  assert.throws(() => playerView([approved()], { opponentTeamId: "T1", forPlayer: " " }));
+  assert.throws(() => playerView([approved()], undefined as unknown as { opponentTeamId: string; forPlayer: string }));
   const other = approve(draft({ id: "n2", opponentTeamId: "T2", evidence: { ...evidence, teamId: "T2" } }), "Coach Kim", NOW);
   assert.deepEqual(playerView([approved(), other], ctx).map((r) => r.id), ["n1"]);
-  assert.deepEqual(playerView([approved(), other], { opponentTeamId: "T3" }), []);
+  assert.deepEqual(playerView([approved(), other], { opponentTeamId: "T3", forPlayer: "OXY" }), []);
 });
 
 test("approval needs a reviewer, text and a real UTC timestamp", () => {
@@ -122,7 +130,7 @@ test("a re-approval after edit binds to the new content", () => {
 type Input = Parameters<typeof newDraft>[0];
 const input = (o: Partial<Input> = {}): Input => ({
   id: "n1", opponentTeamId: "T1", map: "lotus", side: "defense", playerName: "Fix", ability: "Guided Salvo", evidence,
-  evidenceSummary: "s", coachText: "c", scrimDrill: null, reminderText: "r", ...o,
+  evidenceSummary: "s", coachText: "c", scrimDrill: null, reminderText: "r", forPlayer: "OXY", ...o,
 });
 type Patch = NonNullable<Parameters<typeof edit>[1]>;
 const bad = <T,>(v: unknown) => v as T; // deliberately wrong shapes, to prove they are rejected at run time
@@ -141,7 +149,11 @@ const BAD_EVIDENCE: [string, Partial<NoteEvidence>][] = [
   ["unsafe integer", { totalCasts: Number.MAX_SAFE_INTEGER + 2 }],
   ["blank player", { playerId: " " }],
   ["unknown side", { side: bad<NoteEvidence["side"]>("both") }],
-  ["window out of range", { setupWindowIndex: 4 }],
+  ["window out of range", { setupWindowIndex: 5 }],
+  ["negative window", { setupWindowIndex: -1 }],
+  ["spot outside the minimap", { spot: { u: 1.2, v: 0.5 } }],
+  ["spot with NaN", { spot: { u: NaN, v: 0.5 } }],
+  ["spot that is not an object", { spot: bad<NoteEvidence["spot"]>([0.1, 0.2]) }],
   ["fractional window", { setupWindowIndex: 1.5 }],
   ["blank area", { setupArea: " " }],
   ["setup above cast rounds", { setupRoundsMatching: 11 }],
@@ -190,7 +202,7 @@ test("an approved note cannot be re-approved or have its approval reused after m
   assert.throws(() => approve(a, "Other coach", "2026-02-01T00:00:00Z"));
   const retargeted = { ...a, opponentTeamId: "T2", map: "bind", side: "attack" as const }; // metadata edited by spread
   assert.throws(() => approve(retargeted, "Other coach", NOW));
-  assert.deepEqual(playerView([retargeted], { opponentTeamId: "T2" }), []);
+  assert.deepEqual(playerView([retargeted], { opponentTeamId: "T2", forPlayer: "OXY" }), []);
   assert.deepEqual(playerView([retargeted], ctx), []);
   const reopened = reopen(retargeted);
   assert.equal(reopened.approvedBy, null);
@@ -248,4 +260,64 @@ test("edit() of a rejected note refuses a status key even when its value is unde
   const r = reject(draft());
   assert.throws(() => edit(r, bad<Patch>({ status: undefined })));
   assert.throws(() => edit(approved(), bad<Patch>({ status: undefined })));
+});
+
+// ---------------------------------------------------------------- the Cloud9 player a note is for
+
+const forOxy = (o: Partial<Input> = {}) => newDraft(input({ reminderText: "Expect Salvo", ...o }));
+
+test("approval needs the Cloud9 player the note is for", () => {
+  assert.throws(() => approve(forOxy({ forPlayer: "" }), "Coach", NOW), /Cloud9 player/);
+  assert.throws(() => approve(forOxy({ forPlayer: "  " }), "Coach", NOW), /Cloud9 player/);
+  assert.equal(newDraft(input({ forPlayer: "" })).forPlayer, ""); // a draft may not have one yet
+  assert.equal(approve(forOxy(), "Coach", NOW).forPlayer, "OXY");
+});
+
+test("the Cloud9 player is part of the fingerprint: changing it by spread makes the approval stale", () => {
+  const a = approved();
+  assert.deepEqual(playerView([{ ...a, forPlayer: "mitch" }], { opponentTeamId: "T1", forPlayer: "mitch" }), []);
+  assert.deepEqual(playerView([{ ...a, forPlayer: "mitch" }], ctx), []);
+});
+
+test("edit() of the Cloud9 player takes the approval back", () => {
+  const e = edit(approved(), { forPlayer: "mitch" });
+  assert.equal(e.status, "draft");
+  assert.equal(e.forPlayer, "mitch");
+  assert.deepEqual(playerView([e], { opponentTeamId: "T1", forPlayer: "mitch" }), []);
+  assert.throws(() => edit(approved(), bad<Patch>({ forPlayer: 5 })));
+});
+
+test("playerView returns only the notes for that Cloud9 player", () => {
+  const a = approved();
+  const b = approve(newDraft(input({ id: "n2", forPlayer: "mitch" })), "Coach", NOW);
+  assert.deepEqual(playerView([a, b], ctx).map((r) => r.id), ["n1"]);
+  assert.deepEqual(playerView([a, b], { opponentTeamId: "T1", forPlayer: "mitch" }).map((r) => r.id), ["n2"]);
+  assert.deepEqual(playerView([a, b], { opponentTeamId: "T1", forPlayer: "neT" }), []);
+});
+
+test("the window before the round (index 4) is a valid window and reaches the player", () => {
+  const ev = { ...evidence, setupWindowIndex: 4 };
+  const a = approve(newDraft(input({ evidence: ev })), "Coach", NOW);
+  assert.equal(playerView([a], ctx)[0].windowIndex, 4);
+});
+
+test("a note without evidence reaches the player with unknown details, never invented ones", () => {
+  const a = approve(newDraft(input({ evidence: null })), "Coach", NOW);
+  const [r] = playerView([a], ctx);
+  assert.deepEqual([r.agent, r.area, r.windowIndex, r.spot], [null, null, null, null]);
+  assert.equal(r.opponentPlayer, "Fix");
+});
+
+test("at most three approved reminders per Cloud9 player and map: a fourth is refused with a plain message", () => {
+  const notes: CoachNote[] = [];
+  for (const id of ["a", "b", "c"]) notes.push(approve(newDraft(input({ id })), "Coach", NOW, notes));
+  assert.throws(() => approve(newDraft(input({ id: "d" })), "Coach", NOW, notes), /OXY already has 3 approved reminders on Lotus/);
+  // another map, another player, or another opponent team is a different list
+  assert.equal(approve(newDraft(input({ id: "e", map: "bind", evidence: { ...evidence, map: "bind" } })), "Coach", NOW, notes).status, "approved");
+  assert.equal(approve(newDraft(input({ id: "f", forPlayer: "mitch" })), "Coach", NOW, notes).status, "approved");
+  // withdrawing one frees a place; drafts and stale approvals do not count
+  const freed = [reopen(notes[0]), notes[1], { ...notes[2], reminderText: "changed by hand" }];
+  assert.equal(approve(newDraft(input({ id: "d" })), "Coach", NOW, freed).status, "approved");
+  // re-approving the same note never counts itself
+  assert.equal(approve(reopen(notes[0]), "Coach", NOW, notes).status, "approved");
 });

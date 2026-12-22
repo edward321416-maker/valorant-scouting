@@ -11,7 +11,10 @@
 //  - Approval is bound to a fingerprint of EVERYTHING the coach saw plus who approved and when: public
 //    wording, drill, private note, evidence, target, reviewer and time. Changing any of it through edit() revokes approval; changing it any other way
 //    (object spread, mutation) makes the fingerprint stale, so the note never reaches a player.
-//  - Player views need an explicit opponent team, never mix teams, and are built from a strict allowlist.
+//  - A note is for ONE Cloud9 player (forPlayer). Approval needs it, the fingerprint covers it, edit() of it revokes
+//    approval, and a player view returns only that player's notes.
+//  - At most MAX_PER_PLAYER_MAP approved reminders per Cloud9 player, opponent team and map: approving a fourth throws.
+//  - Player views need an explicit opponent team and player, never mix teams, and are built from a strict allowlist.
 import type { Side } from "../types";
 
 export type NoteStatus = "draft" | "approved" | "rejected";
@@ -32,7 +35,10 @@ export interface NoteEvidence {
   eligibleRounds: number | null;
   setupRoundsMatching: number | null;
   setupArea: string | null;
+  /** 0-3: the timed windows after the barrier drops; 4: before the round (the setup window). */
   setupWindowIndex: number | null;
+  /** Where the opponent player stood on the minimap (0..1 ratios), not where the ability landed. */
+  spot: { u: number; v: number } | null;
 }
 
 /** Coach-only material. Must never reach a player view. */
@@ -49,6 +55,8 @@ export interface CoachNote {
   scrimDrill: string | null;
   /** Wording shown to C9 players once approved. */
   reminderText: string;
+  /** The Cloud9 player this reminder is for. May be blank in a draft; approval needs it. */
+  forPlayer: string;
   status: NoteStatus;
   approvedBy: string | null;
   approvedAt: string | null; // ISO 8601 UTC, injected by the caller
@@ -56,24 +64,35 @@ export interface CoachNote {
   approvedFingerprint: string | null;
 }
 
-/** What a player may see. Built field by field; nothing else is ever copied. */
+/** What a player may see. Built field by field; nothing else is ever copied. Unknown details stay null. */
 export interface PlayerReminder {
   id: string;
   opponentTeamId: string;
+  forPlayer: string;
   map: string;
   side: Side;
   text: string;
   drill: string | null;
+  /** Whose habit it is (the opponent player), and what and where, so the player can picture it. */
+  opponentPlayer: string;
+  agent: string | null;
+  ability: string;
+  area: string | null;
+  windowIndex: number | null;
+  spot: { u: number; v: number } | null;
 }
 
 export interface PlayerViewContext {
   opponentTeamId: string;
+  forPlayer: string;
 }
 
-type EditableKey = "coachText" | "scrimDrill" | "reminderText" | "evidenceSummary" | "evidence";
+type EditableKey = "coachText" | "scrimDrill" | "reminderText" | "evidenceSummary" | "evidence" | "forPlayer";
 export type NotePatch = Partial<Pick<CoachNote, EditableKey>>;
-const EDITABLE: readonly EditableKey[] = ["coachText", "scrimDrill", "reminderText", "evidenceSummary", "evidence"];
-const WINDOW_COUNT = 4; // same four windows as the aggregates
+const EDITABLE: readonly EditableKey[] = ["coachText", "scrimDrill", "reminderText", "evidenceSummary", "evidence", "forPlayer"];
+/** Four timed windows (as in the aggregates) plus the window before the round, index 4. */
+const WINDOW_COUNT = 5;
+export const MAX_PER_PLAYER_MAP = 3;
 
 const blank = (s: unknown): boolean => typeof s !== "string" || s.trim() === "";
 const isSide = (v: unknown): v is Side => v === "attack" || v === "defense";
@@ -119,6 +138,11 @@ export function evidenceProblem(v: unknown, who?: NoteIdentity): string | null {
     if (v[k] !== null && !isCount(v[k])) return `evidence.${k} is not a valid count`;
   }
   if (v.setupArea !== null && blank(v.setupArea)) return "evidence.setupArea is blank";
+  if (v.spot !== null) {
+    const sp = v.spot;
+    const ratio = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1;
+    if (!isPlainObject(sp) || !ratio(sp.u) || !ratio(sp.v)) return "evidence.spot is not a point on the minimap";
+  }
   if (v.setupWindowIndex !== null && !(Number.isInteger(v.setupWindowIndex) && (v.setupWindowIndex as number) >= 0 && (v.setupWindowIndex as number) < WINDOW_COUNT)) {
     return "evidence.setupWindowIndex is not a window";
   }
@@ -137,7 +161,7 @@ export function evidenceProblem(v: unknown, who?: NoteIdentity): string | null {
 function noteProblem(n: CoachNote): string | null {
   for (const k of ["id", "opponentTeamId", "map", "playerName", "ability"] as const) if (blank(n[k])) return `${k} is empty`;
   if (!isSide(n.side)) return "side is not attack or defense";
-  for (const k of ["coachText", "reminderText", "evidenceSummary"] as const) if (typeof n[k] !== "string") return `${k} is not text`;
+  for (const k of ["coachText", "reminderText", "evidenceSummary", "forPlayer"] as const) if (typeof n[k] !== "string") return `${k} is not text`;
   if (n.scrimDrill !== null && typeof n.scrimDrill !== "string") return "scrimDrill is not text or null";
   return evidenceProblem(n.evidence, n);
 }
@@ -146,13 +170,16 @@ function noteProblem(n: CoachNote): string | null {
 function canonEvidence(e: NoteEvidence | null): unknown[] | null {
   return e === null
     ? null
-    : [e.teamId, e.map, e.playerName, e.ability, e.playerId, e.agent, e.slot, e.side, e.totalCasts, e.roundsWithCast, e.eligibleRounds, e.setupRoundsMatching, e.setupArea, e.setupWindowIndex];
+    : [
+        e.teamId, e.map, e.playerName, e.ability, e.playerId, e.agent, e.slot, e.side, e.totalCasts, e.roundsWithCast, e.eligibleRounds,
+        e.setupRoundsMatching, e.setupArea, e.setupWindowIndex, e.spot === null ? null : [e.spot.u, e.spot.v],
+      ];
 }
 
 function fingerprint(n: CoachNote, approvedBy: string | null, approvedAt: string | null): string {
   return JSON.stringify([
     n.id, n.opponentTeamId, n.map, n.side, n.playerName, n.ability, canonEvidence(n.evidence), n.evidenceSummary, n.coachText, n.scrimDrill,
-    n.reminderText, approvedBy, approvedAt,
+    n.reminderText, n.forPlayer, approvedBy, approvedAt,
   ]);
 }
 
@@ -165,7 +192,21 @@ export function newDraft(
   return note;
 }
 
-export function approve(note: CoachNote, reviewer: string, nowIso: string): CoachNote {
+/** True when the note may reach a player: approved, valid, and unchanged since approval. */
+export function isLive(n: CoachNote): boolean {
+  return (
+    n.status === "approved" && noteProblem(n) === null && !blank(n.approvedBy) && isIsoUtc(n.approvedAt) && !blank(n.reminderText) &&
+    !blank(n.forPlayer) && n.approvedFingerprint === fingerprint(n, n.approvedBy, n.approvedAt)
+  );
+}
+
+const mapName = (m: string) => m.charAt(0).toUpperCase() + m.slice(1);
+
+/**
+ * Approve a draft. `others` are the notes already kept (any status); the live approvals among them count toward
+ * the limit of MAX_PER_PLAYER_MAP per Cloud9 player, opponent team and map. A note never counts against itself.
+ */
+export function approve(note: CoachNote, reviewer: string, nowIso: string, others: readonly CoachNote[] = []): CoachNote {
   if (note.status !== "draft") throw new Error(`only a draft can be approved (this note is ${note.status}); reopen it first`);
   if (note.approvedBy !== null || note.approvedAt !== null || note.approvedFingerprint !== null) {
     throw new Error("draft still carries approval fields; reopen it first");
@@ -173,10 +214,18 @@ export function approve(note: CoachNote, reviewer: string, nowIso: string): Coac
   const problem = noteProblem(note);
   if (problem) throw new Error(`invalid note: ${problem}`);
   if (blank(reviewer)) throw new Error("approval needs a reviewer name");
-  if (blank(note.reminderText)) throw new Error("cannot approve an empty reminder");
+  if (blank(note.reminderText)) throw new Error("Write the reminder line before approving.");
+  if (blank(note.forPlayer)) throw new Error("Choose the Cloud9 player this reminder is for.");
+  const taken = others.filter(
+    (o) => o.id !== note.id && o.opponentTeamId === note.opponentTeamId && o.map === note.map && o.forPlayer === note.forPlayer.trim() && isLive(o),
+  ).length;
+  if (taken >= MAX_PER_PLAYER_MAP) {
+    throw new Error(`${note.forPlayer.trim()} already has ${MAX_PER_PLAYER_MAP} approved reminders on ${mapName(note.map)}. Withdraw one first.`);
+  }
   if (!isIsoUtc(nowIso)) throw new Error("approval needs an ISO 8601 UTC timestamp");
   const by = reviewer.trim();
-  return { ...note, status: "approved", approvedBy: by, approvedAt: nowIso, approvedFingerprint: fingerprint(note, by, nowIso) };
+  const n = { ...note, forPlayer: note.forPlayer.trim() };
+  return { ...n, status: "approved", approvedBy: by, approvedAt: nowIso, approvedFingerprint: fingerprint(n, by, nowIso) };
 }
 
 export function reject(note: CoachNote): CoachNote {
@@ -221,8 +270,9 @@ export function edit(note: CoachNote, patch?: NotePatch | null): CoachNote {
       continue;
     }
     if (typeof value !== "string") throw new TypeError(`${key} must be text`);
-    if (value !== note[key as "coachText" | "reminderText" | "evidenceSummary"]) {
-      next[key as "coachText" | "reminderText" | "evidenceSummary"] = value;
+    type TextKey = "coachText" | "reminderText" | "evidenceSummary" | "forPlayer";
+    if (value !== note[key as TextKey]) {
+      next[key as TextKey] = value;
       changed = true;
     }
   }
@@ -231,23 +281,30 @@ export function edit(note: CoachNote, patch?: NotePatch | null): CoachNote {
   return reopen(next);
 }
 
-/** Notes a player may see for ONE opponent team. Throws when the opponent context is missing. */
+/** Notes ONE Cloud9 player may see about ONE opponent team. Throws when either is missing. */
 export function playerView(notes: readonly CoachNote[], ctx: PlayerViewContext): PlayerReminder[] {
   if (!ctx || blank(ctx.opponentTeamId)) throw new Error("player view needs an explicit opponent team");
+  if (blank(ctx.forPlayer)) throw new Error("player view needs the Cloud9 player");
   const out: PlayerReminder[] = [];
   for (const n of notes) {
     if (n.opponentTeamId !== ctx.opponentTeamId) continue; // never leak another team's notes
-    if (n.status !== "approved") continue;
-    if (noteProblem(n) !== null) continue;
-    if (blank(n.approvedBy) || !isIsoUtc(n.approvedAt) || blank(n.reminderText)) continue;
-    if (n.approvedFingerprint !== fingerprint(n, n.approvedBy, n.approvedAt)) continue; // content changed after approval
+    if (n.forPlayer !== ctx.forPlayer) continue; // nor another player's
+    if (!isLive(n)) continue; // draft, rejected, invalid, or changed after approval
+    const e = n.evidence;
     out.push({
       id: n.id,
       opponentTeamId: n.opponentTeamId,
+      forPlayer: n.forPlayer,
       map: n.map,
       side: n.side,
       text: n.reminderText,
       drill: n.scrimDrill,
+      opponentPlayer: n.playerName,
+      agent: e ? e.agent : null,
+      ability: n.ability,
+      area: e ? e.setupArea : null,
+      windowIndex: e ? e.setupWindowIndex : null,
+      spot: e && e.spot ? { u: e.spot.u, v: e.spot.v } : null,
     });
   }
   return out;
