@@ -41,6 +41,21 @@ export interface NoteEvidence {
   spot: { u: number; v: number } | null;
 }
 
+/**
+ * The one scene of a broadcast the coach picked for the player: which round of which match, and where it is in the
+ * video. Part of what the coach approves. `start` is the second of the video at which the clip starts.
+ */
+export interface NoteScene {
+  series: string;
+  game: number;
+  round: number;
+  opponent: string;
+  /** When that map was played (ISO 8601 UTC), for "round 4 vs MIBR, Aug 8". */
+  date: string;
+  video: string;
+  start: number;
+}
+
 /** Coach-only material. Must never reach a player view. */
 export interface CoachNote {
   id: string;
@@ -62,6 +77,8 @@ export interface CoachNote {
   approvedAt: string | null; // ISO 8601 UTC, injected by the caller
   /** Fingerprint of the content at approval time. */
   approvedFingerprint: string | null;
+  /** The scene for the player. Absent (older notes) and null both mean none. */
+  scene?: NoteScene | null;
 }
 
 /** What a player may see. Built field by field; nothing else is ever copied. Unknown details stay null. */
@@ -80,6 +97,15 @@ export interface PlayerReminder {
   area: string | null;
   windowIndex: number | null;
   spot: { u: number; v: number } | null;
+  /** The scene the coach picked, only when there is one: the video, where the clip starts, the round and the opponent. */
+  scene?: PlayerScene;
+}
+
+export interface PlayerScene {
+  video: string;
+  start: number;
+  round: number;
+  opponent: string;
 }
 
 export interface PlayerViewContext {
@@ -87,9 +113,9 @@ export interface PlayerViewContext {
   forPlayer: string;
 }
 
-type EditableKey = "coachText" | "scrimDrill" | "reminderText" | "evidenceSummary" | "evidence" | "forPlayer";
+type EditableKey = "coachText" | "scrimDrill" | "reminderText" | "evidenceSummary" | "evidence" | "forPlayer" | "scene";
 export type NotePatch = Partial<Pick<CoachNote, EditableKey>>;
-const EDITABLE: readonly EditableKey[] = ["coachText", "scrimDrill", "reminderText", "evidenceSummary", "evidence", "forPlayer"];
+const EDITABLE: readonly EditableKey[] = ["coachText", "scrimDrill", "reminderText", "evidenceSummary", "evidence", "forPlayer", "scene"];
 /** Four timed windows (as in the aggregates) plus the window before the round, index 4. */
 const WINDOW_COUNT = 5;
 export const MAX_PER_PLAYER_MAP = 3;
@@ -157,12 +183,33 @@ export function evidenceProblem(v: unknown, who?: NoteIdentity): string | null {
   return null;
 }
 
+export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+const SCENE_KEYS = ["date", "game", "opponent", "round", "series", "start", "video"];
+
+/** Returns why a scene is malformed, or null when it is fine (or absent). */
+export function sceneProblem(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (!isPlainObject(v)) return "scene must be an object or null";
+  const keys = Object.keys(v).sort();
+  if (keys.length !== SCENE_KEYS.length || keys.some((k, i) => k !== SCENE_KEYS[i])) return "scene has unknown or missing fields";
+  if (blank(v.series) || (v.series as string).length > 40) return "scene.series is not an id";
+  if (!(Number.isInteger(v.game) && (v.game as number) >= 1 && (v.game as number) <= 9)) return "scene.game is not a map number";
+  if (!(Number.isInteger(v.round) && (v.round as number) >= 1 && (v.round as number) <= 60)) return "scene.round is not a round";
+  if (blank(v.opponent) || (v.opponent as string).length > 60) return "scene.opponent is blank";
+  if (!isIsoUtc(v.date)) return "scene.date is not an ISO UTC time";
+  if (typeof v.video !== "string" || !VIDEO_ID.test(v.video)) return "scene.video is not a YouTube video id";
+  if (!(typeof v.start === "number" && Number.isFinite(v.start) && v.start >= 0 && v.start <= 86_400)) return "scene.start is not a second of the video";
+  return null;
+}
+
 /** Returns why the note's required fields are unusable, or null. */
 export function noteProblem(n: CoachNote): string | null {
   for (const k of ["id", "opponentTeamId", "map", "playerName", "ability"] as const) if (blank(n[k])) return `${k} is empty`;
   if (!isSide(n.side)) return "side is not attack or defense";
   for (const k of ["coachText", "reminderText", "evidenceSummary", "forPlayer"] as const) if (typeof n[k] !== "string") return `${k} is not text`;
   if (n.scrimDrill !== null && typeof n.scrimDrill !== "string") return "scrimDrill is not text or null";
+  const sp = sceneProblem(n.scene);
+  if (sp) return sp;
   return evidenceProblem(n.evidence, n);
 }
 
@@ -176,12 +223,18 @@ function canonEvidence(e: NoteEvidence | null): unknown[] | null {
       ];
 }
 
+const canonScene = (s: NoteScene) => [s.series, s.game, s.round, s.opponent, s.date, s.video, s.start];
+
+/** A note without a scene keeps the fingerprint it had before scenes existed, so notes saved then stay approved. */
 function fingerprint(n: CoachNote, approvedBy: string | null, approvedAt: string | null): string {
   return JSON.stringify([
     n.id, n.opponentTeamId, n.map, n.side, n.playerName, n.ability, canonEvidence(n.evidence), n.evidenceSummary, n.coachText, n.scrimDrill,
-    n.reminderText, n.forPlayer, approvedBy, approvedAt,
+    n.reminderText, n.forPlayer, approvedBy, approvedAt, ...(n.scene ? [canonScene(n.scene)] : []),
   ]);
 }
+
+export const sameScene = (a: NoteScene | null | undefined, b: NoteScene | null | undefined) =>
+  !a || !b ? !a === !b : JSON.stringify(canonScene(a)) === JSON.stringify(canonScene(b));
 
 /** An empty drill is no drill: null, never "" or blanks. */
 export const drillOrNull = (s: string | null | undefined): string | null => (typeof s === "string" && s.trim() !== "" ? s : null);
@@ -189,7 +242,9 @@ export const drillOrNull = (s: string | null | undefined): string | null => (typ
 export function newDraft(
   input: Omit<CoachNote, "status" | "approvedBy" | "approvedAt" | "approvedFingerprint">,
 ): CoachNote {
-  const note: CoachNote = { ...input, scrimDrill: typeof input.scrimDrill === "string" ? drillOrNull(input.scrimDrill) : input.scrimDrill, status: "draft", approvedBy: null, approvedAt: null, approvedFingerprint: null };
+  const { scene, ...rest } = input;
+  const note: CoachNote = { ...rest, scrimDrill: typeof input.scrimDrill === "string" ? drillOrNull(input.scrimDrill) : input.scrimDrill, status: "draft", approvedBy: null, approvedAt: null, approvedFingerprint: null };
+  if (scene) note.scene = { ...scene };
   const problem = noteProblem(note);
   if (problem) throw new Error(`invalid note: ${problem}`);
   return note;
@@ -264,6 +319,17 @@ export function edit(note: CoachNote, patch?: NotePatch | null): CoachNote {
       }
       continue;
     }
+    if (key === "scene") {
+      const problem = sceneProblem(value);
+      if (problem) throw new TypeError(problem);
+      const sc = value as NoteScene | null;
+      if (!sameScene(sc, note.scene)) {
+        if (sc) next.scene = { ...sc };
+        else delete next.scene;
+        changed = true;
+      }
+      continue;
+    }
     if (key === "scrimDrill") {
       if (value !== null && typeof value !== "string") throw new TypeError("scrimDrill must be text or null");
       const drill = drillOrNull(value as string | null);
@@ -309,6 +375,7 @@ export function playerView(notes: readonly CoachNote[], ctx: PlayerViewContext):
       area: e ? e.setupArea : null,
       windowIndex: e ? e.setupWindowIndex : null,
       spot: e && e.spot ? { u: e.spot.u, v: e.spot.v } : null,
+      ...(n.scene ? { scene: { video: n.scene.video, start: n.scene.start, round: n.scene.round, opponent: n.scene.opponent } } : {}),
     });
   }
   return out;

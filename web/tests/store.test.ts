@@ -93,7 +93,7 @@ test("more than three approvals for one player and map keep only three", () => {
 });
 
 test("no storage, or storage that refuses, never throws", () => {
-  assert.deepEqual(loadSaved(null, KEY, "T1"), { notes: {}, copied: {}, changed: [], unreadable: 0, broken: false });
+  assert.deepEqual(loadSaved(null, KEY, "T1"), { notes: {}, copied: {}, changed: [], moved: [], unreadable: 0, broken: false });
   assert.equal(saveSaved(null, KEY, { notes: {}, copied: {} }), false);
   assert.equal(clearSaved(null, KEY), false);
   const full = new Mem();

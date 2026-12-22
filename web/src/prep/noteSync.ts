@@ -2,7 +2,7 @@
 //  - A note is built from the CURRENT habit every time it is approved; only the coach's own words carry over.
 //  - On load, saved notes are compared with the current habit list. Same habit, same numbers: kept as saved.
 //    Numbers changed: the coach's words stay, the approval goes. Habit gone: kept apart and never sent.
-import { approve, drillOrNull, isLive, newDraft, reopen, type CoachNote, type NoteEvidence } from "../reminders/approval.ts";
+import { approve, drillOrNull, edit, isLive, newDraft, reopen, sameScene, type CoachNote, type NoteEvidence, type NoteScene } from "../reminders/approval.ts";
 import type { Side } from "../types.ts";
 
 /** coachText of the example notes that ?example=1 loads. Shown as "Example text" wherever the line appears. */
@@ -61,6 +61,7 @@ export interface Words {
   forPlayer: string;
   drill: string | null;
   coachText?: string;
+  scene?: NoteScene | null;
 }
 
 export function draftFor(h: HabitLike, teamId: string, w: Words): CoachNote {
@@ -77,6 +78,7 @@ export function draftFor(h: HabitLike, teamId: string, w: Words): CoachNote {
     scrimDrill: drillOrNull(w.drill),
     reminderText: w.text,
     forPlayer: w.forPlayer,
+    ...(w.scene ? { scene: w.scene } : {}),
   });
 }
 
@@ -85,7 +87,7 @@ export function approveHabit(
   book: NoteBook,
   h: HabitLike,
   teamId: string,
-  w: { text: string; player: string; drill: string | null },
+  w: { text: string; player: string; drill: string | null; scene?: NoteScene | null },
   reviewer: string,
   nowIso: string,
 ): CoachNote {
@@ -94,7 +96,7 @@ export function approveHabit(
   let coachText = old?.coachText ?? "";
   // Example text stays marked only while the line and drill are still the example's.
   if (coachText === EXAMPLE_MARK && (w.text !== old!.reminderText || drillOrNull(w.drill) !== old!.scrimDrill)) coachText = "";
-  const n = draftFor(h, teamId, { text: w.text, forPlayer: w.player, drill: w.drill, coachText });
+  const n = draftFor(h, teamId, { text: w.text, forPlayer: w.player, drill: w.drill, coachText, scene: w.scene ?? null });
   return approve(n, reviewer, nowIso, Object.values(book));
 }
 
@@ -113,6 +115,34 @@ export function sameHabit(n: CoachNote, h: HabitLike, teamId: string): boolean {
   );
 }
 
+/**
+ * Where a note's scene is now: the same round of the same match, with the video and start second of the current
+ * recording. Null when it cannot be shown any more (no recording, or the round is no longer evidence).
+ */
+export type SceneResolver = (id: string, s: NoteScene) => NoteScene | null;
+
+/** The note with its scene where the current recordings put it. Same note when nothing moved. */
+function withScene(n: CoachNote, resolve: SceneResolver | undefined): CoachNote {
+  if (!n.scene || !resolve) return n;
+  const now = resolve(n.id, n.scene);
+  return sameScene(now, n.scene) ? n : edit(n, { scene: now });
+}
+
+/**
+ * A recording changed: every note whose scene moved (another video, another start second, or no scene any more) gets
+ * the new place and loses its approval, like any other edit. `moved` lists the ones that were approved.
+ */
+export function foldScenes(book: NoteBook, resolve: SceneResolver): { book: NoteBook; moved: string[] } {
+  const out: NoteBook = {};
+  const moved: string[] = [];
+  for (const [id, n] of Object.entries(book)) {
+    const m = n.status === "rejected" ? n : withScene(n, resolve);
+    if (m !== n && isLive(n)) moved.push(id);
+    out[id] = m;
+  }
+  return { book: moved.length || Object.keys(out).some((k) => out[k] !== book[k]) ? out : book, moved };
+}
+
 export interface Reconciled {
   /** Notes about habits on the page. */
   book: NoteBook;
@@ -120,15 +150,24 @@ export interface Reconciled {
   changed: string[];
   /** Notes about habits no longer on the page: never sent, never approved, kept only until the coach removes them. */
   gone: NoteBook;
+  /** Ids whose approval was dropped because the recording moved their scene (and not approved again since). */
+  moved: string[];
 }
 
 /**
  * `savedChanged`: the ids saved as "numbers changed" last time. They stay while the note is on the page and not
  * approved, so the notice survives saves of other notes.
  */
-export function reconcile(saved: NoteBook, habits: readonly HabitLike[], teamId: string, savedChanged: readonly string[] = []): Reconciled {
+export function reconcile(
+  saved: NoteBook,
+  habits: readonly HabitLike[],
+  teamId: string,
+  savedChanged: readonly string[] = [],
+  resolve?: SceneResolver,
+  savedMoved: readonly string[] = [],
+): Reconciled {
   const byId = new Map(habits.map((h) => [habitId(h), h]));
-  const out: Reconciled = { book: {}, changed: [], gone: {} };
+  const out: Reconciled = { book: {}, changed: [], gone: {}, moved: [] };
   // A vanished note loses its approval at once, so it can never count against the coach's current approvals.
   const setGone = (id: string, n: CoachNote) => (out.gone[id] = n.status === "draft" ? n : reopen(n));
   for (const [id, n] of Object.entries(saved)) {
@@ -138,12 +177,21 @@ export function reconcile(saved: NoteBook, habits: readonly HabitLike[], teamId:
       continue;
     }
     if (sameHabit(n, h, teamId)) {
-      out.book[id] = n;
+      let m = n;
+      try {
+        m = n.status === "rejected" ? n : withScene(n, resolve);
+      } catch {
+        setGone(id, n);
+        continue;
+      }
+      out.book[id] = m;
+      if (m !== n && n.status === "approved") out.moved.push(id);
       continue;
     }
     // Rebuilt from the habit with the coach's words; whatever was approved is not approved any more.
     try {
-      out.book[id] = draftFor(h, teamId, { text: n.reminderText, forPlayer: n.forPlayer, drill: n.scrimDrill, coachText: n.coachText });
+      const scene = n.scene && resolve ? resolve(id, n.scene) : (n.scene ?? null);
+      out.book[id] = draftFor(h, teamId, { text: n.reminderText, forPlayer: n.forPlayer, drill: n.scrimDrill, coachText: n.coachText, scene });
     } catch {
       setGone(id, n); // the habit itself cannot carry a note: never sent
       continue;
@@ -152,6 +200,9 @@ export function reconcile(saved: NoteBook, habits: readonly HabitLike[], teamId:
   }
   for (const id of savedChanged) {
     if (out.book[id] && !isLive(out.book[id]) && !out.changed.includes(id)) out.changed.push(id);
+  }
+  for (const id of savedMoved) {
+    if (out.book[id] && !isLive(out.book[id]) && !out.moved.includes(id) && !out.changed.includes(id)) out.moved.push(id);
   }
   return out;
 }

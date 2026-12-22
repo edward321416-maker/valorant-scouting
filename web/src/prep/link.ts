@@ -3,7 +3,7 @@
 // player's name, the opponent, a match label and the day it was made. Opening a link treats it as untrusted input:
 // sizes are limited before and after unpacking, and every field is checked. Pure, so it can be tested.
 import type { PlayerReminder } from "../reminders/approval.ts";
-import { MAX_PER_PLAYER_MAP } from "../reminders/approval.ts";
+import { MAX_PER_PLAYER_MAP, VIDEO_ID } from "../reminders/approval.ts";
 
 export const LINK_VERSION = 1;
 export const LINK_PREFIX = `#p=${LINK_VERSION}.`;
@@ -32,12 +32,15 @@ export interface LinkPayload {
 const REMINDER_KEYS = ["ability", "agent", "area", "drill", "forPlayer", "id", "map", "opponentPlayer", "opponentTeamId", "side", "spot", "text", "windowIndex"];
 const PAYLOAD_KEYS = ["made", "match", "opponent", "player", "reminders", "v"];
 
-/** Copy field by field, so nothing but the allowlist can ever enter a link. */
+const SCENE_KEYS = ["opponent", "round", "start", "video"];
+
+/** Copy field by field, so nothing but the allowlist can ever enter a link. A scene is there only when the coach picked one. */
 function pick(r: PlayerReminder): PlayerReminder {
   return {
     id: r.id, opponentTeamId: r.opponentTeamId, forPlayer: r.forPlayer, map: r.map, side: r.side, text: r.text, drill: r.drill,
     opponentPlayer: r.opponentPlayer, agent: r.agent, ability: r.ability, area: r.area, windowIndex: r.windowIndex,
     spot: r.spot ? { u: r.spot.u, v: r.spot.v } : null,
+    ...(r.scene ? { scene: { video: r.scene.video, start: r.scene.start, round: r.scene.round, opponent: r.scene.opponent } } : {}),
   };
 }
 
@@ -106,8 +109,18 @@ const exactKeys = (o: Record<string, unknown>, keys: string[]) => {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const ratio = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1;
 
+/** A scene in a link: a YouTube video id, a start second, a round and an opponent. Never a URL. */
+function checkScene(s: unknown): boolean {
+  if (!isObj(s) || !exactKeys(s, SCENE_KEYS)) return false;
+  if (typeof s.video !== "string" || !VIDEO_ID.test(s.video)) return false;
+  if (typeof s.start !== "number" || !Number.isFinite(s.start) || s.start < 0 || s.start > 86_400) return false;
+  if (!Number.isInteger(s.round) || (s.round as number) < 1 || (s.round as number) > 60) return false;
+  return isText(s.opponent, MAX_NAME);
+}
+
 function checkReminder(r: unknown, player: string): r is PlayerReminder {
-  if (!isObj(r) || !exactKeys(r, REMINDER_KEYS)) return false;
+  // Links made before scenes existed have no "scene"; a link with one must carry a valid one.
+  if (!isObj(r) || !(exactKeys(r, REMINDER_KEYS) || (exactKeys(r, [...REMINDER_KEYS, "scene"].sort()) && checkScene(r.scene)))) return false;
   if (!isText(r.id, 200) || !isText(r.opponentTeamId, MAX_NAME) || r.forPlayer !== player) return false;
   if (typeof r.map !== "string" || !(KNOWN_MAPS as readonly string[]).includes(r.map)) return false;
   if (r.side !== "attack" && r.side !== "defense") return false;
