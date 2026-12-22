@@ -183,10 +183,13 @@ function fingerprint(n: CoachNote, approvedBy: string | null, approvedAt: string
   ]);
 }
 
+/** An empty drill is no drill: null, never "" or blanks. */
+export const drillOrNull = (s: string | null | undefined): string | null => (typeof s === "string" && s.trim() !== "" ? s : null);
+
 export function newDraft(
   input: Omit<CoachNote, "status" | "approvedBy" | "approvedAt" | "approvedFingerprint">,
 ): CoachNote {
-  const note: CoachNote = { ...input, status: "draft", approvedBy: null, approvedAt: null, approvedFingerprint: null };
+  const note: CoachNote = { ...input, scrimDrill: typeof input.scrimDrill === "string" ? drillOrNull(input.scrimDrill) : input.scrimDrill, status: "draft", approvedBy: null, approvedAt: null, approvedFingerprint: null };
   const problem = noteProblem(note);
   if (problem) throw new Error(`invalid note: ${problem}`);
   return note;
@@ -263,8 +266,9 @@ export function edit(note: CoachNote, patch?: NotePatch | null): CoachNote {
     }
     if (key === "scrimDrill") {
       if (value !== null && typeof value !== "string") throw new TypeError("scrimDrill must be text or null");
-      if (value !== note.scrimDrill) {
-        next.scrimDrill = value as string | null;
+      const drill = drillOrNull(value as string | null);
+      if (drill !== note.scrimDrill) {
+        next.scrimDrill = drill;
         changed = true;
       }
       continue;

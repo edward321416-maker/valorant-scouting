@@ -11,7 +11,8 @@ export const LINK_PREFIX = `#p=${LINK_VERSION}.`;
 export const DISCORD_LIMIT = 1900;
 const MAX_LINK_CHARS = 12_000; // packed, before unpacking
 const MAX_JSON_BYTES = 48_000; // after unpacking
-const MAX_TEXT = 300;
+/** Longest reminder or drill line, in characters. The coach's fields stop at the same length. */
+export const MAX_LINE = 160;
 const MAX_NAME = 60;
 const MAX_REMINDERS = 40;
 export const DAMAGED = "This link is incomplete or damaged. Ask your coach for a new one.";
@@ -110,8 +111,8 @@ function checkReminder(r: unknown, player: string): r is PlayerReminder {
   if (!isText(r.id, 200) || !isText(r.opponentTeamId, MAX_NAME) || r.forPlayer !== player) return false;
   if (typeof r.map !== "string" || !(KNOWN_MAPS as readonly string[]).includes(r.map)) return false;
   if (r.side !== "attack" && r.side !== "defense") return false;
-  if (!isText(r.text, MAX_TEXT)) return false;
-  if (r.drill !== null && !isText(r.drill, MAX_TEXT)) return false;
+  if (!isText(r.text, MAX_LINE)) return false;
+  if (r.drill !== null && !isText(r.drill, MAX_LINE)) return false;
   if (!isText(r.opponentPlayer, MAX_NAME) || !isText(r.ability, MAX_NAME)) return false;
   if (r.agent !== null && !isText(r.agent, MAX_NAME)) return false;
   if (r.area !== null && !isText(r.area, MAX_NAME)) return false;

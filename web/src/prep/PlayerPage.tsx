@@ -58,6 +58,7 @@ export function PlayerSheet(p: {
                   <div>
                     <p className="pp__when">{whenWords(r.side, r.windowIndex, them)}</p>
                     <p className="pp__text">{r.text}</p>
+                    {r.drill ? <p className="pp__drill">Drill: {r.drill}</p> : null}
                     <p className="pp__whose">
                       {r.opponentPlayer}
                       {r.agent ? ` (${title(r.agent)})` : ""}, {abilityName(r.ability)}

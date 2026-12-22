@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approve, newDraft, playerView } from "../src/reminders/approval.ts";
 import type { CoachNote, PlayerReminder } from "../src/reminders/approval.ts";
-import { DAMAGED, DISCORD_LIMIT, LINK_PREFIX, decodeLink, encodeLink, makePayload, signature } from "../src/prep/link.ts";
+import { DAMAGED, DISCORD_LIMIT, LINK_PREFIX, MAX_LINE, decodeLink, encodeLink, makePayload, signature } from "../src/prep/link.ts";
 
 const NOW = "2026-01-01T00:00:00Z";
 const note = (id: string, forPlayer: string, map = "lotus", text = "Expect Paint Shells at A Main early"): CoachNote =>
@@ -111,7 +111,9 @@ test("unknown or missing fields and wrong types are refused", async () => {
     { ...p, reminders: [{ ...r0, windowIndex: 5 }] },
     { ...p, reminders: [{ ...r0, side: "both" }] },
     { ...p, reminders: [{ ...r0, forPlayer: "Xeppaa" }] },
-    { ...p, reminders: [{ ...r0, text: "x".repeat(301) }] },
+    { ...p, reminders: [{ ...r0, text: "x".repeat(MAX_LINE + 1) }] },
+    { ...p, reminders: [{ ...r0, drill: "x".repeat(MAX_LINE + 1) }] },
+    { ...p, reminders: [{ ...r0, drill: 5 }] },
     { ...p, reminders: [0, 1, 2, 3].map((i) => ({ ...r0, id: `r${i}` })) }, // four on one map
     [p],
   ];
@@ -138,4 +140,27 @@ test("signature changes when a reminder changes, not when order does", () => {
   const a = view([note("a", "OXY"), note("b", "OXY", "haven")], "OXY");
   assert.equal(signature(a), signature([...a].reverse()));
   assert.notEqual(signature(a), signature(view([note("a", "OXY", "lotus", "other"), note("b", "OXY", "haven")], "OXY")));
+});
+
+test("a drill goes from the note into the link and back", async () => {
+  const withDrill = approve(
+    newDraft({ ...note("a", "OXY"), scrimDrill: "On Lotus attack, run A Main five times." } as Parameters<typeof newDraft>[0]),
+    "Coach", NOW,
+  );
+  const p = makePayload("OXY", "NRG", "m", "2025-08-29", view([withDrill, note("b", "OXY", "haven")], "OXY"));
+  const r = await decodeLink(await encodeLink(p));
+  assert.ok(r.ok);
+  const back = r.ok ? r.payload.reminders : [];
+  assert.equal(back.find((x) => x.id === "a")?.drill, "On Lotus attack, run A Main five times.");
+  assert.equal(back.find((x) => x.id === "b")?.drill, null);
+  // and a drill that changed after the copy shows up as a change
+  const changed = approve(newDraft({ ...withDrill, scrimDrill: "Run it four times." } as Parameters<typeof newDraft>[0]), "Coach", NOW);
+  assert.notEqual(signature(view([withDrill], "OXY")), signature(view([changed], "OXY")));
+});
+
+test("a line or drill exactly at the limit is accepted", async () => {
+  const p = good();
+  const r0 = p.reminders[0];
+  const r = await decodeLink(await pack({ ...p, reminders: [{ ...r0, text: "x".repeat(MAX_LINE), drill: "y".repeat(MAX_LINE) }] }));
+  assert.equal(r.ok, true);
 });

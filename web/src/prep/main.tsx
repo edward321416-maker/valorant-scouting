@@ -16,7 +16,7 @@ import { Rail } from "./Rail";
 import { browserStorage, storeKey } from "./store";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
-const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string }[] = [
+const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; drill?: string }[] = [
   {
     match: (h) => h.map === "lotus" && h.player.name === "skuba" && h.ability.key === "snake-bite",
     text: "Defending A: skuba Snake Bites out of A Lobby early. Don't hold the first contact spot.",
@@ -26,6 +26,7 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string }[]
     match: (h) => h.map === "lotus" && h.player.name === "mada" && h.ability.name === "Paint Shells",
     text: "Attacking A Main: mada throws Paint Shells there early. Don't stack the door.",
     player: "OXY",
+    drill: "On Lotus attack, run A Main five times: wait out the Paint Shells, then enter together.",
   },
   {
     match: (h) => h.map === "lotus" && h.player.name === "brawk" && h.ability.name === "Arc Rose",
@@ -52,7 +53,7 @@ function Prep({ d }: { d: PrepData }) {
   const url = useMemo(readUrl, []);
   const assets = usePrepAssets();
   const seed = useMemo(
-    () => (url.example ? EXAMPLES.flatMap((e) => d.cands.candidates.filter(e.match).map((h) => ({ habit: h, text: e.text, player: e.player }))) : []),
+    () => (url.example ? EXAMPLES.flatMap((e) => d.cands.candidates.filter(e.match).map((h) => ({ habit: h, text: e.text, player: e.player, drill: e.drill ?? null }))) : []),
     [url.example, d],
   );
   // The example keeps its notes in memory only: it never reads or writes the coach's saved notes.

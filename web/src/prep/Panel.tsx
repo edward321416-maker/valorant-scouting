@@ -12,7 +12,8 @@ import {
 import type { NotesState } from "./notes";
 import { REVIEWER } from "./notes";
 import { CopyLink } from "./PlayerPage";
-import { MAX_PER_PLAYER_MAP } from "../reminders/approval";
+import { MAX_LINE } from "./link";
+import { MAX_PER_PLAYER_MAP, drillOrNull } from "../reminders/approval";
 
 function Portrait({ agent, assets, size = 30 }: { agent: string; assets: PrepAssets | null; size?: number }) {
   const icon = assets?.agentIcon[agent];
@@ -188,10 +189,11 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
   const note = notes.book[id];
   const [text, setText] = useState(note?.reminderText ?? "");
   const [player, setPlayer] = useState(note?.forPlayer ?? "");
+  const [drill, setDrill] = useState(note?.scrimDrill ?? "");
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => setErr(null), [text, player]);
+  useEffect(() => setErr(null), [text, player, drill]);
   const live = notes.live(id);
-  const dirty = !!note && (text !== note.reminderText || player !== note.forPlayer);
+  const dirty = !!note && (text !== note.reminderText || player !== note.forPlayer || drillOrNull(drill) !== note.scrimDrill);
   // An edit takes the approval back at once: the player no longer sees the old line.
   const change = (f: () => void) => {
     if (live) notes.withdraw(id);
@@ -203,7 +205,7 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
       className="ap"
       onSubmit={(e) => {
         e.preventDefault();
-        setErr(notes.approveFor(h, text, player));
+        setErr(notes.approveFor(h, text, player, drillOrNull(drill)));
       }}
     >
       <div className="ap__head">
@@ -214,7 +216,13 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
         <span className="small muted">
           One line for the player{notes.isExample(id) && !dirty ? <span className="ex">Example text</span> : null}
         </span>
-        <textarea rows={2} value={text} maxLength={160} placeholder="What to expect, and what to do about it" onChange={(e) => change(() => setText(e.target.value))} />
+        <textarea rows={2} value={text} maxLength={MAX_LINE} placeholder="What to expect, and what to do about it" onChange={(e) => change(() => setText(e.target.value))} />
+      </label>
+      <label className="ap__field">
+        <span className="small muted">
+          Drill for the next scrim (optional){notes.isExample(id) && !dirty && note?.scrimDrill ? <span className="ex">Example text</span> : null}
+        </span>
+        <input type="text" value={drill} maxLength={MAX_LINE} placeholder="One practice task" onChange={(e) => change(() => setDrill(e.target.value))} />
       </label>
       <div className="ap__row">
         <label className="small muted">
@@ -244,7 +252,7 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
       ) : live ? (
         <CopyLink d={d} notes={notes} player={note.forPlayer} compact />
       ) : (
-        <p className="small muted">A player sees a line only after you approve it and send their link. Changing the line or the player takes the approval back. Approving as {REVIEWER}.</p>
+        <p className="small muted">A player sees a line only after you approve it and send their link. Changing the line, the drill or the player takes the approval back. Approving as {REVIEWER}.</p>
       )}
     </form>
   );

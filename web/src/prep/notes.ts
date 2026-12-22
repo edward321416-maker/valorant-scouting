@@ -1,7 +1,7 @@
 // Coach notes, kept in memory in ONE plain object (note id -> CoachNote) and saved in this browser after every change
 // (./store.ts). The example (?example=1) neither reads nor writes saved notes. All rules live in ../reminders/approval.ts.
 import { useCallback, useEffect, useState } from "react";
-import { approve, edit, isLive, newDraft, playerView, reopen, type CoachNote, type PlayerReminder } from "../reminders/approval";
+import { approve, drillOrNull, edit, isLive, newDraft, playerView, reopen, type CoachNote, type PlayerReminder } from "../reminders/approval";
 import type { Habit } from "./model";
 import { habitId, howOften } from "./model";
 import { signature } from "./link";
@@ -13,7 +13,7 @@ export const EXAMPLE_MARK = "Example written for the demo, not by a coach.";
 
 export type NoteBook = Record<string, CoachNote>;
 
-function draftFor(h: Habit, teamId: string, text: string, forPlayer: string): CoachNote {
+function draftFor(h: Habit, teamId: string, text: string, forPlayer: string, drill: string | null = null): CoachNote {
   return newDraft({
     id: habitId(h),
     opponentTeamId: teamId,
@@ -40,7 +40,7 @@ function draftFor(h: Habit, teamId: string, text: string, forPlayer: string): Co
     },
     evidenceSummary: `${howOften(h)} · ${h.area}`,
     coachText: "",
-    scrimDrill: null,
+    scrimDrill: drillOrNull(drill),
     reminderText: text,
     forPlayer,
   });
@@ -60,7 +60,7 @@ export type SaveState =
 export interface NotesState {
   book: NoteBook;
   /** Approve the line for that player. Returns a plain error message, or null when it worked. */
-  approveFor: (h: Habit, text: string, player: string) => string | null;
+  approveFor: (h: Habit, text: string, player: string, drill?: string | null) => string | null;
   withdraw: (id: string) => void;
   remindersFor: (player: string, map?: string) => PlayerReminder[];
   isExample: (id: string) => boolean;
@@ -73,7 +73,7 @@ export interface NotesState {
   linkState: (player: string) => "never" | "current" | "changed";
 }
 
-export function useNotes(teamId: string, seed: { habit: Habit; text: string; player: string }[], persist: Persist | null): NotesState {
+export function useNotes(teamId: string, seed: { habit: Habit; text: string; player: string; drill?: string | null }[], persist: Persist | null): NotesState {
   const [first] = useState(() => {
     if (persist) {
       const l = loadSaved(persist.storage, persist.key, teamId);
@@ -81,7 +81,7 @@ export function useNotes(teamId: string, seed: { habit: Habit; text: string; pla
     }
     const b: NoteBook = {};
     for (const s of seed) {
-      const n = newDraft({ ...draftFor(s.habit, teamId, s.text, s.player), coachText: EXAMPLE_MARK });
+      const n = newDraft({ ...draftFor(s.habit, teamId, s.text, s.player, s.drill ?? null), coachText: EXAMPLE_MARK });
       b[n.id] = approve(n, REVIEWER, new Date().toISOString(), Object.values(b));
     }
     return { book: b, copied: {} as Record<string, string>, unreadable: 0, broken: false };
@@ -97,14 +97,15 @@ export function useNotes(teamId: string, seed: { habit: Habit; text: string; pla
   }, [book, copied, persist]);
 
   const approveFor = useCallback(
-    (h: Habit, text: string, player: string): string | null => {
+    (h: Habit, text: string, player: string, drill: string | null = null): string | null => {
       const id = habitId(h);
       try {
-        let n = book[id] ?? draftFor(h, teamId, text, player);
+        let n = book[id] ?? draftFor(h, teamId, text, player, drill);
         if (n.status !== "draft") n = reopen(n); // approving again, or after a rejection
-        const before = n.reminderText;
-        n = edit(n, { reminderText: text, forPlayer: player });
-        if (n.reminderText !== before && n.coachText === EXAMPLE_MARK) n = edit(n, { coachText: "" }); // now the coach's own words
+        const before = [n.reminderText, n.scrimDrill];
+        n = edit(n, { reminderText: text, forPlayer: player, scrimDrill: drillOrNull(drill) });
+        const reworded = n.reminderText !== before[0] || n.scrimDrill !== before[1];
+        if (reworded && n.coachText === EXAMPLE_MARK) n = edit(n, { coachText: "" }); // now the coach's own words
         n = approve(n, REVIEWER, new Date().toISOString(), Object.values(book));
         setBook({ ...book, [id]: n });
         return null;

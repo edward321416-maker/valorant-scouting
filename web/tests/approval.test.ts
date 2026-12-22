@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approve, edit, isIsoUtc, newDraft, playerView, reject, reopen } from "../src/reminders/approval.ts";
+import { approve, drillOrNull, edit, isIsoUtc, isLive, newDraft, playerView, reject, reopen } from "../src/reminders/approval.ts";
 import type { CoachNote, NoteEvidence } from "../src/reminders/approval.ts";
 
 const NOW = "2026-01-01T00:00:00Z";
@@ -320,4 +320,27 @@ test("at most three approved reminders per Cloud9 player and map: a fourth is re
   assert.equal(approve(newDraft(input({ id: "d" })), "Coach", NOW, freed).status, "approved");
   // re-approving the same note never counts itself
   assert.equal(approve(reopen(notes[0]), "Coach", NOW, notes).status, "approved");
+});
+
+test("an edited or removed drill takes the approval back", () => {
+  const a = approved();
+  assert.equal(playerView([a], ctx)[0].drill, "drill");
+  for (const patch of [{ scrimDrill: "Run B five times" }, { scrimDrill: null }, { scrimDrill: "   " }]) {
+    const e = edit(a, patch);
+    assert.equal(e.status, "draft", JSON.stringify(patch));
+    assert.equal(isLive(e), false);
+    assert.deepEqual(playerView([e], ctx), []);
+  }
+  assert.equal(edit(a, { scrimDrill: "drill" }), a); // the same drill changes nothing
+});
+
+test("an empty drill becomes null, never empty text", () => {
+  for (const blank of ["", "  ", "\n"]) {
+    assert.equal(drillOrNull(blank), null);
+    assert.equal(draft({}).scrimDrill, "drill");
+    assert.equal(newDraft({ ...draft(), scrimDrill: blank } as Parameters<typeof newDraft>[0]).scrimDrill, null);
+    assert.equal(edit(draft(), { scrimDrill: blank }).scrimDrill, null);
+  }
+  const noDrill = approve(newDraft({ ...draft(), scrimDrill: "" } as Parameters<typeof newDraft>[0]), "Coach", NOW);
+  assert.equal(playerView([noDrill], ctx)[0].drill, null);
 });
