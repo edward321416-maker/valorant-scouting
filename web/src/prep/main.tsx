@@ -7,7 +7,7 @@ import { usePrepAssets } from "./assets";
 import { AfterMatch } from "./AfterMatch";
 import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
-import { C9_PLAYERS, habitId, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
+import { C9_PLAYERS, habitId, stageLabel, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
 import { LinkPage } from "./LinkPage";
 import { hashChangeNeedsReload } from "./link";
 import { useNotes, type NotesState } from "./notes";
@@ -147,7 +147,7 @@ function Prep({ d }: { d: PrepData }) {
         </a>
         <div className="hd__title">
           <h1>
-            {d.prep.teams.us.name} <span className="muted">vs</span> {them} <span className="hd__stage">{d.cands.context.stage}</span>
+            {d.prep.teams.us.name} <span className="muted">vs</span> {them} <span className="hd__stage">{stageLabel(d)}</span>
           </h1>
           <p>
             <b>Only matches finished before this one</b> <span className="muted">(before {ptDateTime(d.prep.as_of.cutoff_utc)} PT)</span> ·{" "}
@@ -283,6 +283,34 @@ function SaveNotice({ notes }: { notes: NotesState }) {
   );
 }
 
+/** Neither team has a finished map before this match (only possible with an unknown pool): nothing to compare yet. */
+function NoMaps({ d }: { d: PrepData }) {
+  const { us, them } = d.prep.teams;
+  const s = d.prep.as_of.scope;
+  return (
+    <div className="prep">
+      <header className="hd">
+        <a className="hd__brand" href="/" aria-label="Opponent Scout: all teams">
+          <span className="brand__mark" aria-hidden />
+        </a>
+        <div className="hd__title">
+          <h1>
+            {us.name} <span className="muted">vs</span> {them.name} <span className="hd__stage">{stageLabel(d)}</span>
+          </h1>
+          <p>
+            <b>Only matches finished before this one</b> <span className="muted">(before {ptDateTime(d.prep.as_of.cutoff_utc)} PT)</span> · {us.name}{" "}
+            {us.total_maps_before_cutoff} maps, {them.name} {them.total_maps_before_cutoff} maps
+          </p>
+        </div>
+      </header>
+      <p className="nomaps">
+        Neither team has a finished map in {s.leagues.join(", ")} {s.season} before this match, so there are no maps to compare and no habits to show yet.
+      </p>
+      <Footer />
+    </div>
+  );
+}
+
 function Footer() {
   return (
     <footer className="ft">
@@ -323,6 +351,7 @@ function CoachRoot() {
   }, []);
   if (err) return <p className="ft">Could not load data: {err}</p>;
   if (!d) return <p className="ft">Loading…</p>;
+  if (d.prep.maps.length === 0) return <NoMaps d={d} />;
   return <Prep d={d} />;
 }
 

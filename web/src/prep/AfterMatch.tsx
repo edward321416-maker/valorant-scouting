@@ -17,7 +17,10 @@ export function AfterMatch({ d }: { d: PrepData }) {
   const played = outcome.maps.map((m) => m.map);
   const practisedPlayed = o.practice_order.map((x) => x.map).filter((m) => played.includes(m));
   const score = (m: (typeof outcome.maps)[number]) => (m.team1_id === usId ? [m.team1_score, m.team2_score] : [m.team2_score, m.team1_score]);
+  // Without a recorded veto, nothing can be said about who picked or banned what.
+  const vetoKnown = acts.length > 0;
   const pickedBy = (map: string) => {
+    if (!vetoKnown) return "";
     const id = acts.find((a) => a.map === map)?.team_id ?? null;
     return id === null ? "decider" : `picked by ${id === usId ? us : them}`;
   };
@@ -57,30 +60,35 @@ export function AfterMatch({ d }: { d: PrepData }) {
               <tr>
                 <td>Pick</td>
                 <td>
-                  {title(pick ?? "-")}, else {title(o.fallback_pick?.map ?? "-")}
+                  {pick ? `${title(pick)}, else ${title(o.fallback_pick?.map ?? "-")}` : o.fallback_pick ? `No pick map; ${title(o.fallback_pick.map)} if one is needed` : "none"}
                 </td>
                 <td>
-                  {ourPicks.map(title).join(", ")}
+                  {vetoKnown ? ourPicks.map(title).join(", ") : <span className="muted">not recorded</span>}
                   {firstThemBan ? <span className="muted"> ({them} banned {title(firstThemBan)} first)</span> : null}
                 </td>
-                <td>{ourPicks.includes(pick ?? "") ? "✓ same" : "✗ differed"}</td>
+                <td>{!vetoKnown || !(pick ?? o.fallback_pick?.map) ? "" : ourPicks.includes(pick ?? o.fallback_pick!.map) ? "✓ same" : "✗ differed"}</td>
               </tr>
               <tr>
                 <td>Bans</td>
-                <td>{o.ban_order.map((x) => title(x.map)).join(", ")}</td>
-                <td>{ourBans.map(title).join(", ")}</td>
-                <td>{ourBans.every((b) => o.ban_order.some((x) => x.map === b)) ? "✓ in our list" : "✗ differed"}</td>
+                <td>{o.ban_order.length ? o.ban_order.map((x) => title(x.map)).join(", ") : "none"}</td>
+                <td>{vetoKnown ? ourBans.map(title).join(", ") : <span className="muted">not recorded</span>}</td>
+                <td>{!vetoKnown ? "" : ourBans.every((b) => o.ban_order.some((x) => x.map === b)) ? "✓ in our list" : "✗ differed"}</td>
               </tr>
               <tr>
                 <td>Practice</td>
-                <td>{o.practice_order.map((x) => title(x.map)).join(", ")}</td>
+                <td>{o.practice_order.length ? o.practice_order.map((x) => title(x.map)).join(", ") : "none"}</td>
                 <td>{practisedPlayed.length ? `${practisedPlayed.map(title).join(", ")} played` : "none played"}</td>
                 <td>
-                  {practisedPlayed.length === o.practice_order.length ? "✓ all played" : `${practisedPlayed.length} of ${o.practice_order.length} played`}
+                  {o.practice_order.length === 0
+                    ? ""
+                    : practisedPlayed.length === o.practice_order.length
+                      ? "✓ all played"
+                      : `${practisedPlayed.length} of ${o.practice_order.length} played`}
                 </td>
               </tr>
             </tbody>
           </table>
+          {vetoKnown ? null : <p className="after__note muted">The veto of this match is not in the data, so picks and bans cannot be compared.</p>}
           <ul className="after__maps">
             {outcome.maps.map((m) => {
               const [a, b] = score(m);

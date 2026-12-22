@@ -40,7 +40,13 @@ function Row({ m, rank, d, active, onOpen, habits }: { m: PrepMap; rank: number 
         </span>
         <Bars m={m} d={d} />
         <span className="rr__ban">
-          {them} banned it {v.them.banned} of {v.them.vetoes_seen}, {us} {v.us.banned} of {v.us.vetoes_seen}
+          {v.them.vetoes_seen + v.us.vetoes_seen === 0 ? (
+            "No vetoes counted this stage"
+          ) : (
+            <>
+              {them} banned it {v.them.banned} of {v.them.vetoes_seen}, {us} {v.us.banned} of {v.us.vetoes_seen}
+            </>
+          )}
         </span>
       </button>
     </li>
@@ -99,8 +105,15 @@ export function Rail({ d, map, setMap }: { d: PrepData; map: string; setMap: (m:
       {group("hold", CLASS_LABEL.hold, false)}
       {group("no_recommendation", CLASS_LABEL.hold, false)}
       <p className="rail__pool">
-        Map pool: {d.prep.pool.maps.length} maps, from the latest complete map veto of {d.prep.pool.stage} before this match, by any two teams of the
-        league.{left ? ` ${left}` : null}
+        {d.prep.pool.status === "known" ? (
+          <>
+            Map pool: {d.prep.pool.maps.length} maps, from the latest complete map veto of {d.prep.pool.stage} before this match, by any two teams of the
+            league.
+          </>
+        ) : (
+          <>Map pool unknown: no complete map veto of {d.prep.pool.stage} before this match, so there is no plan. These are the maps either team played.</>
+        )}
+        {left ? ` ${left}` : null}
       </p>
     </aside>
   );

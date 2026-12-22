@@ -7,7 +7,7 @@ import type { PrepAssets } from "./assets";
 import { DISCORD_LIMIT, makePayload, signature, verifiedLink } from "./link";
 import { SpotMap } from "./MapView";
 import type { PrepData } from "./model";
-import { C9_PLAYERS, abilityName, mapName } from "./model";
+import { C9_PLAYERS, abilityName, mapName, stageLabel } from "./model";
 import { windowLabel } from "./windows";
 import type { NotesState } from "./notes";
 
@@ -78,7 +78,7 @@ export function PlayerSheet(p: {
   );
 }
 
-export const matchLabel = (d: PrepData) => `${d.prep.teams.us.name} vs ${d.prep.teams.them.name} · ${d.cands.context.stage}`;
+export const matchLabel = (d: PrepData) => `${d.prep.teams.us.name} vs ${d.prep.teams.them.name} · ${stageLabel(d)}`;
 const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }); // YYYY-MM-DD
 
 /** "Copy link for OXY", with what the coach needs to know about that link. */

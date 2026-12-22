@@ -103,7 +103,8 @@ export interface Habit {
 export interface Candidates {
   team_id: string;
   filter: { minGames: number; minRate: number; minEligible: number };
-  context: { stage: string; pool_maps: string[] };
+  /** Null when the opponent has no series before the cutoff. */
+  context: { stage: string; pool_maps: string[] } | null;
   candidates: Habit[];
   near_misses: Habit[];
 }
@@ -185,6 +186,9 @@ export function ptDateTime(iso: string): string {
 }
 
 export const isThin = (m: PrepMap) => m.tags.includes("thin_evidence");
+
+/** "VCT Americas - Stage 2 2025"; only the stage ("Kickoff") when the opponent has no earlier series. */
+export const stageLabel = (d: PrepData) => d.cands.context?.stage ?? d.prep.pool.stage;
 
 export { WINDOW_SETUP };
 export const isSetup = (h: { window: { index: number } }) => h.window.index === WINDOW_SETUP;
