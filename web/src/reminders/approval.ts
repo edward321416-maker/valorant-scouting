@@ -158,7 +158,7 @@ export function evidenceProblem(v: unknown, who?: NoteIdentity): string | null {
 }
 
 /** Returns why the note's required fields are unusable, or null. */
-function noteProblem(n: CoachNote): string | null {
+export function noteProblem(n: CoachNote): string | null {
   for (const k of ["id", "opponentTeamId", "map", "playerName", "ability"] as const) if (blank(n[k])) return `${k} is empty`;
   if (!isSide(n.side)) return "side is not attack or defense";
   for (const k of ["coachText", "reminderText", "evidenceSummary", "forPlayer"] as const) if (typeof n[k] !== "string") return `${k} is not text`;
