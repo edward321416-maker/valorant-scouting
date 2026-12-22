@@ -304,5 +304,7 @@ body:has(.prep--player) { overflow: auto; }
 .rr__team strong, .rr__maps { flex: none; }
 @media (max-width: 1360px) { .rr__bars { gap: 8px; padding-left: 16px; } .rr__who { max-width: 44px; } }
 @media (max-width: 1360px) { .rr__team { flex-wrap: wrap; row-gap: 2px; } .rr__track { order: 9; flex: 1 0 100%; } .rr__who { max-width: none; flex: 1 1 auto; } }
-.ap input[type="text"] { font: inherit; font-size: 13.5px; color: inherit; background: var(--page); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; width: 100%; }
+.ap__row .cl--compact { display: contents; }
+.ap__row .cl--compact .cl__row { display: contents; }
 .pp__drill { margin: 3px 0 0; font-size: 14px; line-height: 1.35; color: var(--text-2); }
+.ap__row .cl__field, .ap__row .cl__warn { flex-basis: 100%; }

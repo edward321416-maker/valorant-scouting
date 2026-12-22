@@ -222,7 +222,7 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
         <span className="small muted">
           Drill for the next scrim (optional){notes.isExample(id) && !dirty && note?.scrimDrill ? <span className="ex">Example text</span> : null}
         </span>
-        <input type="text" value={drill} maxLength={MAX_LINE} placeholder="One practice task" onChange={(e) => change(() => setDrill(e.target.value))} />
+        <textarea rows={drill ? 2 : 1} value={drill} maxLength={MAX_LINE} placeholder="One practice task" onChange={(e) => change(() => setDrill(e.target.value))} />
       </label>
       <div className="ap__row">
         <label className="small muted">
@@ -240,18 +240,19 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
           {live ? "Approve again" : "Approve"}
         </button>
         {live ? (
-          <button type="button" className="ghost ghost--inline" onClick={() => notes.withdraw(id)}>
-            Withdraw
-          </button>
+          <>
+            <button type="button" className="ghost ghost--inline" onClick={() => notes.withdraw(id)}>
+              Withdraw
+            </button>
+            {!err ? <CopyLink d={d} notes={notes} player={note.forPlayer} compact /> : null}
+          </>
         ) : null}
       </div>
       {err ? (
         <p className="ap__err" role="alert">
           ⚠ {err}
         </p>
-      ) : live ? (
-        <CopyLink d={d} notes={notes} player={note.forPlayer} compact />
-      ) : (
+      ) : live ? null : (
         <p className="small muted">A player sees a line only after you approve it and send their link. Changing the line, the drill or the player takes the approval back. Approving as {REVIEWER}.</p>
       )}
     </form>
