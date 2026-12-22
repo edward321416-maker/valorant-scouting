@@ -18,9 +18,9 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { WINDOWS, nearestCallout, normalizeKey } from "./aggregate.mjs";
 import { readCsv, readSeries } from "./io.mjs";
 import { OTHERS, kindOf } from "./candidate_config.mjs";
-import { MOVEMENT_KEYS, SETUP_WINDOW, SINGLE_DEVICE_KEYS } from "./setup_rules.mjs";
+import { MOVEMENT_KEYS, NO_PLACE_KEYS, SETUP_WINDOW, SINGLE_DEVICE_KEYS } from "./setup_rules.mjs";
 
-const CACHE_VERSION = 3; // bump when aggregateGame changes (2: setup window, 3: cast counts)
+const CACHE_VERSION = 4; // bump when aggregateGame changes (2: setup window, 3: cast counts, 4: no Astra stars)
 const SIDE = { attacker: "attack", defender: "defense" };
 export const END_BUFFER_MS = 75 * 60 * 1000; // a series is "over" this long after its last game started
 export const LOOSEST = { rate: 0.3, games: 2, elig: 8 }; // loosest candidate; every grid cell is a subset
@@ -63,10 +63,10 @@ export function aggregateGame(game, rounds, casts, roster, callouts, { detail: w
   }
   for (const c of casts) {
     const [gid, n, pid, ability, slot, x, y, rel] = c;
-    if (gid !== game.game_id || !who.has(pid)) continue;
+    if (gid !== game.game_id || !who.has(pid) || NO_PLACE_KEYS.has(normalizeKey(ability))) continue;
     const side = sideOf.get(`${who.get(pid).team}|${n}`);
     if (!side) continue;
-    const w = WINDOWS.findIndex(([lo, hi]) => rel >= lo && rel < hi);
+    const w =WINDOWS.findIndex(([lo, hi]) => rel >= lo && rel < hi);
     const area = nearestCallout(callouts, x, y)?.name ?? null;
     if (w < 0 || area === null) continue;
     const r = rec(pid, side);
@@ -85,7 +85,7 @@ export function aggregateGame(game, rounds, casts, roster, callouts, { detail: w
   for (const c of setupCasts) {
     const [gid, n, pid, ability, , , , rel] = c;
     const key = normalizeKey(ability);
-    if (gid !== game.game_id || !who.has(pid) || MOVEMENT_KEYS.has(key)) continue;
+    if (gid !== game.game_id || !who.has(pid) || MOVEMENT_KEYS.has(key) || NO_PLACE_KEYS.has(key)) continue;
     if (SINGLE_DEVICE_KEYS.has(key)) {
       const k = `${pid}|${n}|${key}`;
       if (!lastDevice.has(k) || c[7] > lastDevice.get(k)[7]) lastDevice.set(k, c);

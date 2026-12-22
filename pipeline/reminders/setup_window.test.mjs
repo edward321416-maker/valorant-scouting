@@ -67,3 +67,14 @@ test("the setup window has no fixed length: a cast long before the barrier is ke
   const out = agg([], [c(1, "poison-cloud", 0, -700)]);
   assert.deepEqual(of(out, "pa").combos, { [`poison-cloud|ABILITY_1|Left|${SETUP_WINDOW}`]: 1 });
 });
+
+test("Astra's stars are left out of every window: she places them from anywhere, so the caster's spot says nothing", () => {
+  assert.ok(rules.NO_PLACE_KEYS.has("stars"));
+  const out = agg([c(1, "stars", 0, 5, "ABILITY_2"), c(2, "stars", 1000, 45, "ABILITY_2"), c(1, "poison-cloud", 0, 5)], [c(1, "stars", 0, -5, "ABILITY_2")]);
+  assert.deepEqual(Object.keys(of(out, "pa").combos), ["poison-cloud|ABILITY_1|Left|0"]);
+});
+
+test("movement abilities still count in the timed windows (only the setup window leaves them out)", () => {
+  const out = agg([c(1, "updraft", 0, 5)], [c(1, "updraft", 0, -5)]);
+  assert.deepEqual(Object.keys(of(out, "pa").combos), ["updraft|ABILITY_1|Left|0"]);
+});
