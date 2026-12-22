@@ -2,7 +2,9 @@
 // the coach's preview and the page a player opens from a link are the same component with the same words.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { title } from "../data";
-import type { PlayerReminder } from "../reminders/approval";
+import type { PlayerReminder, PlayerScene } from "../reminders/approval";
+import { CLIP_S } from "./scenes";
+import { OpenOnYouTube, YouTubePlayer } from "./YouTube";
 import type { PrepAssets } from "./assets";
 import { DISCORD_LIMIT, makePayload, signature, verifiedLink } from "./link";
 import { SpotMap } from "./MapView";
@@ -29,6 +31,7 @@ export function PlayerSheet(p: {
   const maps = [...new Set([...(p.map ? [p.map] : []), ...reminders.map((r) => r.map)])];
   const map = p.map ?? maps[0] ?? null;
   const rs = reminders.filter((r) => r.map === map);
+  const [watching, setWatching] = useState<string | null>(null); // one player at a time
   return (
     <main className="pp">
       <div className="pp__top">{p.top}</div>
@@ -65,6 +68,7 @@ export function PlayerSheet(p: {
                       {r.area ? ` at ${r.area}` : ""}
                       {p.isExample?.(r.id) ? <span className="ex">Example text</span> : null}
                     </p>
+                    {r.scene ? <WatchIt s={r.scene} open={watching === r.id} onOpen={() => setWatching(r.id)} /> : null}
                   </div>
                 </li>
               ))}
@@ -75,6 +79,30 @@ export function PlayerSheet(p: {
         <p className="muted">No approved reminders yet.</p>
       )}
     </main>
+  );
+}
+
+/** "▶ Watch it: round 4 vs MIBR · 13 s". YouTube loads only after the tap; the clip stops at its end. */
+function WatchIt({ s, open, onOpen }: { s: PlayerScene; open: boolean; onOpen: () => void }) {
+  const [again, setAgain] = useState(0);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <div className="wi">
+      <button type="button" className="watch watch--big" onClick={() => (open ? setAgain((n) => n + 1) : onOpen())}>
+        <i aria-hidden>▶</i> Watch it: round {s.round} vs {s.opponent} · {CLIP_S} s
+      </button>
+      {open ? (
+        <>
+          <div className="wi__player">
+            <YouTubePlayer video={s.video} start={s.start} end={s.start + CLIP_S} again={again} onProblem={setProblem} title={`Round ${s.round} vs ${s.opponent}`} />
+          </div>
+          <p className="wi__under small">
+            {problem ? <span role="status">{problem} </span> : null}
+            <OpenOnYouTube video={s.video} at={s.start} />
+          </p>
+        </>
+      ) : null}
+    </div>
   );
 }
 
