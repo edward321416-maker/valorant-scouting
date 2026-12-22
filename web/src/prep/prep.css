@@ -337,7 +337,7 @@ body:has(.prep--player) { overflow: auto; }
 .ap__scene .linklike { text-decoration: underline; color: var(--text-2); }
 
 .sv { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; background: #0b0d11; border-radius: 10px; }
-.sv__top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 30px; }
+.sv__top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 30px; margin-top: 16px; }
 .sv__top h3 { margin: 0; font-size: 17px; font-weight: 700; }
 .sv__top .muted { font-size: 13px; }
 .sv__back { margin-left: auto; align-self: center; }

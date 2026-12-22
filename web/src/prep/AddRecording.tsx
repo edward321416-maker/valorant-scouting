@@ -3,11 +3,10 @@
 // move its start if the broadcast was cut in between.
 import { useMemo, useRef, useState } from "react";
 import { title } from "../data";
-import { correctionAt, parseYouTube, videoSecond, type Recording, type SeriesMaps } from "./scenes";
-import { OpenOnYouTube, YouTubePlayer, type PlayerHandle } from "./YouTube";
+import { linkFirstRound, moveMapStart, parseYouTube, seekBefore, videoSecond, type Recording, type SeriesMaps } from "./scenes";
+import { CANNOT_PLAY, OpenOnYouTube, YouTubePlayer, type PlayerHandle } from "./YouTube";
 
 const NOT_A_LINK = "This is not a link to a YouTube video: copy it from the video's page.";
-const tenth = (s: number) => Math.round(s * 10) / 10;
 
 export function AddRecording(p: {
   label: string;
@@ -16,7 +15,10 @@ export function AddRecording(p: {
   /** The built-in recording of this match, if there is one: its video opens near round 1. */
   known: Recording | null;
   saved: boolean;
-  onSave: (r: Recording) => void;
+  /** Null: no recording of the coach's own for this match (the built-in one, if any, shows again). */
+  onSave: (r: Recording | null) => void;
+  /** The coach's own recording when this view opened, for Undo. */
+  own: Recording | null;
   onClose: () => void;
 }) {
   const [raw, setRaw] = useState(p.current ? `https://www.youtube.com/watch?v=${p.current.video_id}` : "");
@@ -26,14 +28,19 @@ export function AddRecording(p: {
   const [rec, setRec] = useState<Recording | null>(null); // linked in this view
   const [step, setStep] = useState(0); // 0: round 1 of map 1; k: check map k
   const [moved, setMoved] = useState<Set<number>>(new Set());
+  const [pressed, setPressed] = useState(false); // anything saved in this view, so Undo has something to undo
+  const [refused, setRefused] = useState<string | null>(null);
+  const [own] = useState(p.own); // what Undo goes back to
   const handle = useRef<PlayerHandle | null>(null);
   const [changing] = useState(!!p.current); // the title stays what it was when the view opened
   const maps = p.maps.filter((m) => m.t !== null);
+  /** Second of round 1 of the k-th map in a recording. */
+  const roundOne = (r: Recording, k: number) => videoSecond(r, { game: maps[k].game, round: 1, t: maps[k].t! });
   // A known recording opens close to round 1; any other video where its link says, or at the start.
   const nearOf = (l: { id: string } | null) => (l && p.current?.video_id === l.id ? p.current : l && p.known?.video_id === l.id ? p.known : null);
   const startOf = (l: { id: string; t: number | null } | null) => {
     const k = nearOf(l);
-    return k ? Math.max(0, k.first_round_s - 4) : (l?.t ?? 0);
+    return k ? seekBefore(roundOne(k, 0), 4) : (l?.t ?? 0);
   };
   const near = nearOf(link);
   const [seek, setSeek] = useState<{ at: number; n: number }>(() => ({ at: startOf(link), n: 0 }));
@@ -46,18 +53,19 @@ export function AddRecording(p: {
     h.seek(h.time() + d);
   };
   const goTo = (k: number, r: Recording) => {
-    const m = maps[k];
     setStep(k);
-    setSeek((s) => ({ at: Math.max(0, videoSecond(r, { game: m.game, round: 1, t: m.t! }) - 4), n: s.n + 1 }));
+    setSeek((s) => ({ at: seekBefore(roundOne(r, k), 4), n: s.n + 1 }));
   };
   const linkHere = () => {
     const h = handle.current;
     if (!h || !link) return;
-    const keep = p.current && p.current.video_id === link.id ? p.current.fixes : near ? near.fixes : [];
     const i = h.info() ?? info;
-    const r: Recording = { video_id: link.id, title: (i?.title ?? "").slice(0, 200), channel: (i?.author ?? "").slice(0, 200), first_round_s: tenth(h.time()), fixes: keep };
+    const r = linkFirstRound(link.id, i?.title ?? "", i?.author ?? "", h.time(), { game: maps[0].game, t: maps[0].t! }, near);
+    if (typeof r === "string") return setRefused(r);
     setRec(r);
     setMoved(new Set());
+    setRefused(null);
+    setPressed(true);
     p.onSave(r);
     if (maps.length > 1) goTo(1, r);
   };
@@ -65,15 +73,24 @@ export function AddRecording(p: {
     const h = handle.current;
     if (!h || !rec) return;
     const m = maps[step];
-    const add = tenth(h.time() - videoSecond(rec, { game: m.game, round: 1, t: m.t! }));
-    const others = rec.fixes.filter((f) => !(f.game === m.game && f.from_round === 1));
-    const before = correctionAt(others, m.game, 1);
-    const total = tenth(correctionAt(rec.fixes, m.game, 1) + add - before);
-    const fixes = [...others, ...(total !== 0 ? [{ game: m.game, from_round: 1, add_s: total }] : [])].sort((a, b) => a.game - b.game || a.from_round - b.from_round);
-    const r = { ...rec, fixes };
+    const r = moveMapStart(rec, { game: m.game, t: m.t! }, h.time());
+    if (typeof r === "string") return setRefused(r);
+    setRefused(null);
     setRec(r);
     setMoved((s) => new Set(s).add(m.game));
+    setPressed(true);
     p.onSave(r);
+  };
+  // Back to what the match had when this view opened: the coach's earlier recording, else the built-in one, else none.
+  const undo = () => {
+    p.onSave(own);
+    setRec(null);
+    setMoved(new Set());
+    setRefused(null);
+    setPressed(false);
+    setStep(0);
+    const back = own ?? p.known;
+    setSeek((s) => ({ at: back && link && back.video_id === link.id ? seekBefore(roundOne(back, 0), 4) : startOf(link), n: s.n + 1 }));
   };
 
   return (
@@ -140,9 +157,9 @@ export function AddRecording(p: {
                   title="The recording to link"
                 />
               </div>
-              {problem ? (
+              {problem || refused ? (
                 <p className="sv__problem" role="status">
-                  {problem}
+                  {refused ?? problem}
                 </p>
               ) : null}
               <div className="sv__bar">
@@ -150,11 +167,11 @@ export function AddRecording(p: {
                   ‹ 1 s back
                 </button>
                 {step === 0 || !rec ? (
-                  <button type="button" className="sv__b sv__b--main" onClick={linkHere} disabled={!!problem}>
+                  <button type="button" className="sv__b sv__b--main" onClick={linkHere} disabled={problem === CANNOT_PLAY}>
                     Round 1 starts here
                   </button>
                 ) : (
-                  <button type="button" className="sv__b sv__b--main" onClick={moveHere} disabled={!!problem}>
+                  <button type="button" className="sv__b sv__b--main" onClick={moveHere} disabled={problem === CANNOT_PLAY}>
                     Move {map(step)}'s start here
                   </button>
                 )}
@@ -167,8 +184,13 @@ export function AddRecording(p: {
                   </button>
                 ) : null}
                 {rec && step > 0 ? (
-                  <button type="button" className="linklike sv__again" onClick={() => (setStep(0), setSeek((s) => ({ at: rec.first_round_s - 4, n: s.n + 1 })))}>
+                  <button type="button" className="linklike sv__again" onClick={() => (setStep(0), setSeek((s) => ({ at: seekBefore(roundOne(rec, 0), 4), n: s.n + 1 })))}>
                     Set round 1 again
+                  </button>
+                ) : null}
+                {pressed ? (
+                  <button type="button" className="linklike sv__again" onClick={undo}>
+                    Undo
                   </button>
                 ) : null}
                 <OpenOnYouTube video={link.id} at={seek.at} />

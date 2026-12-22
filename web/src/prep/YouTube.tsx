@@ -50,6 +50,8 @@ function loadApi(): Promise<YTNamespace> {
 const BAD = new Set([2, 5, 100, 101, 150, 153]);
 const NOT_PLAYING_MS = 10_000;
 export const CANNOT_PLAY = "This recording cannot be played here. Open it on YouTube instead.";
+/** After 10 s without playing: maybe slow, maybe blocked; nothing says which, so the sentence does not guess. */
+export const NOT_STARTED = "The video has not started yet. If it stays like this, open it on YouTube.";
 const ENDED = 0;
 const PLAYING = 1;
 
@@ -57,6 +59,7 @@ export interface PlayerHandle {
   time(): number;
   seek(s: number): void;
   pause(): void;
+  play(): void;
   info(): { title: string; author: string } | null;
 }
 
@@ -95,7 +98,7 @@ export function YouTubePlayer(p: {
   const watch = () => {
     window.clearTimeout(arm.current);
     arm.current = window.setTimeout(() => {
-      if (!clip.current.played) cb.current.onProblem?.(CANNOT_PLAY);
+      if (!clip.current.played) cb.current.onProblem?.(NOT_STARTED);
     }, NOT_PLAYING_MS);
   };
 
@@ -119,6 +122,7 @@ export function YouTubePlayer(p: {
                 time: () => pl.getCurrentTime(),
                 seek: (s) => pl.seekTo(Math.max(0, s), true),
                 pause: () => pl.pauseVideo(),
+                play: () => pl.playVideo(),
                 info: () => {
                   const d = pl.getVideoData?.();
                   return d && (d.title || d.author) ? { title: d.title ?? "", author: d.author ?? "" } : null;
@@ -126,6 +130,9 @@ export function YouTubePlayer(p: {
               });
             },
             onStateChange: (e) => {
+              // A late event of the video before belongs to the clip before.
+              const vid = player.current?.getVideoData?.()?.video_id;
+              if (vid && vid !== clip.current.video) return;
               // Playing counts only inside this clip: right after a switch the player may still report the old place.
               const now = player.current?.getCurrentTime() ?? -1;
               const inClip = now >= clip.current.start - 2 && (clip.current.end === undefined || now <= clip.current.end + 1);

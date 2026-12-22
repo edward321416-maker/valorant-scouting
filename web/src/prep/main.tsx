@@ -22,7 +22,7 @@ import type { SceneResolver } from "./noteSync";
 import { AddRecording } from "./AddRecording";
 import { BUILT_IN_RECORDINGS } from "./recordings";
 import { SceneViewer, matchOf, noteSceneOf, shortDay } from "./SceneViewer";
-import { clipOf, loadRecordings, recordingsKey, saveRecordings, scenesOf, type Recording } from "./scenes";
+import { loadRecordings, recordingsKey, saveRecordings, sceneAt, scenesOf, type Recording } from "./scenes";
 import type { ScenesUi } from "./Panel";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
@@ -106,8 +106,11 @@ function Prep({ d }: { d: PrepData }) {
   const [recStorage] = useState(() => (url.example ? null : browserStorage()));
   const [ownRecs, setOwnRecs] = useState<Record<string, Recording>>(() => loadRecordings(recStorage, recKey));
   const recs = useMemo(() => ({ ...BUILT_IN_RECORDINGS, ...ownRecs }), [ownRecs]);
-  const saveRec = (sid: string, r: Recording) => {
-    const next = { ...ownRecs, [sid]: r };
+  /** Null removes the coach's own recording of this match (the built-in one, if any, counts again). */
+  const saveRec = (sid: string, r: Recording | null) => {
+    const next = { ...ownRecs };
+    if (r) next[sid] = r;
+    else delete next[sid];
     setOwnRecs(next);
     saveRecordings(recStorage, recKey, next);
   };
@@ -115,10 +118,8 @@ function Prep({ d }: { d: PrepData }) {
     const sc = d.scenes;
     if (!sc) return undefined;
     return (id, s) => {
-      const t = sc.habits[id]?.find((x) => x.series === s.series && x.game === s.game && x.round === s.round);
-      const r = recs[s.series];
-      if (!t || !r) return null;
-      return { ...s, video: r.video_id, start: clipOf(r, t, id.split("|").at(-1) === String(WINDOW_SETUP)).start };
+      const at = sceneAt(sc, recs, id, s, id.split("|").at(-1) === String(WINDOW_SETUP));
+      return at ? { ...s, ...at } : null;
     };
   }, [d.scenes, recs]);
   const seed = useMemo(
@@ -138,7 +139,10 @@ function Prep({ d }: { d: PrepData }) {
     () => (url.example ? null : { storage: browserStorage(), key: storeKey(d.prep.as_of.target_series_id ?? "match", d.cands.team_id) }),
     [url.example, d],
   );
-  const notes = useNotes(d.cands.team_id, d.cands.candidates, seed, persist, resolve);
+  const [picked, setPicked] = useState<Record<string, NoteScene | null>>({});
+  const kept = useNotes(d.cands.team_id, d.cands.candidates, seed, persist, resolve);
+  // Clearing the notes also drops the scenes picked for them in the viewer.
+  const notes = { ...kept, clearAll: () => (kept.clearAll(), setPicked({})) };
   const them = d.prep.teams.them.name;
   const first = d.prep.orders.practice_order[0]?.map ?? d.prep.maps[0].map;
   // Where the page opens: ./start.ts (a ?habit= link opens on that habit's own map, side and time).
@@ -152,7 +156,6 @@ function Prep({ d }: { d: PrepData }) {
   const [player, setPlayer] = useState<string | null>(url.player);
   const [view, setView] = useState<View>(url.view);
   const [viewer, setViewer] = useState<Viewer>(null);
-  const [picked, setPicked] = useState<Record<string, NoteScene | null>>({});
   // The viewer belongs to the open habit: another habit, no habit or another view closes it.
   useEffect(() => {
     if (!openId || (viewer?.kind === "watch" && viewer.id !== openId)) setViewer(null);
@@ -336,7 +339,7 @@ function Prep({ d }: { d: PrepData }) {
                 auto={viewer.auto}
                 again={viewer.again}
                 recs={recs}
-                go={(at, auto) => setViewer({ ...viewer, at, auto })}
+                go={(at, auto, replay) => setViewer({ ...viewer, at, auto, again: replay && at === viewer.at ? viewer.again + 1 : viewer.again })}
                 onClose={() => setViewer(null)}
                 chosen={chosen(viewer.id)}
                 onUse={(s) => choose(open, s)}
@@ -349,6 +352,7 @@ function Prep({ d }: { d: PrepData }) {
                 current={recs[addFor] ?? null}
                 known={BUILT_IN_RECORDINGS[addFor] ?? null}
                 saved={!!recStorage}
+                own={ownRecs[addFor] ?? null}
                 onSave={(r) => saveRec(addFor, r)}
                 onClose={() => setViewer(null)}
               />
@@ -366,6 +370,7 @@ function Prep({ d }: { d: PrepData }) {
               empty={emptyWhy}
             />
             )}
+            {(viewer?.kind === "watch" && open && ui) || (addFor && sc) ? null : (
             <p className="caption">
               <span>
                 <i className="key key--own" /> Their own <i className="key key--mixed" /> Partly theirs <i className="key key--unknown" /> Can't compare{" "}
@@ -373,6 +378,7 @@ function Prep({ d }: { d: PrepData }) {
               </span>
               <b>Where the player stood, not where the ability landed.</b>
             </p>
+            )}
           </section>
           <Panel
             d={d}

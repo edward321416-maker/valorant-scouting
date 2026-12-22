@@ -1,12 +1,12 @@
 // Watch the rounds behind a habit, over the map: one clip at a time, rounds grouped by match, and the scene the
 // coach picks for the player. One YouTube player; nothing covers it.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { NoteScene } from "../reminders/approval";
 import type { Habit } from "./model";
 import { isSetup } from "./model";
 import { shortTeam, type Recordings, type Scene } from "./scenes";
 import { BUILT_IN_RECORDINGS } from "./recordings";
-import { OpenOnYouTube, YouTubePlayer } from "./YouTube";
+import { OpenOnYouTube, YouTubePlayer, type PlayerHandle } from "./YouTube";
 
 const PT = "America/Los_Angeles";
 export const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: PT });
@@ -38,7 +38,8 @@ export function SceneViewer(p: {
   auto: boolean;
   again: number;
   recs: Recordings;
-  go: (at: number, auto: boolean) => void;
+  /** `replay`: load the clip again from its start, also when it is the one shown. */
+  go: (at: number, auto: boolean, replay?: boolean) => void;
   onClose: () => void;
   chosen: NoteScene | null;
   onUse: (s: NoteScene) => void;
@@ -46,6 +47,7 @@ export function SceneViewer(p: {
   const list = p.scenes.filter((s) => s.clip);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null); // the clip that has played to its end
+  const handle = useRef<PlayerHandle | null>(null);
   const i = Math.min(Math.max(p.at, 0), list.length - 1);
   const s = list[i];
   if (!s || !s.clip) return null;
@@ -68,6 +70,15 @@ export function SceneViewer(p: {
   const ns = noteSceneOf(p.h, s);
   const picked = sameSpot(p.chosen, s);
   const key = `${i}|${p.again}|${s.clip.video}|${s.clip.start}`;
+  // Play all always starts something: after the end the next clip (or the first again after the last), else this one goes on.
+  const playAll = () => {
+    if (done !== key) {
+      handle.current?.play();
+      return p.go(i, true);
+    }
+    if (i < list.length - 1) p.go(i + 1, true);
+    else p.go(0, true, true);
+  };
   const ended = () => {
     setDone(key);
     if (p.auto && i < list.length - 1) p.go(i + 1, true);
@@ -94,6 +105,7 @@ export function SceneViewer(p: {
           again={p.again}
           onEnded={ended}
           onProblem={setProblem}
+          onHandle={(h) => (handle.current = h)}
           title={`Round ${s.round} vs ${m?.opponent ?? ""}: ${isSetup(p.h) ? "before the round" : p.h.ability.name}`}
         />
       </div>
@@ -101,7 +113,7 @@ export function SceneViewer(p: {
         <button type="button" className="sv__b" disabled={i === 0} onClick={() => p.go(i - 1, false)}>
           ‹ Previous
         </button>
-        <button type="button" className="sv__b sv__b--main" onClick={() => (p.auto ? p.go(i, false) : p.go(done === key && i < list.length - 1 ? i + 1 : i, true))} aria-pressed={p.auto}>
+        <button type="button" className="sv__b sv__b--main" onClick={() => (p.auto ? p.go(i, false) : playAll())} aria-pressed={p.auto}>
           {p.auto ? "❚❚ Stop after this one" : "▶ Play all"}
         </button>
         <button type="button" className="sv__b" disabled={i === list.length - 1} onClick={() => p.go(i + 1, false)}>
@@ -133,7 +145,7 @@ export function SceneViewer(p: {
                   className={`rd${k === i ? " on" : ""}`}
                   aria-current={k === i ? "true" : undefined}
                   aria-label={`Round ${list[k].round}`}
-                  onClick={() => p.go(k, false)}
+                  onClick={() => p.go(k, false, true)}
                 >
                   {list[k].round}
                 </button>

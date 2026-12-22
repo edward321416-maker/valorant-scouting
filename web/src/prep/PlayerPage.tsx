@@ -31,7 +31,13 @@ export function PlayerSheet(p: {
   const maps = [...new Set([...(p.map ? [p.map] : []), ...reminders.map((r) => r.map)])];
   const map = p.map ?? maps[0] ?? null;
   const rs = reminders.filter((r) => r.map === map);
-  const [watching, setWatching] = useState<string | null>(null); // one player at a time
+  // One player at a time, and only on the map it was opened on: another map closes it, and coming back does not reopen it.
+  const [watching, setWatching] = useState<string | null>(null);
+  const [watchMap, setWatchMap] = useState(map);
+  if (watchMap !== map) {
+    setWatchMap(map);
+    setWatching(null);
+  }
   return (
     <main className="pp">
       <div className="pp__top">{p.top}</div>
