@@ -14,6 +14,7 @@ import { useNotes, type NotesState } from "./notes";
 import { Panel } from "./Panel";
 import { PlayerPage } from "./PlayerPage";
 import { Rail } from "./Rail";
+import { MatchSheet } from "./MatchSheet";
 import { browserStorage, storeKey } from "./store";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
@@ -34,9 +35,41 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; dr
     text: "Defending C: brawk puts an Arc Rose down from C Lobby early. Look away from the flash, then peek.",
     player: "OXY",
   },
+  {
+    match: (h) => h.map === "haven" && h.player.name === "s0m" && h.ability.key === "toxic-screen" && h.area === "A Garden",
+    text: "Defending A: s0m sets the Viper wall from A Garden almost every round. The wall alone does not mean they hit A.",
+    player: "Xeppaa",
+  },
+  {
+    match: (h) => h.map === "haven" && h.player.name === "Ethan" && h.ability.key === "dark-cover" && h.area === "C Site",
+    text: "Attacking C: Ethan smokes while standing on C Site early, so expect him there. Clear the close corners before you dash in.",
+    player: "OXY",
+  },
+  {
+    match: (h) => h.map === "haven" && h.player.name === "skuba" && h.ability.key === "nanoswarm" && h.area === "B Site",
+    text: "Attacking B: skuba sets a Nanoswarm from B Site before the round. Don't plant in the open until you clear it or hear it go off.",
+    player: "mitch",
+  },
+  {
+    match: (h) => h.map === "haven" && h.player.name === "s0m" && h.ability.key === "poison-cloud" && h.area === "B Site",
+    text: "Attacking B: s0m throws Poison Cloud from B Site before the round. Make him use it early, then go when it drops.",
+    player: "neT",
+  },
+  {
+    match: (h) => h.map === "bind" && h.player.name === "skuba" && h.ability.key === "poison-cloud" && h.area === "A Lobby",
+    text: "Defending A: skuba throws Poison Cloud from A Lobby early. Keep one smoke for when it drops.",
+    player: "v1c",
+  },
 ];
 
-type Url = { map: string | null; side: Side; win: Win | null; habit: string | null; player: string | null; after: boolean; example: boolean };
+type View = "prep" | "sheet" | "after";
+const VIEWS: { v: View; label: string }[] = [
+  { v: "prep", label: "Preparation" },
+  { v: "sheet", label: "Match sheet" },
+  { v: "after", label: "After the match" },
+];
+
+type Url = { map: string | null; side: Side; win: Win | null; habit: string | null; player: string | null; view: View; example: boolean };
 function readUrl(): Url {
   const p = new URLSearchParams(window.location.search);
   return {
@@ -45,7 +78,7 @@ function readUrl(): Url {
     win: p.get("win") === "early" ? "early" : p.get("win") === "setup" ? "setup" : null,
     habit: p.get("habit"),
     player: p.get("player"),
-    after: p.get("view") === "after",
+    view: p.get("view") === "after" ? "after" : p.get("view") === "sheet" ? "sheet" : "prep",
     example: p.get("example") === "1",
   };
 }
@@ -76,7 +109,7 @@ function Prep({ d }: { d: PrepData }) {
   const [hoverId, setHover] = useState<string | null>(null);
   const [showCommon, setShowCommon] = useState(false);
   const [player, setPlayer] = useState<string | null>(url.player);
-  const [after, setAfter] = useState(url.after);
+  const [view, setView] = useState<View>(url.view);
 
   const setMap = (m: string) => {
     setMapRaw(m);
@@ -99,10 +132,10 @@ function Prep({ d }: { d: PrepData }) {
     p.set("win", win);
     if (openId) p.set("habit", openId);
     if (player) p.set("player", player);
-    if (after) p.set("view", "after");
+    if (view !== "prep") p.set("view", view);
     if (url.example) p.set("example", "1");
     window.history.replaceState(null, "", `?${p.toString()}`);
-  }, [map, side, win, openId, player, after, first, url.example]);
+  }, [map, side, win, openId, player, view, first, url.example]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -156,12 +189,11 @@ function Prep({ d }: { d: PrepData }) {
           </p>
         </div>
         <div className="segmented hd__view" role="radiogroup" aria-label="View">
-          <button role="radio" aria-checked={!after} className={!after ? "on" : ""} onClick={() => setAfter(false)}>
-            Preparation
-          </button>
-          <button role="radio" aria-checked={after} className={after ? "on" : ""} onClick={() => setAfter(true)}>
-            After the match
-          </button>
+          {VIEWS.map((x) => (
+            <button key={x.v} role="radio" aria-checked={view === x.v} className={view === x.v ? "on" : ""} onClick={() => setView(x.v)}>
+              {x.label}
+            </button>
+          ))}
         </div>
         <nav className="hd__players" aria-label="Player pages">
           {C9_PLAYERS.map((pl) => {
@@ -182,10 +214,12 @@ function Prep({ d }: { d: PrepData }) {
         </nav>
       </header>
 
-      {after ? (
+      {view === "after" ? (
         <div className="after-wrap">
           <AfterMatch d={d} />
         </div>
+      ) : view === "sheet" ? (
+        <MatchSheet d={d} notes={notes} assets={assets} />
       ) : (
         <div className="grid">
           <Rail d={d} map={map} setMap={setMap} />

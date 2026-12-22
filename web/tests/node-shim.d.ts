@@ -1,4 +1,4 @@
-// Minimal typings for the two Node modules the tests use, so tests type-check without adding @types/node.
+// Minimal typings for the Node modules the tests use, so tests type-check without adding @types/node.
 declare module "node:test" {
   export function test(name: string, fn: () => void | Promise<void>): void;
 }
@@ -13,4 +13,8 @@ declare module "node:assert/strict" {
   }
   const assert: Assert;
   export default assert;
+}
+declare module "node:fs" {
+  export function readFileSync(path: URL | string, encoding: "utf8"): string;
+  export function readdirSync(path: URL | string, options: { recursive: true }): (string | { toString(): string })[];
 }

@@ -1,0 +1,200 @@
+// The printed match sheet: what goes on the paper, in which order and with which numbers. Pure, so it can be tested.
+//  - Only live approvals reach the paper: lines come from playerView (the same as a player's page), and a line whose
+//    habit is gone or whose numbers changed since it was approved is left out.
+//  - Map cards follow the rail (mapGroups); map blocks follow the same order and only chosen maps with lines get one.
+//  - On each map, numbers start at 1: side (we defend first), then the header's player order, then the time window.
+import { playerView, type CoachNote } from "../reminders/approval.ts";
+import type { Side } from "../types.ts";
+import { mapGroups, type GroupPrep, type MapGroup } from "./groups.ts";
+import { habitId, sameHabit, type HabitLike } from "./noteSync.ts";
+import { WINDOW_SETUP } from "./windows.ts";
+
+export interface SheetTeamSide {
+  maps: number;
+  round_rate: number | null;
+}
+export interface SheetPrep extends GroupPrep {
+  maps: { map: string; class: string; tags: string[]; us: SheetTeamSide; them: SheetTeamSide; veto_this_stage: { them: { vetoes_seen: number; banned: number } } }[];
+  orders: GroupPrep["orders"] & { fallback_pick: { map: string } | null };
+}
+
+export interface SheetCard {
+  map: string;
+  /** 1, 2, ... in Practice and Ban; null elsewhere. */
+  rank: number | null;
+  us: SheetTeamSide;
+  them: SheetTeamSide;
+  themBanned: number;
+  themVetoes: number;
+  /** Only on a pick map: the map to play if it is banned. */
+  ifBanned: string | null;
+}
+
+export interface SheetEntry {
+  id: string;
+  n: number;
+  /** The opponent's side, as in the habit: "attack" means we defend. */
+  side: Side;
+  player: string;
+  text: string;
+  opponentPlayer: string;
+  agent: string;
+  ability: string;
+  area: string;
+  rounds: number;
+  eligible: number;
+  windowIndex: number;
+  spot: { u: number; v: number } | null;
+}
+
+export interface SheetPoint {
+  n: number;
+  side: Side;
+  /** Where the number is drawn, 0..1 of the minimap. */
+  u: number;
+  v: number;
+  /** Where the player really stood. Differs from (u, v) only when the number was moved so that all can be read. */
+  at: { u: number; v: number };
+}
+
+export interface SheetBlock {
+  map: string;
+  entries: SheetEntry[];
+  points: SheetPoint[];
+}
+
+export interface Sheet {
+  groups: { group: MapGroup; cards: SheetCard[] }[];
+  /** Maps that have at least one live line, in the rail's order (the "Maps on the sheet" choice). */
+  withLines: string[];
+  blocks: SheetBlock[];
+}
+
+/** Smallest distance between two numbers, in minimap widths: a number is 13pt (0.18in) on a 1.3in map, plus a small gap. */
+export const MIN_GAP = 0.15;
+/** How far a number's center stays from the minimap's edge. */
+export const EDGE = 0.07;
+
+const RANKED: MapGroup[] = ["practice", "ban"];
+const SIDE_ORDER: Side[] = ["attack", "defense"];
+// Before the round comes first, then the timed windows in order.
+const windowOrder = (i: number) => (i === WINDOW_SETUP ? -1 : i);
+
+export function buildSheet(input: {
+  prep: SheetPrep;
+  habits: readonly HabitLike[];
+  notes: readonly CoachNote[];
+  teamId: string;
+  players: readonly string[];
+  /** Maps the coach keeps on the sheet; null keeps every map with lines. */
+  chosen: ReadonlySet<string> | null;
+}): Sheet {
+  const { prep, habits, notes, teamId, players, chosen } = input;
+  const byMap = new Map(prep.maps.map((m) => [m.map, m]));
+  const groups = mapGroups(prep).map((g) => ({
+    group: g.group,
+    cards: g.maps.flatMap((map, i): SheetCard[] => {
+      const m = byMap.get(map);
+      if (!m) return [];
+      const v = m.veto_this_stage.them;
+      return [
+        {
+          map,
+          rank: RANKED.includes(g.group) ? i + 1 : null,
+          us: { maps: m.us.maps, round_rate: m.us.round_rate },
+          them: { maps: m.them.maps, round_rate: m.them.round_rate },
+          themBanned: v.banned,
+          themVetoes: v.vetoes_seen,
+          ifBanned: g.group === "pick" ? (prep.orders.fallback_pick?.map ?? null) : null,
+        },
+      ];
+    }),
+  }));
+
+  const habitById = new Map(habits.map((h) => [habitId(h), h]));
+  const noteById = new Map(notes.map((n) => [n.id, n]));
+  const lines: Omit<SheetEntry, "n">[] = [];
+  for (const player of players) {
+    for (const r of playerView(notes, { opponentTeamId: teamId, forPlayer: player })) {
+      const h = habitById.get(r.id);
+      const n = noteById.get(r.id);
+      // The habit must still be on the page with the numbers the coach approved.
+      if (!h || !n || !sameHabit(n, h, teamId)) continue;
+      lines.push({
+        id: r.id,
+        side: h.side,
+        player,
+        text: r.text,
+        opponentPlayer: h.player.name,
+        agent: h.agent,
+        ability: h.ability.name,
+        area: h.area,
+        rounds: h.rounds_seen,
+        eligible: h.eligible_rounds,
+        windowIndex: h.window.index,
+        spot: h.spot ? { u: h.spot.u, v: h.spot.v } : null,
+      });
+    }
+  }
+
+  const order = groups.flatMap((g) => g.cards.map((c) => c.map));
+  const withLines = order.filter((map) => lines.some((l) => habitById.get(l.id)!.map === map));
+  const blocks = withLines
+    .filter((map) => !chosen || chosen.has(map))
+    .map((map): SheetBlock => {
+      const entries = lines
+        .filter((l) => habitById.get(l.id)!.map === map)
+        .sort(
+          (a, b) =>
+            SIDE_ORDER.indexOf(a.side) - SIDE_ORDER.indexOf(b.side) ||
+            players.indexOf(a.player) - players.indexOf(b.player) ||
+            windowOrder(a.windowIndex) - windowOrder(b.windowIndex) ||
+            a.id.localeCompare(b.id),
+        )
+        .map((l, i) => ({ ...l, n: i + 1 }));
+      const placed = spreadPoints(entries.flatMap((e) => (e.spot ? [{ u: e.spot.u, v: e.spot.v }] : [])));
+      const withSpot = entries.filter((e) => e.spot);
+      return { map, entries, points: withSpot.map((e, i) => ({ n: e.n, side: e.side, u: placed[i].u, v: placed[i].v, at: e.spot! })) };
+    });
+  return { groups, withLines, blocks };
+}
+
+/**
+ * Move numbers apart until no two are closer than `gap` (in minimap widths), keeping each inside the frame and as
+ * near to where the player stood as it can. Points already far enough apart do not move.
+ */
+export function spreadPoints(pts: readonly { u: number; v: number }[], gap = MIN_GAP, edge = EDGE): { u: number; v: number }[] {
+  const clamp = (x: number) => Math.min(1 - edge, Math.max(edge, x));
+  const out = pts.map((p) => ({ u: clamp(p.u), v: clamp(p.v) }));
+  for (let it = 0; it < 500; it++) {
+    let moved = false;
+    for (let i = 0; i < out.length; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        let du = out[j].u - out[i].u;
+        let dv = out[j].v - out[i].v;
+        let d = Math.hypot(du, dv);
+        if (d >= gap - 1e-9) continue;
+        if (d < 1e-6) {
+          // same spot: split them along a fixed direction so the result does not depend on chance
+          const a = (j * 2.399963) % (2 * Math.PI);
+          du = Math.cos(a);
+          dv = Math.sin(a);
+          d = 1;
+        }
+        const push = (gap - Math.hypot(out[j].u - out[i].u, out[j].v - out[i].v)) / 2 + 1e-4;
+        out[i] = { u: clamp(out[i].u - (du / d) * push), v: clamp(out[i].v - (dv / d) * push) };
+        out[j] = { u: clamp(out[j].u + (du / d) * push), v: clamp(out[j].v + (dv / d) * push) };
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return out;
+}
+
+/** The smallest distance between any two points (Infinity for fewer than two). */
+export function closest(pts: readonly { u: number; v: number }[]): number {
+  let best = Infinity;
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) best = Math.min(best, Math.hypot(pts[i].u - pts[j].u, pts[i].v - pts[j].v));
+  return best;
+}
