@@ -24,7 +24,7 @@ import {
   parseUtcTimestampMs,
 } from "./match_cutoff.mjs";
 
-const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+export const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const Z_95 = 1.959963984540054;
 const STAGES = ["Kickoff", "Stage 1", "Stage 2"];
 
@@ -96,7 +96,7 @@ function addResult(counter, isHit) {
   if (isHit) counter.hits++;
 }
 
-async function readSeriesVetoAndOptionalEnd(feedPath, { needEnd, validGameIds }) {
+export async function readSeriesVetoAndOptionalEnd(feedPath, { needEnd, validGameIds }) {
   if (!feedPath || !existsSync(feedPath)) {
     return {
       veto: { format: "unknown", has_explicit_veto: false, actions: [] },
@@ -215,6 +215,15 @@ function compareRatios(aNum, aDen, bNum, bDen) {
   return left > right ? 1 : left < right ? -1 : 0;
 }
 
+// Did prior series P fully end before target series S started? Records carry series_id, last_game_ms (start of
+// the last game), end_ms (exact end from the feed, or null) and cutoff_ms. Within 24 h only an exact end counts.
+export function isPriorEndedBefore(prior, target) {
+  if (prior.series_id === target.series_id) return false;
+  if (prior.last_game_ms >= target.cutoff_ms) return false;
+  if (target.cutoff_ms - prior.last_game_ms > TWENTY_FOUR_HOURS_MS) return true;
+  return prior.end_ms != null && prior.end_ms < target.cutoff_ms;
+}
+
 export function computeBacktestSignals({
   games = [],
   series = [],
@@ -299,14 +308,6 @@ export function computeBacktestSignals({
     });
   }
   seriesRecords.sort((a, b) => a.cutoff_ms - b.cutoff_ms || cmpAsc(a.series_id, b.series_id));
-
-  // Helper: did prior series P fully end before target series S started?
-  function isPriorEndedBefore(prior, target) {
-    if (prior.series_id === target.series_id) return false;
-    if (prior.last_game_ms >= target.cutoff_ms) return false;
-    if (target.cutoff_ms - prior.last_game_ms > TWENTY_FOUR_HOURS_MS) return true;
-    return prior.end_ms != null && prior.end_ms < target.cutoff_ms;
-  }
 
   // Counters
   const m1a = { 1: makeCounter(), 2: makeCounter(), 3: makeCounter(), 4: makeCounter(), 5: makeCounter() };
