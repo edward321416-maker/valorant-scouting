@@ -43,7 +43,7 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; dr
   },
   {
     match: (h) => h.map === "haven" && h.player.name === "Ethan" && h.ability.key === "dark-cover" && h.area === "C Site",
-    text: "Attacking C: Ethan smokes while standing on C Site early, so expect him there. Clear the close corners before you dash in.",
+    text: "Attacking C: Ethan smokes while standing on C Site early, so expect a defender there. Clear the close corners before you dash in.",
     player: "OXY",
   },
   {
@@ -53,7 +53,7 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; dr
   },
   {
     match: (h) => h.map === "haven" && h.player.name === "s0m" && h.ability.key === "poison-cloud" && h.area === "B Site",
-    text: "Attacking B: s0m throws Poison Cloud from B Site before the round. Make him use it early, then go when it drops.",
+    text: "Attacking B: s0m throws Poison Cloud from B Site before the round. Bait it out early, then go when it drops.",
     player: "neT",
   },
   {
