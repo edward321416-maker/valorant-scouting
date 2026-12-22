@@ -11,6 +11,7 @@ import {
 } from "./model";
 import type { NotesState } from "./notes";
 import { REVIEWER } from "./notes";
+import { CopyLink } from "./PlayerPage";
 import { MAX_PER_PLAYER_MAP } from "../reminders/approval";
 
 function Portrait({ agent, assets, size = 30 }: { agent: string; assets: PrepAssets | null; size?: number }) {
@@ -177,12 +178,12 @@ function Detail(p: PanelProps & { h: Habit }) {
           </tbody>
         </table>
       </div>
-      <Approval key={id} h={h} notes={p.notes} />
+      <Approval key={id} d={p.d} h={h} notes={p.notes} />
     </aside>
   );
 }
 
-function Approval({ h, notes }: { h: Habit; notes: NotesState }) {
+function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState }) {
   const id = habitId(h);
   const note = notes.book[id];
   const [text, setText] = useState(note?.reminderText ?? "");
@@ -196,7 +197,7 @@ function Approval({ h, notes }: { h: Habit; notes: NotesState }) {
     if (live) notes.withdraw(id);
     f();
   };
-  const status = live ? `Approved, sent to ${note.forPlayer}` : note?.approvedAt === null && dirty ? "Changed: not sent" : note ? "Not sent" : "Not reviewed";
+  const status = live ? `Approved for ${note.forPlayer}` : note?.approvedAt === null && dirty ? "Changed: not sent" : note ? "Not sent" : "Not reviewed";
   return (
     <form
       className="ap"
@@ -228,7 +229,7 @@ function Approval({ h, notes }: { h: Habit; notes: NotesState }) {
           </select>
         </label>
         <button type="submit" className="primary">
-          {live ? "Approve again" : "Approve and send"}
+          {live ? "Approve again" : "Approve"}
         </button>
         {live ? (
           <button type="button" className="ghost ghost--inline" onClick={() => notes.withdraw(id)}>
@@ -240,8 +241,10 @@ function Approval({ h, notes }: { h: Habit; notes: NotesState }) {
         <p className="ap__err" role="alert">
           ⚠ {err}
         </p>
+      ) : live ? (
+        <CopyLink d={d} notes={notes} player={note.forPlayer} compact />
       ) : (
-        <p className="small muted">Nothing reaches a player before you approve. Changing the line or the player takes the approval back. Approving as {REVIEWER}.</p>
+        <p className="small muted">A player sees a line only after you approve it and send their link. Changing the line or the player takes the approval back. Approving as {REVIEWER}.</p>
       )}
     </form>
   );

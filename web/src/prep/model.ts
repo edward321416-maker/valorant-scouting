@@ -39,7 +39,7 @@ export interface OrderItem {
   rank?: number;
 }
 export interface MatchPrep {
-  as_of: { cutoff_utc: string; included_series: number; scope: { leagues: string[]; season: number } };
+  as_of: { target_series_id?: string; cutoff_utc: string; included_series: number; scope: { leagues: string[]; season: number } };
   teams: { us: { team_id: string; name: string; total_maps_before_cutoff: number }; them: { team_id: string; name: string; total_maps_before_cutoff: number } };
   config: Record<string, number>;
   pool: { status: string; stage: string; maps: string[] };

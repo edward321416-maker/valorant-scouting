@@ -8,10 +8,12 @@ import { AfterMatch } from "./AfterMatch";
 import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
 import { C9_PLAYERS, habitId, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
-import { useNotes } from "./notes";
+import { LinkPage } from "./LinkPage";
+import { useNotes, type NotesState } from "./notes";
 import { Panel } from "./Panel";
 import { PlayerPage } from "./PlayerPage";
 import { Rail } from "./Rail";
+import { browserStorage, storeKey } from "./store";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
 const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string }[] = [
@@ -53,7 +55,12 @@ function Prep({ d }: { d: PrepData }) {
     () => (url.example ? EXAMPLES.flatMap((e) => d.cands.candidates.filter(e.match).map((h) => ({ habit: h, text: e.text, player: e.player }))) : []),
     [url.example, d],
   );
-  const notes = useNotes(d.cands.team_id, seed);
+  // The example keeps its notes in memory only: it never reads or writes the coach's saved notes.
+  const persist = useMemo(
+    () => (url.example ? null : { storage: browserStorage(), key: storeKey(d.prep.as_of.target_series_id ?? "match", d.cands.team_id) }),
+    [url.example, d],
+  );
+  const notes = useNotes(d.cands.team_id, seed, persist);
   const them = d.prep.teams.them.name;
   const first = d.prep.orders.practice_order[0]?.map ?? d.prep.maps[0].map;
   const [map, setMapRaw] = useState(url.map && d.prep.maps.some((m) => m.map === url.map) ? url.map : first);
@@ -124,8 +131,8 @@ function Prep({ d }: { d: PrepData }) {
   if (player) {
     return (
       <div className="prep prep--player">
-        <PlayerPage d={d} notes={notes} assets={assets} player={player} map={map} setMap={setMapRaw} onBack={() => setPlayer(null)} />
-        <Footer />
+        <PlayerPage d={d} notes={notes} assets={assets} player={player} map={map} setMap={setMapRaw} onBack={() => setPlayer(null)} setPlayer={setPlayer} />
+        <Footer notes={notes} />
       </div>
     );
   }
@@ -143,6 +150,7 @@ function Prep({ d }: { d: PrepData }) {
           <p>
             <b>Only matches finished before this one</b> <span className="muted">(before {ptDateTime(d.prep.as_of.cutoff_utc)} PT)</span> ·{" "}
             {d.prep.teams.us.name} {d.prep.teams.us.total_maps_before_cutoff} maps, {them} {d.prep.teams.them.total_maps_before_cutoff} maps
+            <SaveNotice notes={notes} />
           </p>
         </div>
         <div className="segmented hd__view" role="radiogroup" aria-label="View">
@@ -156,9 +164,16 @@ function Prep({ d }: { d: PrepData }) {
         <nav className="hd__players" aria-label="Player pages">
           {C9_PLAYERS.map((pl) => {
             const n = notes.remindersFor(pl).length;
+            const stale = notes.linkState(pl) === "changed";
             return (
-              <button key={pl} className="chip-btn" onClick={() => setPlayer(pl)} title={`Open ${pl}'s page: ${n} approved`}>
+              <button
+                key={pl}
+                className="chip-btn"
+                onClick={() => setPlayer(pl)}
+                title={`Open ${pl}'s page: ${n} approved${stale ? ". Changed since you copied the link" : ""}`}
+              >
                 {pl} <span className={n ? "chip-btn__n" : "muted"}>{n}</span>
+                {stale ? <i className="chip-btn__stale" aria-label="changed since you copied the link" /> : null}
               </button>
             );
           })}
@@ -228,14 +243,48 @@ function Prep({ d }: { d: PrepData }) {
           />
         </div>
       )}
-      <Footer />
+      <Footer notes={notes} />
     </div>
   );
 }
 
-function Footer() {
+/** One line in the header when saving does not work, or saved notes were left out. Nothing when all is well. */
+function SaveNotice({ notes }: { notes: NotesState }) {
+  const s = notes.save;
+  if (s.mode === "example") return <span className="notice"> · Example: notes are not saved</span>;
+  const parts: string[] = [];
+  if (s.mode === "unsaved") parts.push("This browser is not saving notes: they will be gone after a reload");
+  if (s.broken) parts.push("Saved notes could not be read and were left out");
+  else if (s.unreadable > 0) parts.push(`${s.unreadable} saved ${s.unreadable === 1 ? "note" : "notes"} could not be read and ${s.unreadable === 1 ? "was" : "were"} left out`);
+  return parts.length ? <span className="notice notice--warn"> · {parts.join(". ")}</span> : null;
+}
+
+/** A quiet "Clear all notes" that asks a second time on the page itself. */
+function ClearNotes({ notes }: { notes: NotesState }) {
+  const [asking, setAsking] = useState(false);
+  const n = Object.keys(notes.book).length;
+  if (notes.save.mode === "example" || n === 0) return null;
+  return asking ? (
+    <span className="clear">
+      Clear all {n} {n === 1 ? "note" : "notes"} for this match from this browser?{" "}
+      <button className="linklike clear__yes" onClick={() => (notes.clearAll(), setAsking(false))}>
+        Clear them
+      </button>{" "}
+      <button className="linklike" onClick={() => setAsking(false)}>
+        Keep them
+      </button>
+    </span>
+  ) : (
+    <button className="linklike clear" onClick={() => setAsking(true)}>
+      Clear all notes
+    </button>
+  );
+}
+
+function Footer({ notes }: { notes?: NotesState }) {
   return (
     <footer className="ft">
+      {notes ? <ClearNotes notes={notes} /> : null}
       Match data: GRID hackathon dataset, as of the match cutoff. Game art and map callouts: valorant-api.com. valorant-scouting isn't endorsed by Riot Games
       and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and
       all associated properties are trademarks or registered trademarks of Riot Games, Inc.
@@ -244,6 +293,25 @@ function Footer() {
 }
 
 function Root() {
+  // A player's link (#p=...) shows only that player's page: nothing else is loaded, nothing saved is read.
+  const [hash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const onHash = () => window.location.reload();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  if (hash.startsWith("#p=")) {
+    return (
+      <div className="prep prep--player">
+        <LinkPage hash={hash} />
+        <Footer />
+      </div>
+    );
+  }
+  return <CoachRoot />;
+}
+
+function CoachRoot() {
   const [d, setD] = useState<PrepData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {

@@ -1,65 +1,165 @@
-// What one Cloud9 player sees: map first, then at most three approved lines. Built only from playerView output.
+// What one Cloud9 player sees: map first, then at most three approved lines. Built only from playerView output, so
+// the coach's preview and the page a player opens from a link are the same component with the same words.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { title } from "../data";
+import type { PlayerReminder } from "../reminders/approval";
 import type { PrepAssets } from "./assets";
+import { DISCORD_LIMIT, encodeLink, makePayload } from "./link";
 import { SpotMap } from "./MapView";
 import type { PrepData } from "./model";
-import { WINDOW_SETUP, abilityName, earlyLabel, mapName } from "./model";
+import { C9_PLAYERS, WINDOW_SETUP, abilityName, mapName } from "./model";
 import type { NotesState } from "./notes";
 
-export function PlayerPage(p: { d: PrepData; notes: NotesState; assets: PrepAssets | null; player: string; map: string; setMap: (m: string) => void; onBack: () => void }) {
-  const { d, notes, player, map } = p;
-  const them = d.prep.teams.them.name;
-  const all = notes.remindersFor(player);
-  const maps = [...new Set([map, ...all.map((r) => r.map)])];
-  const rs = notes.remindersFor(player, map);
-  const when = (side: string, w: number | null) =>
-    `${side === "attack" ? `You defend, ${them} attack` : `You attack, ${them} defend`}${w === null ? "" : ` · ${w === WINDOW_SETUP ? "before the round" : earlyLabel(d).toLowerCase()}`}`;
+const whenWords = (side: string, w: number | null, them: string) =>
+  `${side === "attack" ? `You defend, ${them} attack` : `You attack, ${them} defend`}${w === null ? "" : ` · ${w === WINDOW_SETUP ? "before the round" : "early in the round"}`}`;
+
+export function PlayerSheet(p: {
+  player: string;
+  opponent: string;
+  reminders: PlayerReminder[];
+  map: string | null;
+  setMap: (m: string) => void;
+  assets: PrepAssets | null;
+  top: ReactNode;
+  below?: ReactNode;
+  isExample?: (id: string) => boolean;
+}) {
+  const { player, opponent: them, reminders } = p;
+  const maps = [...new Set([...(p.map ? [p.map] : []), ...reminders.map((r) => r.map)])];
+  const map = p.map ?? maps[0] ?? null;
+  const rs = reminders.filter((r) => r.map === map);
   return (
     <main className="pp">
-      <div className="pp__top">
-        <button className="linklike pp__back" onClick={p.onBack}>
-          ← Coach view
-        </button>
-        <span className="muted small">
-          vs {them} · {d.cands.context.stage}
-        </span>
-      </div>
+      <div className="pp__top">{p.top}</div>
       <h1 className="pp__name">
-        {player} <span className="muted">on {mapName(map)}</span>
+        {player} {map ? <span className="muted">on {mapName(map)}</span> : null}
       </h1>
       {maps.length > 1 ? (
         <nav className="tabs pp__tabs" aria-label="Map">
           {maps.map((m) => (
             <button key={m} className={m === map ? "tab on" : "tab"} onClick={() => p.setMap(m)}>
-              {title(m)} <span className="muted">{notes.remindersFor(player, m).length}</span>
+              {title(m)} <span className="muted">{reminders.filter((r) => r.map === m).length}</span>
             </button>
           ))}
         </nav>
       ) : null}
-      <div className="pp__body">
-        <SpotMap map={map} assets={p.assets} spots={rs.flatMap((r, i) => (r.spot ? [{ n: i + 1, u: r.spot.u, v: r.spot.v, side: r.side }] : []))} />
-        {rs.length === 0 ? (
-          <p className="muted">No approved reminders for {mapName(map)} yet.</p>
-        ) : (
-          <ol className="pp__list">
-            {rs.map((r, i) => (
-              <li key={r.id} className={`pp__item pp__item--${r.side}`}>
-                <span className="pp__n">{i + 1}</span>
-                <div>
-                  <p className="pp__when">{when(r.side, r.windowIndex)}</p>
-                  <p className="pp__text">{r.text}</p>
-                  <p className="pp__whose">
-                    {r.opponentPlayer}
-                    {r.agent ? ` (${title(r.agent)})` : ""}, {abilityName(r.ability)}
-                    {r.area ? ` at ${r.area}` : ""}
-                    {notes.isExample(r.id) ? <span className="ex">Example text</span> : null}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+      {p.below}
+      {map ? (
+        <div className="pp__body">
+          <SpotMap map={map} assets={p.assets} spots={rs.flatMap((r, i) => (r.spot ? [{ n: i + 1, u: r.spot.u, v: r.spot.v, side: r.side }] : []))} />
+          {rs.length === 0 ? (
+            <p className="muted">No approved reminders for {mapName(map)} yet.</p>
+          ) : (
+            <ol className="pp__list">
+              {rs.map((r, i) => (
+                <li key={r.id} className={`pp__item pp__item--${r.side}`}>
+                  <span className="pp__n">{i + 1}</span>
+                  <div>
+                    <p className="pp__when">{whenWords(r.side, r.windowIndex, them)}</p>
+                    <p className="pp__text">{r.text}</p>
+                    <p className="pp__whose">
+                      {r.opponentPlayer}
+                      {r.agent ? ` (${title(r.agent)})` : ""}, {abilityName(r.ability)}
+                      {r.area ? ` at ${r.area}` : ""}
+                      {p.isExample?.(r.id) ? <span className="ex">Example text</span> : null}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      ) : (
+        <p className="muted">No approved reminders yet.</p>
+      )}
     </main>
+  );
+}
+
+export const matchLabel = (d: PrepData) => `${d.prep.teams.us.name} vs ${d.prep.teams.them.name} · ${d.cands.context.stage}`;
+const todayPT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }); // YYYY-MM-DD
+
+/** "Copy link for OXY", with what the coach needs to know about that link. */
+export function CopyLink({ d, notes, player, compact }: { d: PrepData; notes: NotesState; player: string; compact?: boolean }) {
+  const [shown, setShown] = useState<{ url: string; clipboard: boolean } | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const reminders = notes.remindersFor(player);
+  const state = notes.linkState(player);
+  useEffect(() => setShown(null), [player]);
+  useEffect(() => {
+    if (shown && !shown.clipboard) field.current?.select();
+  }, [shown]);
+  const blocked =
+    notes.save.mode === "example" ? "Links are off in the example: its lines were not written by a coach." : reminders.length === 0 ? `Approve a reminder for ${player} first.` : null;
+
+  const copy = async () => {
+    const hash = await encodeLink(makePayload(player, d.prep.teams.them.name, matchLabel(d), todayPT(), reminders));
+    const url = `${window.location.origin}${window.location.pathname}${hash}`;
+    let clipboard = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      clipboard = true;
+    } catch {
+      clipboard = false; // blocked: show the link to copy by hand
+    }
+    notes.markCopied(player);
+    setShown({ url, clipboard });
+  };
+
+  return (
+    <div className={compact ? "cl cl--compact" : "cl"}>
+      <div className="cl__row">
+        <button type="button" className={compact ? "ghost ghost--inline" : "primary"} disabled={!!blocked} onClick={copy} title={blocked ?? undefined}>
+          Copy link for {player}
+        </button>
+        {state === "changed" ? <span className="cl__stale">Changed since you copied the link</span> : null}
+        {shown?.clipboard && state === "current" ? <span className="small muted">Copied</span> : null}
+      </div>
+      {!compact ? (
+        <p className="small muted">
+          {blocked ?? "Anyone with the link can read it. After a change, copy a new link."}
+        </p>
+      ) : null}
+      {shown && !shown.clipboard ? (
+        <label className="cl__field">
+          <span className="small muted">The browser blocked copying. Copy this link:</span>
+          <input ref={field} readOnly value={shown.url} onFocus={(e) => e.currentTarget.select()} />
+        </label>
+      ) : null}
+      {shown && shown.url.length > DISCORD_LIMIT ? (
+        <p className="cl__warn small">This link is {shown.url.length.toLocaleString("en-US")} characters, so it may not fit in one Discord message.</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The coach's preview of a player's page, with the link to send. */
+export function PlayerPage(p: { d: PrepData; notes: NotesState; assets: PrepAssets | null; player: string; map: string; setMap: (m: string) => void; onBack: () => void; setPlayer: (pl: string) => void }) {
+  const { d, notes, player } = p;
+  return (
+    <PlayerSheet
+      player={player}
+      opponent={d.prep.teams.them.name}
+      reminders={notes.remindersFor(player)}
+      map={p.map}
+      setMap={p.setMap}
+      assets={p.assets}
+      isExample={notes.isExample}
+      top={
+        <>
+          <button className="linklike pp__back" onClick={p.onBack}>
+            ← Coach view
+          </button>
+          <nav className="pp__who" aria-label="Player pages">
+            {C9_PLAYERS.map((pl) => (
+              <button key={pl} className={pl === player ? "chip-btn on" : "chip-btn"} onClick={() => p.setPlayer(pl)}>
+                {pl} <span className="muted">{notes.remindersFor(pl).length}</span>
+              </button>
+            ))}
+          </nav>
+        </>
+      }
+      below={<CopyLink d={d} notes={notes} player={player} />}
+    />
   );
 }
