@@ -148,11 +148,11 @@ async function getJson<T>(name: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-/** Optional: without the file the page works as before, with no recordings. */
-async function getScenes(): Promise<MatchScenes | null> {
+/** Optional: without the file the page works as before, with no recordings. Read later against the match it is for. */
+async function getScenes(): Promise<unknown> {
   try {
     const res = await fetch("/prep-data/match_scenes.json");
-    return res.ok ? readMatchScenes(await res.json()) : null;
+    return res.ok ? await res.json() : null;
   } catch {
     return null;
   }
@@ -166,7 +166,7 @@ export async function loadPrep(): Promise<PrepData> {
     getJson<{ rows: OutcomeRow[] }>("reminder_outcome.json"),
     getScenes(),
   ]);
-  return { prep, cands, outcome, remOutcome, scenes };
+  return { prep, cands, outcome, remOutcome, scenes: readMatchScenes(scenes, prep.as_of.target_series_id) };
 }
 
 // ---------- words ----------

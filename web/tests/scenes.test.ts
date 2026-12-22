@@ -6,8 +6,8 @@ import { edit, isLive, playerView, sceneProblem, type CoachNote, type NoteScene 
 import { DAMAGED, LINK_PREFIX, decodeLink, encodeLink, makePayload, signature } from "../src/prep/link.ts";
 import { approveHabit, draftFor, foldScenes, habitId, reconcile, type HabitLike } from "../src/prep/noteSync.ts";
 import {
-  clipOf, correctionAt, loadRecordings, parseYouTube, readMatchScenes, readRecording, recordingsKey, saveRecordings, scenesOf, shortTeam, videoSecond,
-  watchTime, type Recording,
+  clipOf, correctionAt, linkFirstRound, loadRecordings, moveMapStart, sceneAt, seekBefore, parseYouTube, readMatchScenes, readRecording, recordingsKey, saveRecordings, scenesOf,
+  shortTeam, TOO_FAR, videoSecond, watchTime, type Recording,
 } from "../src/prep/scenes.ts";
 import { loadSaved, readNote, saveSaved, storeKey, type StorageLike } from "../src/prep/store.ts";
 
@@ -91,12 +91,112 @@ test("recordings saved in this browser come back; anything malformed is left out
 });
 
 test("match_scenes.json is read as untrusted: bad rows are dropped", () => {
-  assert.equal(readMatchScenes({ kind: "other", schema_version: 1, series: {}, habits: {} }), null);
+  assert.equal(readMatchScenes({ kind: "other", schema_version: 1, series: {}, habits: {} }, "T"), null);
   const r = readMatchScenes({
-    kind: "match_scenes", schema_version: 1, series: { s: { maps: [{ game: 1, map: "lotus", rounds: 24, t: 0 }, { game: "2" }] } },
+    kind: "match_scenes", schema_version: 1, target_series_id: "T", series: { s: { maps: [{ game: 1, map: "lotus", rounds: 24, t: 0 }, { game: "2" }] } },
     habits: { h: [{ series: "s", game: 1, round: 4, t: 9 }, { series: "s", game: 1, round: 99, t: 9 }, { series: "s", game: 1, round: 2, t: -1 }] },
-  });
+  }, "T");
   assert.deepEqual(r, { series: { s: { maps: [{ game: 1, map: "lotus", rounds: 24, t: 0 }] } }, habits: { h: [{ series: "s", game: 1, round: 4, t: 9 }] } });
+});
+
+test("a scene file of another match is ignored", () => {
+  const f = { kind: "match_scenes", schema_version: 1, target_series_id: "T", series: {}, habits: {} };
+  assert.deepEqual(readMatchScenes(f, "T"), { series: {}, habits: {} });
+  assert.equal(readMatchScenes(f, "OTHER"), null);
+  assert.equal(readMatchScenes({ ...f, target_series_id: undefined }, "T"), null);
+  assert.equal(readMatchScenes(f, undefined), null);
+});
+
+// ---------- linking a recording: the two presses of the add view ----------
+
+const MAPS = [{ game: 1, t: 0 }, { game: 2, t: 3000 }, { game: 3, t: 6000 }];
+const r1 = (r: Recording, k: number) => videoSecond(r, { game: MAPS[k].game, round: 1, t: MAPS[k].t });
+
+test("round 1 starts here: the pressed second, to a tenth; a new video starts with no corrections", () => {
+  const r = linkFirstRound("abcdefghijk", "A vs B", "Ch", 1234.56, MAPS[0], null);
+  assert.deepEqual(r, { video_id: "abcdefghijk", title: "A vs B", channel: "Ch", first_round_s: 1234.6, fixes: [] });
+  assert.equal(r1(r as Recording, 0), 1234.6);
+  assert.equal((linkFirstRound("abcdefghijk", "x".repeat(300), "", 10, MAPS[0], null) as Recording).title.length, 200);
+  assert.ok(readRecording(r));
+});
+
+test("setting round 1 again keeps every map whose start was set by hand where it was set", () => {
+  // Round 1 really starts at 1000, map 2 at 4000. Map 1 marked 10 s late, map 2 moved back to fix it, then map 1 marked again.
+  const late = linkFirstRound("abcdefghijk", "", "", 1010, MAPS[0], null) as Recording;
+  const fixed = moveMapStart(late, MAPS[1], 4000) as Recording;
+  assert.deepEqual(fixed.fixes, [{ game: 2, from_round: 1, add_s: -10 }]);
+  const again = linkFirstRound("abcdefghijk", "", "", 1000, MAPS[0], fixed) as Recording;
+  assert.equal(r1(again, 0), 1000);
+  assert.equal(r1(again, 1), 4000);
+  assert.deepEqual(again.fixes, []);
+  // Only the first later map's own correction absorbs the change; corrections in the middle of a map stay as they are.
+  const base = rec({ fixes: [{ game: 1, from_round: 12, add_s: -3.7 }, { game: 2, from_round: 1, add_s: 5 }, { game: 3, from_round: 1, add_s: 2 }] });
+  const moved = linkFirstRound("abcdefghijk", "A vs B", "Ch", 1002, MAPS[0], base) as Recording;
+  assert.deepEqual(moved.fixes, [{ game: 1, from_round: 12, add_s: -3.7 }, { game: 2, from_round: 1, add_s: 3 }, { game: 3, from_round: 1, add_s: 2 }]);
+  assert.equal(r1(moved, 1), r1(base, 1));
+  assert.equal(r1(moved, 2), r1(base, 2));
+  assert.equal(videoSecond(moved, { game: 1, round: 5, t: 500 }), videoSecond(base, { game: 1, round: 5, t: 500 }) + 2);
+  // Without a later map set by hand, every map follows round 1.
+  const plain = linkFirstRound("abcdefghijk", "", "", 1002, MAPS[0], rec()) as Recording;
+  assert.equal(r1(plain, 2), r1(rec(), 2) + 2);
+  // A change the later map's correction cannot take is refused, like a move.
+  assert.equal(linkFirstRound("abcdefghijk", "", "", 1000 + 3600, MAPS[0], rec({ fixes: [{ game: 2, from_round: 1, add_s: -100 }] })), TOO_FAR);
+});
+
+test("the second asked for is never below 0", () => {
+  assert.equal(seekBefore(3, 4), 0);
+  assert.equal(seekBefore(1000, 4), 996);
+});
+
+test("a scene whose clip would start outside the video is dropped, so its approval goes", () => {
+  const data = { series: {}, habits: { "h|0": [{ series: "100", game: 1, round: 4, t: 9 }] } };
+  const at = { series: "100", game: 1, round: 4 };
+  assert.deepEqual(sceneAt(data, { "100": rec() }, "h|0", at), { video: "abcdefghijk", start: 1004 });
+  assert.equal(sceneAt(data, { "100": rec({ first_round_s: 86_400 }) }, "h|0", at), null);
+  assert.equal(sceneAt(data, {}, "h|0", at), null);
+  assert.equal(sceneAt(data, { "100": rec() }, "h|0", { ...at, round: 5 }), null);
+});
+
+test("moving a map's start puts its round 1 exactly at the pressed second; later maps shift by the same amount", () => {
+  const before = rec();
+  const r = moveMapStart(before, MAPS[1], 4012.34);
+  assert.ok(typeof r !== "string");
+  assert.equal(r1(r, 1), 4012.3);
+  assert.equal(r1(r, 0), r1(before, 0));
+  assert.equal(Math.round((r1(r, 2) - r1(before, 2)) * 10) / 10, Math.round((r1(r, 1) - r1(before, 1)) * 10) / 10);
+  assert.deepEqual(r.fixes, [{ game: 2, from_round: 1, add_s: 12.3 }]);
+  assert.ok(readRecording(r));
+});
+
+test("pressing twice on one map replaces its correction instead of adding a second one", () => {
+  const a = moveMapStart(rec(), MAPS[1], 4010) as Recording;
+  const b = moveMapStart(a, MAPS[1], 3995.5) as Recording;
+  assert.deepEqual(b.fixes, [{ game: 2, from_round: 1, add_s: -4.5 }]);
+  assert.equal(r1(b, 1), 3995.5);
+});
+
+test("moving back to the original spot leaves no correction", () => {
+  const a = moveMapStart(rec(), MAPS[1], 4010) as Recording;
+  const b = moveMapStart(a, MAPS[1], 4000) as Recording;
+  assert.deepEqual(b.fixes, []);
+});
+
+test("a correction in the middle of an earlier map stays, and the move still lands exactly", () => {
+  const before = rec({ fixes: [{ game: 1, from_round: 12, add_s: -3.7 }] });
+  const r = moveMapStart(before, MAPS[1], 4001) as Recording;
+  assert.deepEqual(r.fixes, [{ game: 1, from_round: 12, add_s: -3.7 }, { game: 2, from_round: 1, add_s: 4.7 }]);
+  assert.equal(r1(r, 1), 4001);
+  // and a later map's own correction stays too
+  const c = moveMapStart({ ...r, fixes: [...r.fixes, { game: 3, from_round: 1, add_s: 2 }] }, MAPS[1], 4002) as Recording;
+  assert.deepEqual(c.fixes, [{ game: 1, from_round: 12, add_s: -3.7 }, { game: 2, from_round: 1, add_s: 5.7 }, { game: 3, from_round: 1, add_s: 2 }]);
+});
+
+test("a move of more than an hour is refused with one sentence, so nothing is saved that would not load again", () => {
+  assert.equal(moveMapStart(rec(), MAPS[1], 4000 + 3600.1), TOO_FAR);
+  assert.equal(moveMapStart(rec(), MAPS[1], 0), TOO_FAR);
+  const ok = moveMapStart(rec(), MAPS[1], 4000 + 3600) as Recording;
+  assert.ok(readRecording(ok));
+  assert.equal(TOO_FAR.split(". ").length, 1);
 });
 
 // ---------- a scene in a note ----------
@@ -196,6 +296,23 @@ test("a changed recording moves the scene and takes the approval back; an unmove
   assert.equal(isLive(r.book[id]), false);
   const again = reconcile(r.book, [habit()], "T1", [], (_i, s) => ({ ...s }), r.moved);
   assert.deepEqual(again.moved, [id]);
+});
+
+test("a recording that puts the scene outside the video drops the scene and its approval, and other notes still fold", () => {
+  const id = habitId(habit());
+  const other = habitId(habit({ area: "B Main" }));
+  const data = { series: {}, habits: { [id]: [{ series: "100", game: 1, round: 4, t: 9 }], [other]: [{ series: "200", game: 1, round: 4, t: 9 }] } };
+  const recs = { "100": rec({ first_round_s: 86_400 }), "200": rec() };
+  const resolve = (i: string, s: NoteScene) => {
+    const at = sceneAt(data, recs, i, s);
+    return at ? { ...s, ...at } : null;
+  };
+  const n2 = approveHabit({}, habit({ area: "B Main" }), "T1", { text: "Watch B Main", player: "OXY", drill: null, scene: { ...SCENE, series: "200" } }, "Coach", NOW);
+  const f = foldScenes({ [id]: withScene(), [other]: n2 }, resolve);
+  assert.equal(f.book[id].scene, undefined);
+  assert.equal(isLive(f.book[id]), false);
+  assert.equal(f.book[other].scene!.start, 1004);
+  assert.deepEqual(f.moved.sort(), [id, other].sort());
 });
 
 // ---------- a scene in a player's link ----------

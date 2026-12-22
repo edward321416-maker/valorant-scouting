@@ -68,6 +68,53 @@ export function watchTime(n: number): string {
 /** "MIBR (1)" or "Leviatán Esports" -> "MIBR", "Leviatán": short enough for a title. */
 export const shortTeam = (n: string) => n.replace(/\s*\(\d+\)$/, "").replace(/\s+Esports$/, "");
 
+// ---------- the two presses of the add view ----------
+
+/** The most a correction may move (readRecording refuses more). */
+export const MAX_FIX_S = 3600;
+export const MAX_FIXES = 20;
+export const TOO_FAR = "That is more than an hour from where the match data puts this map, so it was not saved: check that the video is this match.";
+
+/** Where to put the video a little before a second: never below 0. */
+export const seekBefore = (at: number, lead: number) => Math.max(0, tenth(at - lead));
+
+/**
+ * "Round 1 starts here": round 1 of the first map `m0` is at this second. With `base` (the same video linked before) its
+ * corrections stay, and a map whose start the coach set by hand stays where it was set: when round 1 moves by d, the first
+ * correction that starts at round 1 of a later map moves by -d. Corrections in the middle of a map stay as they are.
+ */
+export function linkFirstRound(
+  video_id: string, title: string, channel: string, second: number, m0: { game: number; t: number }, base: Recording | null,
+): Recording | string {
+  let fixes = base ? [...base.fixes] : [];
+  const first = tenth(Math.min(MAX_VIDEO_S, Math.max(0, tenth(second) - m0.t - correctionAt(fixes, m0.game, 1))));
+  if (base) {
+    const d = tenth(first - base.first_round_s);
+    const k = fixes.findIndex((f) => f.game > m0.game && f.from_round === 1);
+    if (k >= 0 && d !== 0) {
+      const add = tenth(fixes[k].add_s - d);
+      if (Math.abs(add) > MAX_FIX_S) return TOO_FAR;
+      fixes = add === 0 ? fixes.filter((_, j) => j !== k) : fixes.map((f, j) => (j === k ? { ...f, add_s: add } : f));
+    }
+  }
+  return { video_id, title: title.slice(0, 200), channel: channel.slice(0, 200), first_round_s: first, fixes };
+}
+
+/**
+ * "Move this map's start here": round 1 of the map is at this second. Its own correction (from round 1) is replaced, so
+ * pressing twice does not add up, and a correction of 0 is left out; every other correction stays. The maps after it
+ * shift by the same amount. A move that readRecording would refuse on the next load returns a sentence instead.
+ */
+export function moveMapStart(rec: Recording, m: { game: number; t: number }, second: number): Recording | string {
+  const others = rec.fixes.filter((f) => !(f.game === m.game && f.from_round === 1));
+  const without = tenth(rec.first_round_s + m.t + correctionAt(others, m.game, 1));
+  const add = tenth(tenth(second) - without);
+  if (Math.abs(add) > MAX_FIX_S) return TOO_FAR;
+  const fixes = [...others, ...(add !== 0 ? [{ game: m.game, from_round: 1, add_s: add }] : [])].sort((a, b) => a.game - b.game || a.from_round - b.from_round);
+  if (fixes.length > MAX_FIXES) return TOO_FAR;
+  return { ...rec, fixes };
+}
+
 // ---------- YouTube links ----------
 
 function seconds(t: string | null): number | null {
@@ -121,18 +168,19 @@ export function readRecording(v: unknown): Recording | null {
   if (!isObj(v) || !exactKeys(v, ["video_id", "title", "channel", "first_round_s", "fixes"])) return null;
   if (typeof v.video_id !== "string" || !VIDEO_ID.test(v.video_id)) return null;
   if (!text(v.title, 200) || !text(v.channel, 200) || !numIn(v.first_round_s, 0, MAX_VIDEO_S)) return null;
-  if (!Array.isArray(v.fixes) || v.fixes.length > 20) return null;
+  if (!Array.isArray(v.fixes) || v.fixes.length > MAX_FIXES) return null;
   const fixes: Fix[] = [];
   for (const f of v.fixes) {
-    if (!isObj(f) || !exactKeys(f, ["game", "from_round", "add_s"]) || !intIn(f.game, 1, 9) || !intIn(f.from_round, 1, MAX_ROUND) || !numIn(f.add_s, -3600, 3600)) return null;
+    if (!isObj(f) || !exactKeys(f, ["game", "from_round", "add_s"]) || !intIn(f.game, 1, 9) || !intIn(f.from_round, 1, MAX_ROUND) || !numIn(f.add_s, -MAX_FIX_S, MAX_FIX_S)) return null;
     fixes.push({ game: f.game, from_round: f.from_round, add_s: f.add_s });
   }
   return { video_id: v.video_id, title: v.title, channel: v.channel, first_round_s: v.first_round_s, fixes };
 }
 
-/** match_scenes.json as fetched: anything malformed is left out, never trusted. */
-export function readMatchScenes(v: unknown): MatchScenes | null {
+/** match_scenes.json as fetched: anything malformed is left out, never trusted. A file built for another match is ignored. */
+export function readMatchScenes(v: unknown, targetSeriesId: string | undefined): MatchScenes | null {
   if (!isObj(v) || v.kind !== "match_scenes" || v.schema_version !== 1 || !isObj(v.series) || !isObj(v.habits)) return null;
+  if (targetSeriesId === undefined || v.target_series_id !== targetSeriesId) return null;
   const out: MatchScenes = { series: {}, habits: {} };
   for (const [sid, s] of Object.entries(v.series)) {
     if (!isObj(s) || !Array.isArray(s.maps)) continue;
@@ -205,4 +253,16 @@ export function scenesOf(data: MatchScenes | null, habitId: string, recs: Record
     const c = r ? clipOf(r, s, setup) : null;
     return { ...s, clip: c ? { video: r.video_id, ...c } : null };
   });
+}
+
+/** Where a note's scene is in its recording now, or null when it has no place there (no recording, no such round, or a
+ * clip that would start outside the video), so the scene is dropped and its approval goes. */
+export function sceneAt(
+  data: MatchScenes, recs: Recordings, habitId: string, s: { series: string; game: number; round: number }, setup = false,
+): { video: string; start: number } | null {
+  const t = data.habits[habitId]?.find((x) => x.series === s.series && x.game === s.game && x.round === s.round);
+  const r = recs[s.series];
+  if (!t || !r) return null;
+  const { start } = clipOf(r, t, setup);
+  return Number.isFinite(start) && start >= 0 && start <= MAX_VIDEO_S ? { video: r.video_id, start } : null;
 }
