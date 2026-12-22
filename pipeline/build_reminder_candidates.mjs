@@ -10,13 +10,13 @@
 // Writes counts, round numbers, dates and averaged positions only: no events and no raw rows. Needs Node 24. Makes no network calls: --meta-dir
 // is a folder with maps.json and agents.json (saved valorant-api.com responses). Output goes only where --out says (default: <repo>/out/reminders/, git-ignored).
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { asOfProblem } from "./reminders/aggregate.mjs";
 import { aggregateGame } from "./reminders/backtest_setups.mjs";
 import { buildCandidates } from "./reminders/candidates.mjs";
-import { CACHE_VERSION, firstOfEachGame, readCsv, readSeries } from "./reminders/io.mjs";
+import { cachedSeries, firstOfEachGame, readCsv } from "./reminders/io.mjs";
 import { loadMeta } from "./reminders/meta.mjs";
 import { buildOutcome } from "./reminders/outcome.mjs";
 
@@ -27,22 +27,6 @@ function folder(raw) {
   const p = isAbsolute(raw) ? raw : resolve(REPO_ROOT, raw);
   if (!existsSync(p) || !statSync(p).isDirectory()) throw new Error(`data folder not found: ${p}`);
   return p;
-}
-
-async function cachedSeries(dir, sr) {
-  const p = join(CACHE, `${sr.series_id}.json`);
-  if (existsSync(p)) {
-    try {
-      const c = JSON.parse(await readFile(p, "utf8"));
-      if (c.v === CACHE_VERSION) return c;
-    } catch {
-      /* re-read */
-    }
-  }
-  const s = await readSeries({ dir, seriesId: sr.series_id, feed: sr.file, supplement: sr.ability_supplement || null });
-  await mkdir(CACHE, { recursive: true });
-  await writeFile(p, JSON.stringify(s));
-  return s;
 }
 
 /** Series (with per-player detail) for the given series ids of one data folder. */
@@ -63,7 +47,7 @@ async function loadSeries(dir, wantIds, meta) {
   const out = [];
   for (const sid of new Set(games.map((g) => g.series_id))) {
     const sr = byId.get(sid);
-    const data = await cachedSeries(dir, sr);
+    const data = await cachedSeries(CACHE, dir, sr);
     const gs = games.filter((g) => g.series_id === sid).sort((a, b) => Number(a.game_number) - Number(b.game_number));
     out.push({
       id: sid,
