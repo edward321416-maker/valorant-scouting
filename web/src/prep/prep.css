@@ -377,7 +377,7 @@ body:has(.prep--player) { overflow: auto; }
 
 @page sheet { size: landscape; margin: 0.4in; }
 @media print {
-  html, body, #root { height: auto; overflow: visible; background: #fff; }
+  :root, html, body, #root { height: auto; overflow: visible; background: #fff; color-scheme: light; }
   body:has(.paper) .prep { display: block; height: auto; overflow: visible; }
   body:has(.paper) .prep > :not(.sheet-wrap), .sheet-tools { display: none !important; }
   .sheet-wrap { padding: 0; overflow: visible; }

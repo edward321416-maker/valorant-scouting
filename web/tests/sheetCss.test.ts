@@ -24,3 +24,11 @@ test("the match sheet's classes are used by no other screen", () => {
   for (const c of own) if (before.has(c)) clashes.push(`${c} also styled above in prep.css`);
   assert.deepEqual(clashes, []);
 });
+
+test("printing resets the dark page on :root, where styles.css sets it, so the sheet prints white with background graphics on", () => {
+  const print = css.slice(css.indexOf("@media print"));
+  const rule = print.match(/([^{}]*)\{([^}]*background: #fff[^}]*)\}/);
+  assert.ok(rule, "a print rule sets a white background");
+  assert.ok(rule[1].split(",").map((x) => x.trim()).includes(":root"), "it applies to :root");
+  assert.ok(/color-scheme:\s*light/.test(rule[2]), "and turns off the dark color scheme");
+});
