@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { habitId } from "../src/prep/noteSync.ts";
-import { bestSideTime, startOf, type StartHabit } from "../src/prep/start.ts";
+import { bestSideTime, landOnMap, landOnSide, startOf, type StartHabit } from "../src/prep/start.ts";
 
 let k = 0;
 const h = (map: string, side: "attack" | "defense", w: number, kind = "own"): StartHabit => ({
@@ -38,4 +38,27 @@ test("a link with ?habit= takes map, side and time from the habit, whatever else
   assert.deepEqual(startOf({ map: "lotus", side: "attack", win: "early", habit: id }, xs, MAPS, "lotus"), { map: "haven", side: "defense", win: "setup", habit: id });
   // An unknown habit opens nothing.
   assert.equal(startOf({ map: "lotus", side: "attack", win: "early", habit: "gone" }, xs, MAPS, "lotus").habit, null);
+});
+
+test("a link's side and time are kept only when its map is in this match or it names no map", () => {
+  const xs = [h("lotus", "defense", 0), h("lotus", "defense", 0)];
+  // Map from another match: fall back to the first map and choose side and time there.
+  assert.deepEqual(startOf({ map: "pearl", side: "attack", win: "setup", habit: null }, xs, MAPS, "lotus"), { map: "lotus", side: "defense", win: "early", habit: null });
+  // No map in the link: its side and time stay (the first map is what the page shows anyway).
+  assert.deepEqual(startOf({ map: null, side: "attack", win: "setup", habit: null }, xs, MAPS, "lotus"), { map: "lotus", side: "attack", win: "setup", habit: null });
+});
+
+test("switching map keeps side and time when they have habits, else lands on the busiest side and time", () => {
+  const xs = [h("lotus", "attack", 0), h("haven", "defense", 4), h("haven", "defense", 4), h("haven", "attack", 0)];
+  assert.deepEqual(landOnMap(xs, "haven", "attack", "early"), { side: "attack", win: "early" });
+  assert.deepEqual(landOnMap(xs, "haven", "attack", "setup"), { side: "defense", win: "setup" });
+  assert.deepEqual(landOnMap(xs, "bind", "attack", "setup"), { side: "attack", win: "setup" }); // nothing there
+});
+
+test("switching side also switches the time when only the other time has habits", () => {
+  const xs = [h("lotus", "attack", 0), h("lotus", "defense", 4)];
+  assert.equal(landOnSide(xs, "lotus", "defense", "early"), "setup");
+  assert.equal(landOnSide(xs, "lotus", "attack", "early"), "early");
+  assert.equal(landOnSide(xs, "haven", "defense", "early"), "early"); // nothing on either time: keep it
+  assert.equal(landOnSide([...xs, h("lotus", "defense", 0, "common")], "lotus", "defense", "early"), "early"); // a common habit counts
 });

@@ -15,7 +15,7 @@ import { Panel } from "./Panel";
 import { PlayerPage } from "./PlayerPage";
 import { Rail } from "./Rail";
 import { MatchSheet } from "./MatchSheet";
-import { startOf } from "./start";
+import { landOnMap, landOnSide, startOf } from "./start";
 import { browserStorage, storeKey } from "./store";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
@@ -113,15 +113,16 @@ function Prep({ d }: { d: PrepData }) {
   const setMap = (m: string) => {
     setMapRaw(m);
     setOpenId(null);
-    // Land on something to look at: keep side and time unless they are empty on the new map.
-    if (habitsFor(d, m, side, win).length === 0) {
-      const opts = (["attack", "defense"] as Side[]).flatMap((s) => (["setup", "early"] as Win[]).map((w) => ({ s, w, n: habitsFor(d, m, s, w).length })));
-      const best = opts.sort((a, b) => b.n - a.n)[0];
-      if (best.n > 0) {
-        setSide(best.s);
-        setWin(best.w);
-      }
-    }
+    // Land on something to look at: keep side and time unless they are empty on the new map (./start.ts).
+    const to = landOnMap(d.cands.candidates, m, side, win);
+    setSide(to.side);
+    setWin(to.win);
+  };
+  // A side switch also moves the time when only the other time has habits (./start.ts).
+  const pickSide = (s: Side) => {
+    setSide(s);
+    setWin(landOnSide(d.cands.candidates, map, s, win));
+    setOpenId(null);
   };
 
   useEffect(() => {
@@ -139,8 +140,9 @@ function Prep({ d }: { d: PrepData }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (openId) setOpenId(null);
-      else if (player) setPlayer(null);
+      // The player page sits on top: Escape closes it first, then the open habit.
+      if (player) setPlayer(null);
+      else if (openId) setOpenId(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -168,7 +170,7 @@ function Prep({ d }: { d: PrepData }) {
   if (player) {
     return (
       <div className="prep prep--player">
-        <PlayerPage d={d} notes={notes} assets={assets} player={player} map={map} setMap={setMapRaw} onBack={() => setPlayer(null)} setPlayer={setPlayer} />
+        <PlayerPage d={d} notes={notes} assets={assets} player={player} map={map} setMap={setMap} onBack={() => setPlayer(null)} setPlayer={setPlayer} />
         <Footer />
       </div>
     );
@@ -231,7 +233,7 @@ function Prep({ d }: { d: PrepData }) {
               <h2>{mapName(map)}</h2>
               <div className="segmented" role="radiogroup" aria-label="Side">
                 {(["attack", "defense"] as Side[]).map((s) => (
-                  <button key={s} role="radio" aria-checked={side === s} className={side === s ? "on" : ""} onClick={() => (setSide(s), setOpenId(null))}>
+                  <button key={s} role="radio" aria-checked={side === s} className={side === s ? "on" : ""} onClick={() => pickSide(s)}>
                     <i className={`sd sd--${s}`} /> {sideWords(s, them)} <span className="muted">{count(s, "setup") + count(s, "early")}</span>
                   </button>
                 ))}
