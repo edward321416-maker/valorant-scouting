@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import {
@@ -11,7 +12,7 @@ import {
   isFragile13To7,
 } from "../match_prep.mjs";
 
-const TEMP_BASE = "D:/Temp";
+const TEMP_BASE = tmpdir();
 const CLI_PATH = resolve(import.meta.dirname, "..", "build_match_prep.mjs");
 
 function makeTempDir(prefix) {
@@ -348,7 +349,7 @@ test("revisions: us_often_bans moves out of pick/fallback/practice into our_usua
     // pearl: practice (+0%), them_often_bans (1/3)
     makeGame({ game_id: "gp1", series_id: "u3", map: "pearl", started_at: "2025-07-05T18:05:00Z", team1_id: "79", team2_id: "200", team1_score: 10, team2_score: 10, winner_team_id: "79" }),
     makeGame({ game_id: "gp2", series_id: "extra", map: "pearl", started_at: "2025-07-07T18:40:00Z", team1_id: "79", team2_id: "200", team1_score: 10, team2_score: 10, winner_team_id: "79" }),
-    makeGame({ game_id: "gp3", series_id: "t3", map: "pearl", started_at: "2025-07-06T18:05:00Z", team1_id: "97", team2_id: "200", team1_score: 10, team2_score: 10, winner_team_id: "97" }),
+    makeGame({ game_id: "gp3", series_id: "extra", map: "pearl", started_at: "2025-07-07T18:45:00Z", team1_id: "97", team2_id: "200", team1_score: 10, team2_score: 10, winner_team_id: "97" }),
     makeGame({ game_id: "gp4", series_id: "extra", map: "pearl", started_at: "2025-07-07T18:50:00Z", team1_id: "97", team2_id: "200", team1_score: 10, team2_score: 10, winner_team_id: "97" }),
     // sunset: ban (us 14/40=35% vs them 26/40=65% -> -30%!), tagged by BOTH teams (us 3/3, them 2/3) -> in ban_order, our_usual_bans, AND likely_banned simultaneously!
     makeGame({ game_id: "gs0", series_id: "extra", map: "sunset", started_at: "2025-07-07T19:05:00Z", team1_id: "79", team2_id: "200", team1_score: 7, team2_score: 13 }),

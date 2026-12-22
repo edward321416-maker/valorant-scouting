@@ -434,6 +434,22 @@ export function classifySeriesVeto({ rawVeto, seriesTeamIds = null, playedMaps =
   return { status: "unexpected", format, reason: "unexpected_sequence", actions };
 }
 
+// An early stop still records every ban if only picks or the decider are missing.
+export function allBansRecorded(classified) {
+  if (classified.status === "complete") return true;
+  if (classified.status !== "partial") return false;
+  const actors = new Map();
+  const tokens = classified.actions.map((a) => {
+    if (a.action === "decider") return "D";
+    if (!actors.has(a.team_id)) actors.set(a.team_id, actors.size === 0 ? "A" : "B");
+    return `${a.action === "ban" ? "B" : "P"}${actors.get(a.team_id)}`;
+  });
+  const matches = (VETO_TEMPLATES[classified.format] ?? []).filter(
+    (tpl) => tokens.length < tpl.length && tokens.every((step, i) => step === tpl[i]),
+  );
+  return matches.length > 0 && matches.every((tpl) => tpl.slice(tokens.length).every((step) => !step.startsWith("B")));
+}
+
 function getVerifiedFirstSide(firstSidesByGame, gameId, teamId, opponentId) {
   const sides = firstSidesByGame instanceof Map ? firstSidesByGame.get(gameId) : firstSidesByGame?.[gameId];
   if (!sides) return null;
