@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approve, reopen } from "../src/reminders/approval.ts";
 import { draftFor, type HabitLike } from "../src/prep/noteSync.ts";
-import { EDGE, LETTER_GAP, MIN_GAP, buildSheet, closest, placeLetters, spreadPoints, type SheetPrep } from "../src/prep/sheet.ts";
+import { EDGE, LETTER_GAP, MIN_GAP, buildSheet, closest, leftOutWords, placeLetters, spreadPoints, type SheetPrep } from "../src/prep/sheet.ts";
 
 const NOW = "2026-01-01T00:00:00Z";
 const PLAYERS = ["OXY", "v1c", "Xeppaa", "neT", "mitch"] as const;
@@ -149,4 +149,33 @@ test("a site letter a number would cover moves aside; one nothing covers stays p
   for (const s of out) for (const n of numbers) assert.ok(Math.hypot(s.u - n.u, s.v - n.v) >= LETTER_GAP - 1e-9, `${s.letter} covered`);
   assert.deepEqual(out.map((s) => s.letter), ["A", "B", "C"]);
   for (const [i, s] of out.entries()) assert.ok(Math.hypot(s.u - sites[i].u, s.v - sites[i].v) < 0.3);
+});
+
+test("live approved lines that cannot go on the sheet are listed, with why; unticked maps and drafts are not", () => {
+  const ok = habit({ map: "lotus" });
+  const outside = habit({ map: "fracture" });
+  const stranger = habit({ map: "haven" });
+  const changed = habit({ map: "bind" });
+  const draft = habit({ map: "lotus", area: "draft" });
+  const notes = [note(ok, "OXY"), note(outside, "Xeppaa"), note(stranger, "Zekken"), note(changed, "neT"), reopen(note(draft, "OXY"))];
+  const s = sheet([ok, outside, stranger, { ...changed, rounds_seen: 99 }, draft], notes, new Set());
+  assert.equal(s.blocks.length, 0); // nothing ticked: the coach's choice, not left out
+  assert.deepEqual(
+    s.leftOut.map((x) => [x.player, x.map, x.why]).sort(),
+    [["Xeppaa", "fracture", "map"], ["Zekken", "haven", "player"], ["neT", "bind", "habit"]],
+  );
+  assert.deepEqual(sheet([ok], [note(ok, "OXY")]).leftOut, []);
+});
+
+test("the notice about left-out lines names player, map and why, and is null when none", () => {
+  const cap = (m: string) => m[0].toUpperCase() + m.slice(1);
+  assert.equal(leftOutWords([], cap), null);
+  assert.equal(
+    leftOutWords([{ id: "a", player: "Xeppaa", map: "fracture", why: "map" }], cap),
+    "1 approved line is not on this sheet: Xeppaa on Fracture, a map outside this match's pool.",
+  );
+  assert.equal(
+    leftOutWords([{ id: "a", player: "Zekken", map: "haven", why: "player" }, { id: "b", player: "neT", map: "bind", why: "habit" }], cap),
+    "2 approved lines are not on this sheet: Zekken on Haven, a player not in the lineup; neT on Bind, a habit no longer on this page.",
+  );
 });

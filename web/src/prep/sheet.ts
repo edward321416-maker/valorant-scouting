@@ -3,7 +3,7 @@
 //    habit is gone or whose numbers changed since it was approved is left out.
 //  - Map cards follow the rail (mapGroups); map blocks follow the same order and only chosen maps with lines get one.
 //  - On each map, numbers start at 1: side (we defend first), then the header's player order, then the time window.
-import { playerView, type CoachNote } from "../reminders/approval.ts";
+import { isLive, playerView, type CoachNote } from "../reminders/approval.ts";
 import type { Side } from "../types.ts";
 import { mapGroups, type GroupPrep, type MapGroup } from "./groups.ts";
 import { habitId, sameHabit, type HabitLike } from "./noteSync.ts";
@@ -68,6 +68,12 @@ export interface Sheet {
   /** Maps that have at least one live line, in the rail's order (the "Maps on the sheet" choice). */
   withLines: string[];
   blocks: SheetBlock[];
+  /**
+   * Live approved lines that cannot go on the sheet, so none disappears silently: their map is not one of this
+   * match's maps, their Cloud9 player is not in the lineup, or their habit is no longer on the page with the approved
+   * numbers. Maps the coach unticked are a choice and are not listed.
+   */
+  leftOut: { id: string; player: string; map: string; why: "map" | "player" | "habit" }[];
 }
 
 /** Smallest distance between two numbers, in minimap widths: a number is 13pt (0.18in) on a 1.3in map, plus a small gap. */
@@ -138,6 +144,15 @@ export function buildSheet(input: {
   }
 
   const order = groups.flatMap((g) => g.cards.map((c) => c.map));
+  const onSheet = new Set(lines.filter((l) => order.includes(habitById.get(l.id)!.map)).map((l) => l.id));
+  const leftOut = notes
+    .filter((n) => n.opponentTeamId === teamId && isLive(n) && !onSheet.has(n.id))
+    .map((n) => ({
+      id: n.id,
+      player: n.forPlayer,
+      map: n.map,
+      why: !players.includes(n.forPlayer) ? ("player" as const) : !lines.some((l) => l.id === n.id) ? ("habit" as const) : ("map" as const),
+    }));
   const withLines = order.filter((map) => lines.some((l) => habitById.get(l.id)!.map === map));
   const blocks = withLines
     .filter((map) => !chosen || chosen.has(map))
@@ -156,7 +171,7 @@ export function buildSheet(input: {
       const withSpot = entries.filter((e) => e.spot);
       return { map, entries, points: withSpot.map((e, i) => ({ n: e.n, side: e.side, u: placed[i].u, v: placed[i].v, at: e.spot! })) };
     });
-  return { groups, withLines, blocks };
+  return { groups, withLines, blocks, leftOut };
 }
 
 /**
@@ -228,4 +243,15 @@ export function placeLetters<T extends { u: number; v: number }>(sites: readonly
     placed.push({ ...s, u: best.u, v: best.v });
   }
   return placed;
+}
+
+/**
+ * One screen-only sentence about the lines that cannot go on the sheet, e.g. "1 approved line is not on this sheet:
+ * Xeppaa on Fracture, a map outside this match's pool." Null when there are none.
+ */
+export function leftOutWords(items: Sheet["leftOut"], mapName: (m: string) => string): string | null {
+  if (!items.length) return null;
+  const why = { map: "a map outside this match's pool", player: "a player not in the lineup", habit: "a habit no longer on this page" };
+  const parts = items.map((x) => `${x.player} on ${mapName(x.map)}, ${why[x.why]}`);
+  return `${items.length} approved ${items.length === 1 ? "line is" : "lines are"} not on this sheet: ${parts.join("; ")}.`;
 }

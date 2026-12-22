@@ -9,7 +9,7 @@ import type { MapGroup } from "./groups";
 import type { PrepData } from "./model";
 import { C9_PLAYERS, abilityName, mapName, pctOf, ptDate, ptDateTime, stageLabel } from "./model";
 import type { NotesState } from "./notes";
-import { buildSheet, placeLetters, type SheetBlock, type SheetCard, type SheetEntry } from "./sheet";
+import { buildSheet, leftOutWords, placeLetters, type SheetBlock, type SheetCard, type SheetEntry } from "./sheet";
 import { windowLabel } from "./windows";
 
 const GROUP_LABEL = (g: MapGroup, us: string): string =>
@@ -62,6 +62,11 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
           </fieldset>
         ) : null}
         <span className="small muted">Only the white page prints. Landscape, US Letter or A4.</span>
+        {leftOutWords(all.leftOut, mapName) ? (
+          <p className="sheet-tools__warn" role="status">
+            ⚠ {leftOutWords(all.leftOut, mapName)}
+          </p>
+        ) : null}
       </div>
 
       <article className="paper" aria-label="Match sheet as it prints">
