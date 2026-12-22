@@ -8,7 +8,8 @@
 //   node pipeline/backtest_match_prep.mjs [--out D:/Temp/backtest_match_prep.json]
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { isInside } from "./paths.mjs";
 import { fileURLToPath } from "node:url";
 import {
   TWENTY_FOUR_HOURS_MS,
@@ -255,11 +256,6 @@ export function computeMatchPrepBacktest({ games = [], series = [], vetoBySeries
   };
 }
 
-function isInside(child, parent) {
-  const norm = (p) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
-  const rel = relative(norm(parent), norm(child));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-}
 
 async function runCli() {
   const t0 = Date.now();

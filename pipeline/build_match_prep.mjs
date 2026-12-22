@@ -7,7 +7,8 @@
 //   --stage or --full-data is required; --them is required without --full-data.
 
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { isInside } from "./paths.mjs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { createZstdDecompress } from "node:zlib";
@@ -34,15 +35,6 @@ function isTruthyFlag(val) {
   return val === true || val === "True" || val === "true" || val === "1";
 }
 
-function normalizePathForCompare(p) {
-  const r = resolve(p);
-  return process.platform === "win32" ? r.toLowerCase() : r;
-}
-
-function isSameOrSubpath(child, parent) {
-  const rel = relative(normalizePathForCompare(parent), normalizePathForCompare(child));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-}
 
 async function readSeriesVetoFast(feedPath) {
   if (!feedPath || !existsSync(feedPath)) {
@@ -176,7 +168,7 @@ async function runCli() {
   if (!outDir) throw new Error("--out <dir> is required.");
 
   const absOut = resolve(outDir);
-  if (isSameOrSubpath(absOut, FORBIDDEN_WEB_DATA)) {
+  if (isInside(absOut, FORBIDDEN_WEB_DATA)) {
     throw new Error(`Refusing to write inside web/public/data: ${absOut}`);
   }
 

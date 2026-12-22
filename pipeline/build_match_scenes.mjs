@@ -9,7 +9,8 @@
 // times. Needs Node 24. No network calls. Uses the same per-series cache as the reminder candidates (pipeline/cache/reminders/).
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { isInside } from "./paths.mjs";
 import { fileURLToPath } from "node:url";
 import { asOfProblem } from "./reminders/aggregate.mjs";
 import { cachedSeries, firstOfEachGame, readCsv } from "./reminders/io.mjs";
@@ -23,10 +24,6 @@ const folder = (raw) => {
   const p = isAbsolute(raw) ? raw : resolve(REPO_ROOT, raw);
   if (!existsSync(p) || !statSync(p).isDirectory()) throw new Error(`folder not found: ${p}`);
   return p;
-};
-const inside = (child, parent) => {
-  const r = relative(parent, child);
-  return r === "" || (!r.startsWith("..") && !isAbsolute(r));
 };
 
 async function main() {
@@ -43,7 +40,7 @@ async function main() {
     else throw new Error(`unknown argument ${args[i]}`);
   }
   if (!data || !cands || !out || !metaDir) throw new Error("--data, --candidates, --meta-dir and --out are required");
-  if (inside(out, REPO_ROOT)) throw new Error(`Refusing to write inside the repository: ${out}`);
+  if (isInside(out, REPO_ROOT)) throw new Error(`Refusing to write inside the repository: ${out}`);
   const dir = folder(data);
   const asOfPath = join(dir, "asof.json");
   if (!existsSync(asOfPath)) throw new Error(`${dir} has no asof.json`);

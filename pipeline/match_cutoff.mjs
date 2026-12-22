@@ -19,7 +19,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { isInside } from "./paths.mjs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { createZstdDecompress } from "node:zlib";
@@ -173,17 +174,6 @@ async function readSeriesEndFromFeed(feedPath, validGameIds) {
   return extractSeriesEndFromEnvelopes(envelopes, validGameIds);
 }
 
-function normalizePathForCompare(p) {
-  const resolved = resolve(p);
-  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
-}
-
-function isSameOrSubpath(child, parent) {
-  const c = normalizePathForCompare(child);
-  const p = normalizePathForCompare(parent);
-  const rel = relative(p, c);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-}
 
 function assertSafeOutputDir(outDir, inputDir, repoRoot = REPO_ROOT) {
   if (!outDir || !String(outDir).trim()) {
@@ -193,10 +183,10 @@ function assertSafeOutputDir(outDir, inputDir, repoRoot = REPO_ROOT) {
   const absIn = resolve(inputDir);
   const absRepo = resolve(repoRoot);
 
-  if (isSameOrSubpath(absOut, absRepo)) {
+  if (isInside(absOut, absRepo)) {
     throw new Error(`Refusing to write as-of view inside the repository: ${absOut}`);
   }
-  if (isSameOrSubpath(absOut, absIn) || isSameOrSubpath(absIn, absOut)) {
+  if (isInside(absOut, absIn) || isInside(absIn, absOut)) {
     throw new Error(`Refusing to write as-of view inside or enclosing STL_DATA_DIR: ${absOut}`);
   }
 
