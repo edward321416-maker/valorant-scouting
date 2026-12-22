@@ -2,7 +2,7 @@
 //  - A note is built from the CURRENT habit every time it is approved; only the coach's own words carry over.
 //  - On load, saved notes are compared with the current habit list. Same habit, same numbers: kept as saved.
 //    Numbers changed: the coach's words stay, the approval goes. Habit gone: kept apart and never sent.
-import { approve, drillOrNull, newDraft, type CoachNote, type NoteEvidence } from "../reminders/approval.ts";
+import { approve, drillOrNull, isLive, newDraft, reopen, type CoachNote, type NoteEvidence } from "../reminders/approval.ts";
 import type { Side } from "../types.ts";
 
 /** coachText of the example notes that ?example=1 loads. Shown as "Example text" wherever the line appears. */
@@ -31,6 +31,9 @@ export function habitId(h: { player: { id: string }; map: string; side: Side; ab
 
 export const howOften = (h: { rounds_seen: number; eligible_rounds: number; games: number }) =>
   `${h.rounds_seen} of ${h.eligible_rounds} rounds, ${h.games} games`;
+
+/** The summary line a note carries, e.g. "9 of 20 rounds, 4 games · A Main". */
+export const summaryOf = (h: HabitLike) => `${howOften(h)} · ${h.area}`;
 
 export function evidenceOf(h: HabitLike, teamId: string): NoteEvidence {
   return {
@@ -69,7 +72,7 @@ export function draftFor(h: HabitLike, teamId: string, w: Words): CoachNote {
     playerName: h.player.name,
     ability: h.ability.name,
     evidence: evidenceOf(h, teamId),
-    evidenceSummary: `${howOften(h)} · ${h.area}`,
+    evidenceSummary: summaryOf(h),
     coachText: w.coachText ?? "",
     scrimDrill: drillOrNull(w.drill),
     reminderText: w.text,
@@ -103,7 +106,7 @@ export function sameHabit(n: CoachNote, h: HabitLike, teamId: string): boolean {
   const e = n.evidence;
   const now = evidenceOf(h, teamId);
   return (
-    e !== null && n.map === h.map && n.side === h.side && n.playerName === h.player.name && n.ability === h.ability.name &&
+    e !== null && n.evidenceSummary === summaryOf(h) && n.map === h.map && n.side === h.side && n.playerName === h.player.name && n.ability === h.ability.name &&
     e.playerId === now.playerId && e.agent === now.agent && e.slot === now.slot &&
     e.setupRoundsMatching === now.setupRoundsMatching && e.eligibleRounds === now.eligibleRounds &&
     e.setupArea === now.setupArea && e.setupWindowIndex === now.setupWindowIndex && sameSpot(e.spot, now.spot)
@@ -113,19 +116,25 @@ export function sameHabit(n: CoachNote, h: HabitLike, teamId: string): boolean {
 export interface Reconciled {
   /** Notes about habits on the page. */
   book: NoteBook;
-  /** Ids whose approval was dropped because the numbers changed since it was given. */
+  /** Ids whose approval was dropped because the numbers changed since it was given (and not approved again since). */
   changed: string[];
-  /** Notes about habits no longer on the page: never sent, kept only until the coach removes them. */
+  /** Notes about habits no longer on the page: never sent, never approved, kept only until the coach removes them. */
   gone: NoteBook;
 }
 
-export function reconcile(saved: NoteBook, habits: readonly HabitLike[], teamId: string): Reconciled {
+/**
+ * `savedChanged`: the ids saved as "numbers changed" last time. They stay while the note is on the page and not
+ * approved, so the notice survives saves of other notes.
+ */
+export function reconcile(saved: NoteBook, habits: readonly HabitLike[], teamId: string, savedChanged: readonly string[] = []): Reconciled {
   const byId = new Map(habits.map((h) => [habitId(h), h]));
   const out: Reconciled = { book: {}, changed: [], gone: {} };
+  // A vanished note loses its approval at once, so it can never count against the coach's current approvals.
+  const setGone = (id: string, n: CoachNote) => (out.gone[id] = n.status === "draft" ? n : reopen(n));
   for (const [id, n] of Object.entries(saved)) {
     const h = byId.get(id);
     if (!h || n.id !== id) {
-      out.gone[id] = n;
+      setGone(id, n);
       continue;
     }
     if (sameHabit(n, h, teamId)) {
@@ -136,10 +145,16 @@ export function reconcile(saved: NoteBook, habits: readonly HabitLike[], teamId:
     try {
       out.book[id] = draftFor(h, teamId, { text: n.reminderText, forPlayer: n.forPlayer, drill: n.scrimDrill, coachText: n.coachText });
     } catch {
-      out.gone[id] = n; // the habit itself cannot carry a note: never sent
+      setGone(id, n); // the habit itself cannot carry a note: never sent
       continue;
     }
     if (n.status === "approved") out.changed.push(id);
   }
+  for (const id of savedChanged) {
+    if (out.book[id] && !isLive(out.book[id]) && !out.changed.includes(id)) out.changed.push(id);
+  }
   return out;
 }
+
+/** How many notes "Clear all notes" removes: the ones on the page and the ones about vanished habits. */
+export const countNotes = (book: NoteBook, gone: NoteBook) => Object.keys(book).length + Object.keys(gone).length;

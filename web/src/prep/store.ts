@@ -18,13 +18,16 @@ export interface StorageLike {
 
 export const storeKey = (matchId: string, opponentTeamId: string) => `c9prep.notes.v${STORE_VERSION}:${matchId}:${opponentTeamId}`;
 
-/** What is kept: the notes, and per Cloud9 player what their last copied link carried. */
+/** What is kept: the notes, per Cloud9 player what their last copied link carried, and the notes whose numbers changed. */
 export interface Saved {
   notes: Record<string, CoachNote>;
   copied: Record<string, string>;
+  /** Ids whose approval was dropped because the habit's numbers changed. Optional: older entries have none. */
+  changed?: string[];
 }
 
 export interface Loaded extends Saved {
+  changed: string[];
   /** Saved notes that failed the checks and were left out. */
   unreadable: number;
   /** True when the whole saved entry could not be read (bad JSON, wrong version). */
@@ -88,7 +91,7 @@ export function readNote(v: unknown, opponentTeamId: string): CoachNote | null {
 }
 
 export function loadSaved(storage: StorageLike | null, key: string, opponentTeamId: string): Loaded {
-  const empty: Loaded = { notes: {}, copied: {}, unreadable: 0, broken: false };
+  const empty: Loaded = { notes: {}, copied: {}, changed: [], unreadable: 0, broken: false };
   if (!storage) return empty;
   let raw: string | null;
   try {
@@ -105,7 +108,7 @@ export function loadSaved(storage: StorageLike | null, key: string, opponentTeam
     return { ...empty, broken: true };
   }
   if (!isObj(v) || v.version !== STORE_VERSION || !Array.isArray(v.notes)) return { ...empty, broken: true };
-  const out: Loaded = { ...empty };
+  const out: Loaded = { ...empty, notes: {}, copied: {}, changed: [] };
   const perPlayerMap = new Map<string, number>();
   for (const item of v.notes) {
     let n = readNote(item, opponentTeamId);
@@ -122,6 +125,9 @@ export function loadSaved(storage: StorageLike | null, key: string, opponentTeam
     }
     out.notes[n.id] = n;
   }
+  if (Array.isArray(v.changed)) {
+    for (const id of v.changed) if (typeof id === "string" && id.length <= 200 && out.notes[id] && !out.changed.includes(id)) out.changed.push(id);
+  }
   if (isObj(v.copied)) {
     for (const [p, s] of Object.entries(v.copied)) if (typeof s === "string" && s.length <= MAX_SIG_CHARS && p.length <= 60) out.copied[p] = s;
   }
@@ -136,7 +142,8 @@ export function saveSaved(storage: StorageLike | null, key: string, s: Saved): b
   if (!storage) return false;
   if (Object.keys(s.notes).length === 0 && Object.keys(s.copied).length === 0) return clearSaved(storage, key);
   try {
-    storage.setItem(key, JSON.stringify({ version: STORE_VERSION, notes: Object.values(s.notes), copied: s.copied }));
+    const changed = (s.changed ?? []).filter((id) => s.notes[id]);
+    storage.setItem(key, JSON.stringify({ version: STORE_VERSION, notes: Object.values(s.notes), copied: s.copied, ...(changed.length ? { changed } : {}) }));
     return true;
   } catch {
     return false;

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { approve, isLive, playerView, reopen, type PlayerReminder } from "../reminders/approval";
 import type { Habit } from "./model";
 import { signature } from "./link";
-import { EXAMPLE_MARK, approveHabit, draftFor, reconcile, type NoteBook } from "./noteSync";
+import { EXAMPLE_MARK, approveHabit, countNotes, draftFor, reconcile, type NoteBook } from "./noteSync";
 import { canWrite, clearSaved, loadSaved, saveSaved, type StorageLike } from "./store";
 
 export const REVIEWER = "Coach";
@@ -35,6 +35,8 @@ export interface NotesState {
   numbersChanged: (id: string) => boolean;
   /** Saved notes about habits no longer on the page. Never sent. */
   goneCount: number;
+  /** Every saved note "Clear all notes" removes, including the ones about vanished habits. */
+  noteCount: number;
   removeGone: () => void;
   save: SaveState;
   clearAll: () => void;
@@ -53,7 +55,7 @@ export function useNotes(
   const [first] = useState(() => {
     if (persist) {
       const l = loadSaved(persist.storage, persist.key, teamId);
-      const r = reconcile(l.notes, habits, teamId);
+      const r = reconcile(l.notes, habits, teamId, l.changed);
       return { book: r.book, gone: r.gone, changed: r.changed, copied: l.copied, unreadable: l.unreadable, broken: l.broken };
     }
     const b: NoteBook = {};
@@ -65,16 +67,17 @@ export function useNotes(
   });
   const [book, setBook] = useState<NoteBook>(first.book);
   const [gone, setGone] = useState<NoteBook>(first.gone);
-  const [changed, setChanged] = useState<ReadonlySet<string>>(() => new Set(first.changed));
+  const [firstChanged] = useState<ReadonlySet<string>>(() => new Set(first.changed));
+  const [changed, setChanged] = useState<ReadonlySet<string>>(firstChanged);
   const [copied, setCopied] = useState<Record<string, string>>(first.copied);
   const [stored, setStored] = useState(() => canWrite(persist?.storage ?? null));
 
   // Save after every change (not on load, so a damaged entry stays until the coach changes something). Notes about
   // habits that are gone are saved too, until the coach removes them. Nothing left removes the entry.
   useEffect(() => {
-    if (!persist || (book === first.book && copied === first.copied && gone === first.gone)) return;
-    setStored(saveSaved(persist.storage, persist.key, { notes: { ...gone, ...book }, copied }));
-  }, [book, copied, gone, persist]);
+    if (!persist || (book === first.book && copied === first.copied && gone === first.gone && changed === firstChanged)) return;
+    setStored(saveSaved(persist.storage, persist.key, { notes: { ...gone, ...book }, copied, changed: [...changed] }));
+  }, [book, copied, gone, changed, persist]);
 
   const approveFor = useCallback(
     (h: Habit, text: string, player: string, drill: string | null = null): string | null => {
@@ -106,6 +109,7 @@ export function useNotes(
     live: (id) => !!book[id] && isLive(book[id]),
     numbersChanged: (id) => changed.has(id) && !!book[id] && !isLive(book[id]),
     goneCount: Object.keys(gone).length,
+    noteCount: countNotes(book, gone),
     removeGone: () => setGone({}),
     save: !persist
       ? { mode: "example" }

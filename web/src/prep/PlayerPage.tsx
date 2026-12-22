@@ -156,7 +156,7 @@ export function CopyLink({ d, notes, player, compact }: { d: PrepData; notes: No
 /** A quiet "Clear all notes" that asks a second time on the page itself. */
 export function ClearNotes({ notes }: { notes: NotesState }) {
   const [asking, setAsking] = useState(false);
-  const n = Object.keys(notes.book).length;
+  const n = notes.noteCount; // the notes on the page and the ones about vanished habits: clearing removes both
   if (notes.save.mode === "example" || n === 0) return null;
   return asking ? (
     <span className="clear">
