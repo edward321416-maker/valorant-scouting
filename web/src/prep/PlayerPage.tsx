@@ -7,11 +7,12 @@ import type { PrepAssets } from "./assets";
 import { DISCORD_LIMIT, encodeLink, makePayload } from "./link";
 import { SpotMap } from "./MapView";
 import type { PrepData } from "./model";
-import { C9_PLAYERS, WINDOW_SETUP, abilityName, mapName } from "./model";
+import { C9_PLAYERS, abilityName, mapName } from "./model";
+import { windowLabel } from "./windows";
 import type { NotesState } from "./notes";
 
 const whenWords = (side: string, w: number | null, them: string) =>
-  `${side === "attack" ? `You defend, ${them} attack` : `You attack, ${them} defend`}${w === null ? "" : ` · ${w === WINDOW_SETUP ? "before the round" : "early in the round"}`}`;
+  `${side === "attack" ? `You defend, ${them} attack` : `You attack, ${them} defend`}${windowLabel(w) ? ` · ${windowLabel(w)!.toLowerCase()}` : ""}`;
 
 export function PlayerSheet(p: {
   player: string;

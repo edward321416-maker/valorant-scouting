@@ -2,6 +2,7 @@
 // Every number on the page comes from the files; none is written here (thresholds come from each file's config).
 import type { Side } from "../types";
 import { title } from "../data";
+import { SETUP_LABEL, WINDOW_LABELS, WINDOW_SETUP, windowLabel } from "./windows";
 
 export interface TeamSide {
   maps: number;
@@ -178,19 +179,17 @@ export function ptDateTime(iso: string): string {
 
 export const isThin = (m: PrepMap) => m.tags.includes("thin_evidence");
 
-export const WINDOW_SETUP = 4;
+export { WINDOW_SETUP };
 export const isSetup = (h: { window: { index: number } }) => h.window.index === WINDOW_SETUP;
 export type Win = "setup" | "early";
 export const winOf = (h: { window: { index: number } }): Win => (isSetup(h) ? "setup" : "early");
 
-/** The same words on the coach's page and the player's: a link cannot carry the window length. */
-export const earlyLabel = (_d?: PrepData) => "Early in the round";
-/** "The first 20 seconds of the round", with the length taken from the data; for hover hints on the coach's page. */
-export function earlyHint(d: PrepData): string | undefined {
-  const w = d.cands.candidates.find((h) => !isSetup(h))?.window;
-  return w?.to_s !== undefined ? `The first ${w.to_s - (w.from_s ?? 0)} seconds of the round` : undefined;
+/** "First 20 seconds": the name of the timed window the early habits are in (index 0 in this data). */
+export function earlyLabel(d: PrepData): string {
+  const i = d.cands.candidates.find((h) => !isSetup(h))?.window.index ?? 0;
+  return windowLabel(i) ?? WINDOW_LABELS[0];
 }
-export const winLabel = (w: Win, d: PrepData) => (w === "setup" ? "Before the round" : earlyLabel(d));
+export const winLabel = (w: Win, d: PrepData) => (w === "setup" ? SETUP_LABEL : earlyLabel(d));
 
 export function habitId(h: { player: { id: string }; map: string; side: Side; ability: { key: string }; area: string; window: { index: number } }) {
   return `${h.player.id}|${h.map}|${h.side}|${h.ability.key}|${h.area}|${h.window.index}`;

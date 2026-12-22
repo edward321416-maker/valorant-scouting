@@ -139,10 +139,14 @@ export function checkPayload(v: unknown): LinkPayload | null {
 /** Reads a hash such as "#p=1.xxxx". Returns the payload or the one plain error message. */
 export async function decodeLink(hash: string): Promise<{ ok: true; payload: LinkPayload } | { ok: false; error: string }> {
   const bad = { ok: false as const, error: DAMAGED };
-  if (hash.length > MAX_LINK_CHARS || !hash.startsWith("#p=")) return bad;
+  if (!hash.startsWith("#p=")) return bad;
   const dot = hash.indexOf(".");
   if (dot < 0 || hash.slice(3, dot) !== String(LINK_VERSION)) return bad;
-  const bytes = fromB64url(hash.slice(dot + 1));
+  // Chat apps often stick a character to the end of a link (".", ")", ">", "%20..."). Read only the leading run of
+  // base64url characters and ignore the rest; a link cut short still fails when it is unpacked or checked.
+  const body = /^[A-Za-z0-9_-]*/.exec(hash.slice(dot + 1))![0];
+  if (body.length > MAX_LINK_CHARS) return bad;
+  const bytes = fromB64url(body);
   if (!bytes || bytes.length === 0) return bad;
   let json: Uint8Array | null;
   try {

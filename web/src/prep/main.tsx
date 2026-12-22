@@ -7,7 +7,7 @@ import { usePrepAssets } from "./assets";
 import { AfterMatch } from "./AfterMatch";
 import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
-import { C9_PLAYERS, earlyHint, habitId, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
+import { C9_PLAYERS, habitId, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
 import { LinkPage } from "./LinkPage";
 import { useNotes, type NotesState } from "./notes";
 import { Panel } from "./Panel";
@@ -204,7 +204,6 @@ function Prep({ d }: { d: PrepData }) {
                     role="radio"
                     aria-checked={win === w}
                     className={win === w ? "on" : ""}
-                    title={w === "early" ? earlyHint(d) : undefined}
                     onClick={() => (setWin(w), setOpenId(null))}
                   >
                     {winLabel(w, d)} <span className="muted">{count(side, w)}</span>

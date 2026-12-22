@@ -60,6 +60,20 @@ test("a cut-off link is refused with the plain message", async () => {
   }
 });
 
+test("characters a chat app adds after the link are ignored", async () => {
+  const p = good();
+  const link = await encodeLink(p);
+  for (const tail of [".", ")", ">", "%20hi", "). Thanks!", "\u200b"]) {
+    const r = await decodeLink(link + tail);
+    assert.ok(r.ok, JSON.stringify(tail));
+    assert.deepEqual(r.ok && r.payload, p);
+  }
+  // A link cut short still fails, with or without something stuck to its end.
+  for (const cut of [link.slice(0, -5), link.slice(0, -5) + ".", link.slice(0, -1) + ")"]) {
+    assert.deepEqual(await decodeLink(cut), { ok: false, error: DAMAGED }, cut.slice(-8));
+  }
+});
+
 test("a damaged link is refused", async () => {
   const link = await encodeLink(good());
   const flipped = link.slice(0, 20) + (link[20] === "A" ? "B" : "A") + link.slice(21);

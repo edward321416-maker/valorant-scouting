@@ -1,7 +1,8 @@
 // After the match: our suggestion next to what happened, misses first. A separate view, not part of the preparation.
 import { title } from "../data";
 import type { PrepData } from "./model";
-import { CLASS_LABEL, WINDOW_SETUP, abilityName, earlyLabel } from "./model";
+import { CLASS_LABEL, abilityName, earlyLabel } from "./model";
+import { windowLabel } from "./windows";
 
 export function AfterMatch({ d }: { d: PrepData }) {
   const { prep, outcome, remOutcome } = d;
@@ -118,7 +119,7 @@ export function AfterMatch({ d }: { d: PrepData }) {
                   <td>
                     {r.player.name} · {abilityName(r.ability.name)}{" "}
                     <span className="muted small">
-                      {title(r.map)}, {r.area}, {r.window.index === WINDOW_SETUP ? "before the round" : earlyLabel(d).toLowerCase()}
+                      {title(r.map)}, {r.area}, {(windowLabel(r.window.index) ?? earlyLabel(d)).toLowerCase()}
                     </span>
                   </td>
                   <td className="num">{Math.round(r.old_rate * 100)}%</td>
