@@ -1,0 +1,89 @@
+// Label placement for the minimap: every label stays inside the frame and never covers another label, a marker
+// or a fixed obstacle (site letters). Greedy: labels are placed in priority order, each at the nearest free spot
+// on rings around its marker; a label away from its marker gets a leader line. Pure, so it can be tested.
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface Mark {
+  id: string;
+  x: number; // marker center, px
+  y: number;
+  r: number; // marker radius, px
+  label: { w: number; h: number } | null; // null: unlabelled marker (still an obstacle)
+}
+export interface Placed {
+  box: Box;
+  leader: boolean;
+  /** true only when no free spot existed; the page then reports it (it should never happen). */
+  forced: boolean;
+}
+
+const RINGS = [0, 8, 18, 30, 44, 60, 80, 104, 132, 164, 200, 240, 290];
+// Right and left first (labels read best beside a marker), then the diagonals, then above and below.
+const ANGLES = [0, 180, 330, 30, 210, 150, 300, 60, 240, 120, 270, 90, 345, 15, 195, 165];
+
+export const overlaps = (a: Box, b: Box, gap = 0) =>
+  a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+
+const markBox = (m: Mark): Box => ({ x: m.x - m.r, y: m.y - m.r, w: 2 * m.r, h: 2 * m.r });
+
+/** Does the segment from p to q pass through the circle (c, r)? */
+function segHitsCircle(px: number, py: number, qx: number, qy: number, cx: number, cy: number, r: number) {
+  const dx = qx - px;
+  const dy = qy - py;
+  const len2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((cx - px) * dx + (cy - py) * dy) / len2));
+  const x = px + t * dx - cx;
+  const y = py + t * dy - cy;
+  return x * x + y * y < r * r;
+}
+
+export function placeLabels(size: number, marks: Mark[], obstacles: Box[] = [], pad = 3, gap = 2): Record<string, Placed> {
+  const fixed = [...marks.map(markBox), ...obstacles];
+  const placed: Box[] = [];
+  const out: Record<string, Placed> = {};
+  for (const m of marks) {
+    if (!m.label) continue;
+    const { w, h } = m.label;
+    let best: { box: Box; cost: number; d: number } | null = null;
+    for (const d of RINGS) {
+      for (let k = 0; k < ANGLES.length; k++) {
+        const a = (ANGLES[k] * Math.PI) / 180;
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
+        const ax = m.x + cos * (m.r + 3 + d);
+        const ay = m.y + sin * (m.r + 3 + d);
+        const box = { x: ax - (w * (1 - cos)) / 2, y: ay - (h * (1 - sin)) / 2, w, h };
+        if (box.x < pad || box.y < pad || box.x + w > size - pad || box.y + h > size - pad) continue;
+        if (fixed.some((f) => overlaps(box, f, gap)) || placed.some((p) => overlaps(box, p, gap))) continue;
+        let cost = d + k * 0.5;
+        if (d > 0) {
+          // a leader line through another marker is confusing: avoid it when there is a choice
+          const cx = box.x + w / 2;
+          const cy = box.y + h / 2;
+          if (marks.some((o) => o !== m && segHitsCircle(m.x, m.y, cx, cy, o.x, o.y, o.r + 2))) cost += 40;
+        }
+        if (!best || cost < best.cost) best = { box, cost, d };
+      }
+      if (best && best.cost < d + 40) break; // nothing on a farther ring can be cheaper
+    }
+    if (best) {
+      placed.push(best.box);
+      out[m.id] = { box: best.box, leader: best.d > 0, forced: false };
+    } else {
+      const box = { x: Math.min(Math.max(pad, m.x + m.r + 3), size - pad - w), y: Math.min(Math.max(pad, m.y - h / 2), size - pad - h), w, h };
+      placed.push(box);
+      out[m.id] = { box, leader: false, forced: true };
+    }
+  }
+  return out;
+}
+
+/** Nearest point of a box to (x, y): where a leader line ends. */
+export function nearestOnBox(b: Box, x: number, y: number) {
+  return { x: Math.max(b.x, Math.min(x, b.x + b.w)), y: Math.max(b.y, Math.min(y, b.y + b.h)) };
+}

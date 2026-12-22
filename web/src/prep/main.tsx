@@ -1,42 +1,28 @@
-import { StrictMode, useEffect, useMemo, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles.css";
 import "./prep.css";
 import type { Side } from "../types";
-import { useGameAssets } from "../data";
-import { loadPrep, habitId, type Habit, type PrepData } from "./model";
+import { usePrepAssets } from "./assets";
+import { AfterMatch } from "./AfterMatch";
+import { MapView } from "./MapView";
+import type { Habit, PrepData, Win } from "./model";
+import { C9_PLAYERS, habitId, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
 import { useNotes } from "./notes";
-import { PlayerPage } from "./parts";
-import { ViewA, ViewB, ViewC, type ViewProps } from "./views";
+import { Panel } from "./Panel";
+import { PlayerPage } from "./PlayerPage";
+import { Rail } from "./Rail";
 
-type View = "a" | "b" | "c";
-const VIEWS: { id: View; label: string }[] = [
-  { id: "a", label: "A · One-page briefing" },
-  { id: "b", label: "B · Three steps" },
-  { id: "c", label: "C · Map first" },
-];
-
-function readUrl() {
-  const p = new URLSearchParams(window.location.search);
-  const v = p.get("view");
-  return {
-    view: (v === "b" || v === "c" ? v : "a") as View,
-    player: p.get("player"),
-    map: p.get("map"),
-    example: p.get("example") === "1",
-  };
-}
-
-// Example coach lines, used only with ?example=1 so the player page can be shown. Marked "Example text" on screen.
+// Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
 const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string }[] = [
   {
     match: (h) => h.map === "lotus" && h.player.name === "skuba" && h.ability.key === "snake-bite",
-    text: "Defending A: skuba Snake Bites out of A Lobby in the first 20 s. Don't hold the first contact spot.",
+    text: "Defending A: skuba Snake Bites out of A Lobby early. Don't hold the first contact spot.",
     player: "Xeppaa",
   },
   {
     match: (h) => h.map === "lotus" && h.player.name === "mada" && h.ability.name === "Paint Shells",
-    text: "Attacking A Main: mada throws Paint Shells there early. Don't stack the door in the first 20 s.",
+    text: "Attacking A Main: mada throws Paint Shells there early. Don't stack the door.",
     player: "OXY",
   },
   {
@@ -46,96 +32,202 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string }[]
   },
 ];
 
+type Url = { map: string | null; side: Side; win: Win | null; habit: string | null; player: string | null; after: boolean; example: boolean };
+function readUrl(): Url {
+  const p = new URLSearchParams(window.location.search);
+  return {
+    map: p.get("map"),
+    side: p.get("side") === "defense" ? "defense" : "attack",
+    win: p.get("win") === "early" ? "early" : p.get("win") === "setup" ? "setup" : null,
+    habit: p.get("habit"),
+    player: p.get("player"),
+    after: p.get("view") === "after",
+    example: p.get("example") === "1",
+  };
+}
+
 function Prep({ d }: { d: PrepData }) {
-  const url = readUrl();
-  const assets = useGameAssets();
+  const url = useMemo(readUrl, []);
+  const assets = usePrepAssets();
   const seed = useMemo(
-    () =>
-      url.example
-        ? EXAMPLES.flatMap((e) => {
-            const h = d.cands.candidates.find(e.match);
-            return h ? [{ habit: h, text: e.text, player: e.player }] : [];
-          })
-        : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    () => (url.example ? EXAMPLES.flatMap((e) => d.cands.candidates.filter(e.match).map((h) => ({ habit: h, text: e.text, player: e.player }))) : []),
+    [url.example, d],
   );
   const notes = useNotes(d.cands.team_id, seed);
-  const [view, setView] = useState<View>(url.view);
-  const [pool, setPool] = useState<string[]>(d.prep.pool.maps);
-  const firstPractice = d.prep.orders.practice_order[0]?.map ?? d.prep.maps[0].map;
-  const [map, setMap] = useState<string>(url.map ?? firstPractice);
-  const [side, setSide] = useState<Side>("attack");
-  const [open, setOpen] = useState<string | null>(null);
+  const them = d.prep.teams.them.name;
+  const first = d.prep.orders.practice_order[0]?.map ?? d.prep.maps[0].map;
+  const [map, setMapRaw] = useState(url.map && d.prep.maps.some((m) => m.map === url.map) ? url.map : first);
+  const [side, setSide] = useState<Side>(url.side);
+  const busiest = (m: string, s: Side): Win => {
+    const own = (w: Win) => habitsFor(d, m, s, w).filter((h) => h.kind !== "common").length;
+    return own("early") > own("setup") ? "early" : "setup";
+  };
+  const [win, setWin] = useState<Win>(url.win ?? busiest(map, side));
+  const [openId, setOpenId] = useState<string | null>(url.habit);
+  const [hoverId, setHover] = useState<string | null>(null);
   const [showCommon, setShowCommon] = useState(false);
   const [player, setPlayer] = useState<string | null>(url.player);
+  const [after, setAfter] = useState(url.after);
+
+  const setMap = (m: string) => {
+    setMapRaw(m);
+    setOpenId(null);
+    // Land on something to look at: keep side and time unless they are empty on the new map.
+    if (habitsFor(d, m, side, win).length === 0) {
+      const opts = (["attack", "defense"] as Side[]).flatMap((s) => (["setup", "early"] as Win[]).map((w) => ({ s, w, n: habitsFor(d, m, s, w).length })));
+      const best = opts.sort((a, b) => b.n - a.n)[0];
+      if (best.n > 0) {
+        setSide(best.s);
+        setWin(best.w);
+      }
+    }
+  };
 
   useEffect(() => {
     const p = new URLSearchParams();
-    p.set("view", view);
+    if (map !== first) p.set("map", map);
+    if (side !== "attack") p.set("side", side);
+    p.set("win", win);
+    if (openId) p.set("habit", openId);
     if (player) p.set("player", player);
-    if (map !== firstPractice) p.set("map", map);
+    if (after) p.set("view", "after");
     if (url.example) p.set("example", "1");
     window.history.replaceState(null, "", `?${p.toString()}`);
-  }, [view, player, map, firstPractice, url.example]);
+  }, [map, side, win, openId, player, after, first, url.example]);
 
-  const habits = d.cands.candidates;
-  const openHabit = open ? habits.find((h) => habitId(h) === open) ?? null : null;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (openId) setOpenId(null);
+      else if (player) setPlayer(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openId, player]);
+
+  const m = d.prep.maps.find((x) => x.map === map)!;
+  const list = habitsFor(d, map, side, win);
+  const open = openId ? (d.cands.candidates.find((h) => habitId(h) === openId) ?? null) : null;
+  const mapHabits = d.cands.candidates.filter((h) => h.map === map);
+  const emptyWhy = mapHabits.length === 0 ? noHabitsWhy(m, d) : null;
+  const count = (s: Side, w: Win) => habitsFor(d, map, s, w).length;
+  const approvedFor = useCallback((id: string) => (notes.live(id) ? notes.book[id].forPlayer : null), [notes]);
+  const openHabit = (id: string | null) => {
+    setOpenId(id);
+    const h = id ? d.cands.candidates.find((x) => habitId(x) === id) : null;
+    if (h) {
+      setSide(h.side);
+      setWin(winOf(h));
+    }
+  };
 
   if (player) {
     return (
-      <div className="app app--pp">
-        <PlayerPage d={d} notes={notes} player={player} map={map} setMap={setMap} onBack={() => setPlayer(null)} />
+      <div className="prep prep--player">
+        <PlayerPage d={d} notes={notes} assets={assets} player={player} map={map} setMap={setMapRaw} onBack={() => setPlayer(null)} />
         <Footer />
       </div>
     );
   }
 
-  const props: ViewProps = {
-    d,
-    assets,
-    notes,
-    pool,
-    setPool,
-    map,
-    setMap: (m) => {
-      setMap(m);
-      setOpen(null);
-    },
-    side,
-    setSide: (s) => {
-      setSide(s);
-      setOpen(null);
-    },
-    open: openHabit,
-    setOpen,
-    showCommon,
-    setShowCommon,
-    openPlayer: setPlayer,
-  };
-
   return (
-    <div className={`app app--prep app--${view}`}>
-      <header className="topbar">
-        <a className="brand" href="/" title="All teams">
+    <div className="prep">
+      <header className="hd">
+        <a className="hd__brand" href="/" aria-label="Opponent Scout: all teams">
           <span className="brand__mark" aria-hidden />
-          Opponent Scout
         </a>
-        <nav className="segmented viewswitch" aria-label="Draft direction">
-          {VIEWS.map((v) => (
-            <button key={v.id} className={view === v.id ? "on" : ""} aria-pressed={view === v.id} onClick={() => setView(v.id)}>
-              {v.label}
-            </button>
-          ))}
-        </nav>
-        <span className="badge">Screen draft</span>
-        {view === "a" ? (
-          <button className="ghost ghost--inline" onClick={() => window.print()}>
-            Print one sheet
+        <div className="hd__title">
+          <h1>
+            {d.prep.teams.us.name} <span className="muted">vs</span> {them} <span className="hd__stage">{d.cands.context.stage}</span>
+          </h1>
+          <p>
+            <b>Only matches finished before this one</b> <span className="muted">(before {ptDateTime(d.prep.as_of.cutoff_utc)} PT)</span> ·{" "}
+            {d.prep.teams.us.name} {d.prep.teams.us.total_maps_before_cutoff} maps, {them} {d.prep.teams.them.total_maps_before_cutoff} maps
+          </p>
+        </div>
+        <div className="segmented hd__view" role="radiogroup" aria-label="View">
+          <button role="radio" aria-checked={!after} className={!after ? "on" : ""} onClick={() => setAfter(false)}>
+            Preparation
           </button>
-        ) : null}
+          <button role="radio" aria-checked={after} className={after ? "on" : ""} onClick={() => setAfter(true)}>
+            After the match
+          </button>
+        </div>
+        <nav className="hd__players" aria-label="Player pages">
+          {C9_PLAYERS.map((pl) => {
+            const n = notes.remindersFor(pl).length;
+            return (
+              <button key={pl} className="chip-btn" onClick={() => setPlayer(pl)} title={`Open ${pl}'s page: ${n} approved`}>
+                {pl} <span className={n ? "chip-btn__n" : "muted"}>{n}</span>
+              </button>
+            );
+          })}
+        </nav>
       </header>
-      {view === "a" ? <ViewA {...props} /> : view === "b" ? <ViewB {...props} /> : <ViewC {...props} />}
+
+      {after ? (
+        <div className="after-wrap">
+          <AfterMatch d={d} />
+        </div>
+      ) : (
+        <div className="grid">
+          <Rail d={d} map={map} setMap={setMap} />
+          <section className="center" aria-label={`${mapName(map)} minimap`}>
+            <div className="tools">
+              <h2>{mapName(map)}</h2>
+              <div className="segmented" role="radiogroup" aria-label="Side">
+                {(["attack", "defense"] as Side[]).map((s) => (
+                  <button key={s} role="radio" aria-checked={side === s} className={side === s ? "on" : ""} onClick={() => (setSide(s), setOpenId(null))}>
+                    <i className={`sd sd--${s}`} /> {sideWords(s, them)} <span className="muted">{count(s, "setup") + count(s, "early")}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="segmented" role="radiogroup" aria-label="When">
+                {(["setup", "early"] as Win[]).map((w) => (
+                  <button key={w} role="radio" aria-checked={win === w} className={win === w ? "on" : ""} onClick={() => (setWin(w), setOpenId(null))}>
+                    {winLabel(w, d)} <span className="muted">{count(side, w)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <MapView
+              map={map}
+              habits={list}
+              assets={assets}
+              showCommon={showCommon}
+              openId={openId}
+              hoverId={hoverId}
+              setHover={setHover}
+              onOpen={openHabit}
+              approvedFor={approvedFor}
+              empty={emptyWhy}
+            />
+            <p className="caption">
+              <span>
+                <i className="key key--own" /> Their own <i className="key key--mixed" /> Partly theirs <i className="key key--unknown" /> Can't compare{" "}
+                <i className="key key--common" /> Common
+              </span>
+              <b>Where the player stood, not where the ability landed.</b>
+            </p>
+          </section>
+          <Panel
+            d={d}
+            m={m}
+            side={side}
+            win={win}
+            list={list}
+            open={open}
+            setOpen={openHabit}
+            hoverId={hoverId}
+            setHover={setHover}
+            showCommon={showCommon}
+            setShowCommon={setShowCommon}
+            notes={notes}
+            assets={assets}
+            emptyWhy={emptyWhy}
+          />
+        </div>
+      )}
       <Footer />
     </div>
   );
@@ -143,10 +235,10 @@ function Prep({ d }: { d: PrepData }) {
 
 function Footer() {
   return (
-    <footer className="footer muted small">
-      Match data: GRID hackathon dataset, as of the match cutoff. Game art: valorant-api.com. valorant-scouting isn't endorsed by Riot Games and
-      doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games,
-      and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+    <footer className="ft">
+      Match data: GRID hackathon dataset, as of the match cutoff. Game art and map callouts: valorant-api.com. valorant-scouting isn't endorsed by Riot Games
+      and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and
+      all associated properties are trademarks or registered trademarks of Riot Games, Inc.
     </footer>
   );
 }
@@ -157,8 +249,8 @@ function Root() {
   useEffect(() => {
     loadPrep().then(setD, (e: Error) => setErr(e.message));
   }, []);
-  if (err) return <p className="error app">Could not load data: {err}</p>;
-  if (!d) return <p className="muted loading app">Loading…</p>;
+  if (err) return <p className="ft">Could not load data: {err}</p>;
+  if (!d) return <p className="ft">Loading…</p>;
   return <Prep d={d} />;
 }
 

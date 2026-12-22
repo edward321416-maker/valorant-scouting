@@ -1,104 +1,17 @@
-// Coach notes for the drafts, kept in memory only. All approval rules live in ../reminders/approval.ts;
-// this hook only wires them to the screen. Where notes are saved is an open decision, so nothing is stored.
+// Coach notes, kept in memory in ONE plain object (note id -> CoachNote), so saving them later is a small step.
+// Where they are saved is the owner's decision; nothing is stored yet. All rules live in ../reminders/approval.ts.
 import { useCallback, useState } from "react";
-import { approve, edit, newDraft, playerView, reopen, type CoachNote, type NoteEvidence, type PlayerReminder } from "../reminders/approval";
+import { approve, edit, isLive, newDraft, playerView, reopen, type CoachNote, type PlayerReminder } from "../reminders/approval";
 import type { Habit } from "./model";
-import { habitId, howOften, windowWords } from "./model";
+import { habitId, howOften } from "./model";
 
 export const REVIEWER = "Coach";
+/** coachText of the example notes that ?example=1 loads. Shown as "Example text" wherever the line appears. */
+export const EXAMPLE_MARK = "Example written for the demo, not by a coach.";
 
-function evidenceOf(h: Habit, teamId: string): NoteEvidence {
-  return {
-    teamId,
-    map: h.map,
-    playerName: h.player.name,
-    ability: h.ability.name,
-    playerId: h.player.id,
-    agent: h.agent,
-    slot: h.ability.slot,
-    side: h.side,
-    totalCasts: null, // not in the candidate file: unknown, not zero
-    roundsWithCast: null,
-    eligibleRounds: h.eligible_rounds,
-    setupRoundsMatching: h.rounds_seen,
-    setupArea: h.area,
-    // approval.ts knows the four timed windows (0-3); the setup window (4) is outside them, so it stays unknown.
-    setupWindowIndex: h.window.index < 4 ? h.window.index : null,
-  };
-}
+export type NoteBook = Record<string, CoachNote>;
 
-export interface NotesState {
-  notes: Record<string, CoachNote>;
-  assign: Record<string, string>;
-  examples: Set<string>;
-  save: (h: Habit, text: string, player: string) => void;
-  approveFor: (h: Habit, text: string, player: string) => string | null;
-  withdraw: (id: string) => void;
-  remindersFor: (player: string, map?: string) => PlayerReminder[];
-  countFor: (player: string) => number;
-}
-
-export function useNotes(teamId: string, seed: { habit: Habit; text: string; player: string }[]): NotesState {
-  const [init] = useState(() => {
-    const notes: Record<string, CoachNote> = {};
-    const assign: Record<string, string> = {};
-    for (const s of seed) {
-      const id = habitId(s.habit);
-      notes[id] = approve(draftFor(s.habit, teamId, s.text), REVIEWER, new Date().toISOString());
-      assign[id] = s.player;
-    }
-    return { notes, assign, examples: new Set(Object.keys(notes)) };
-  });
-  const [notes, setNotes] = useState(init.notes);
-  const [assign, setAssign] = useState(init.assign);
-  const [examples, setExamples] = useState(init.examples);
-
-  const upsert = useCallback(
-    (h: Habit, text: string, player: string, andApprove: boolean): string | null => {
-      const id = habitId(h);
-      let n = notes[id] ?? draftFor(h, teamId, text);
-      try {
-        if (n.status === "rejected") n = reopen(n);
-        n = edit(n, { reminderText: text }); // a real change takes approval back
-        if (assign[id] !== player && n.status === "approved") n = reopen(n); // new target: approve again
-        if (andApprove) n = approve(n.status === "approved" ? reopen(n) : n, REVIEWER, new Date().toISOString());
-      } catch (e) {
-        return (e as Error).message;
-      }
-      if (n !== notes[id] && examples.has(id)) {
-        const next = new Set(examples);
-        next.delete(id);
-        setExamples(next);
-      }
-      setNotes({ ...notes, [id]: n });
-      setAssign({ ...assign, [id]: player });
-      return null;
-    },
-    [notes, assign, examples, teamId],
-  );
-
-  const remindersFor = useCallback(
-    (player: string, map?: string) =>
-      playerView(
-        Object.values(notes).filter((n) => assign[n.id] === player && (!map || n.map === map)),
-        { opponentTeamId: teamId },
-      ),
-    [notes, assign, teamId],
-  );
-
-  return {
-    notes,
-    assign,
-    examples,
-    save: (h, t, p) => void upsert(h, t, p, false),
-    approveFor: (h, t, p) => upsert(h, t, p, true),
-    withdraw: (id) => notes[id] && setNotes({ ...notes, [id]: reopen(notes[id]) }),
-    remindersFor,
-    countFor: (p) => remindersFor(p).length,
-  };
-}
-
-function draftFor(h: Habit, teamId: string, text: string): CoachNote {
+function draftFor(h: Habit, teamId: string, text: string, forPlayer: string): CoachNote {
   return newDraft({
     id: habitId(h),
     opponentTeamId: teamId,
@@ -106,17 +19,81 @@ function draftFor(h: Habit, teamId: string, text: string): CoachNote {
     side: h.side,
     playerName: h.player.name,
     ability: h.ability.name,
-    evidence: evidenceOf(h, teamId),
-    evidenceSummary: `${howOften(h)} · ${windowWords(h)} · ${h.area}`,
+    evidence: {
+      teamId,
+      map: h.map,
+      playerName: h.player.name,
+      ability: h.ability.name,
+      playerId: h.player.id,
+      agent: h.agent,
+      slot: h.ability.slot,
+      side: h.side,
+      totalCasts: null, // not in the candidate file: unknown, not zero
+      roundsWithCast: null,
+      eligibleRounds: h.eligible_rounds,
+      setupRoundsMatching: h.rounds_seen,
+      setupArea: h.area,
+      setupWindowIndex: h.window.index,
+      spot: h.spot ? { u: h.spot.u, v: h.spot.v } : null,
+    },
+    evidenceSummary: `${howOften(h)} · ${h.area}`,
     coachText: "",
     scrimDrill: null,
     reminderText: text,
+    forPlayer,
   });
 }
 
-/** Status shown to the coach. "stale" = approved once, then changed outside edit(); never reaches a player. */
-export function statusOf(n: CoachNote | undefined, visible: boolean): "none" | "draft" | "approved" | "stale" {
-  if (!n) return "none";
-  if (n.status === "approved") return visible ? "approved" : "stale";
-  return "draft";
+export interface NotesState {
+  book: NoteBook;
+  /** Approve the line for that player. Returns a plain error message, or null when it worked. */
+  approveFor: (h: Habit, text: string, player: string) => string | null;
+  withdraw: (id: string) => void;
+  remindersFor: (player: string, map?: string) => PlayerReminder[];
+  isExample: (id: string) => boolean;
+  live: (id: string) => boolean;
+}
+
+export function useNotes(teamId: string, seed: { habit: Habit; text: string; player: string }[]): NotesState {
+  const [book, setBook] = useState<NoteBook>(() => {
+    const b: NoteBook = {};
+    for (const s of seed) {
+      const n = newDraft({ ...draftFor(s.habit, teamId, s.text, s.player), coachText: EXAMPLE_MARK });
+      b[n.id] = approve(n, REVIEWER, new Date().toISOString(), Object.values(b));
+    }
+    return b;
+  });
+
+  const approveFor = useCallback(
+    (h: Habit, text: string, player: string): string | null => {
+      const id = habitId(h);
+      try {
+        let n = book[id] ?? draftFor(h, teamId, text, player);
+        if (n.status !== "draft") n = reopen(n); // approving again, or after a rejection
+        const before = n.reminderText;
+        n = edit(n, { reminderText: text, forPlayer: player });
+        if (n.reminderText !== before && n.coachText === EXAMPLE_MARK) n = edit(n, { coachText: "" }); // now the coach's own words
+        n = approve(n, REVIEWER, new Date().toISOString(), Object.values(book));
+        setBook({ ...book, [id]: n });
+        return null;
+      } catch (e) {
+        return (e as Error).message;
+      }
+    },
+    [book, teamId],
+  );
+
+  const remindersFor = useCallback(
+    (player: string, map?: string) => playerView(Object.values(book), { opponentTeamId: teamId, forPlayer: player }).filter((r) => !map || r.map === map),
+    [book, teamId],
+  );
+
+  return {
+    book,
+    approveFor,
+    withdraw: (id) => book[id] && setBook({ ...book, [id]: reopen(book[id]) }),
+    remindersFor,
+    isExample: (id) => book[id]?.coachText === EXAMPLE_MARK,
+    live: (id) => !!book[id] && isLive(book[id]),
+  };
 }
