@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { asOfProblem } from "./reminders/aggregate.mjs";
 import { aggregateGame } from "./reminders/backtest_setups.mjs";
 import { buildCandidates } from "./reminders/candidates.mjs";
-import { CACHE_VERSION, readCsv, readSeries } from "./reminders/io.mjs";
+import { CACHE_VERSION, firstOfEachGame, readCsv, readSeries } from "./reminders/io.mjs";
 import { loadMeta } from "./reminders/meta.mjs";
 import { buildOutcome } from "./reminders/outcome.mjs";
 
@@ -49,7 +49,9 @@ async function cachedSeries(dir, sr) {
 async function loadSeries(dir, wantIds, meta) {
   const series = readCsv(join(dir, "val", "series.csv"));
   const byId = new Map(series.map((s) => [s.series_id, s]));
-  const games = readCsv(join(dir, "meta", "games.csv")).filter((g) => g.title === "val" && g.session_valid === "True" && byId.has(g.series_id) && (!wantIds || wantIds.has(g.series_id)));
+  const { games, repeated } = firstOfEachGame(
+    readCsv(join(dir, "meta", "games.csv")).filter((g) => g.title === "val" && g.session_valid === "True" && byId.has(g.series_id) && (!wantIds || wantIds.has(g.series_id))),
+  );
   const rosterRows = readCsv(join(dir, "meta", "rosters.csv")).filter((r) => r.title === "val");
   const rosterByGame = new Map();
   const names = {};
@@ -77,7 +79,7 @@ async function loadSeries(dir, wantIds, meta) {
       }),
     });
   }
-  return { series: out, names };
+  return { series: out, names, repeated };
 }
 
 async function main() {
@@ -112,8 +114,8 @@ async function main() {
 
   if (!metaDir) throw new Error("--meta-dir (or VALORANT_API_DIR) is required: a folder with maps.json and agents.json from valorant-api.com. This script makes no network calls.");
   const meta = await loadMeta(folder(metaDir));
-  const { series, names } = await loadSeries(dir, null, meta);
-  console.log(`${series.length} series, ${series.reduce((a, s) => a + s.games.length, 0)} games read`);
+  const { series, names, repeated } = await loadSeries(dir, null, meta);
+  console.log(`${series.length} series, ${series.reduce((a, s) => a + s.games.length, 0)} games read, ${repeated} repeated game_id ${repeated === 1 ? "row" : "rows"} skipped`);
   await mkdir(out, { recursive: true });
   const files = new Map();
   for (const { team, file } of jobs) {

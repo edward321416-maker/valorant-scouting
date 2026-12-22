@@ -1,7 +1,7 @@
 // Run: node --test pipeline/reminders/io.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { locateCast } from "./io.mjs";
+import { firstOfEachGame, locateCast } from "./io.mjs";
 
 const S = 1000;
 // round 1: starts at 0, barrier drops at 30 s, won at 90 s; round 2: starts at 100, barrier drops at 130, won at 200; round 3 has no winner.
@@ -45,4 +45,18 @@ test("no winner recorded: in-round casts are kept up to 150 s as before, later o
   const open = [{ n: 1, fs: 0, fe: 30 * S, we: null }, { n: 2, fs: 300 * S, fe: 330 * S, we: 400 * S }];
   assert.deepEqual(locateCast(open, 120 * S), { n: 1, rel: 90, setup: false }); // as before
   assert.equal(locateCast(open, 250 * S), null); // 220 s into round 1, winner unknown
+});
+
+test("a repeated game_id row counts once and is reported", () => {
+  const rows = [
+    { game_id: "g1", map: "lotus" },
+    { game_id: "g2", map: "haven" },
+    { game_id: "g1", map: "lotus" },
+    { game_id: "g1", map: "bind" },
+  ];
+  const r = firstOfEachGame(rows);
+  assert.deepEqual(r.games.map((g) => g.game_id), ["g1", "g2"]);
+  assert.equal(r.games[0].map, "lotus"); // the first row wins
+  assert.equal(r.repeated, 2);
+  assert.deepEqual(firstOfEachGame([]), { games: [], repeated: 0 });
 });

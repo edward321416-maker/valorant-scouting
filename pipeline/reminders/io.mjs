@@ -13,6 +13,18 @@ export async function* lines(path) {
   for await (const line of rl) if (line) yield line;
 }
 
+/** Keeps the first row of each game_id, as the map calculation does with repeated_game_id. Returns how many it skipped. */
+export function firstOfEachGame(rows) {
+  const seen = new Set();
+  const games = [];
+  for (const g of rows) {
+    if (seen.has(g.game_id)) continue;
+    seen.add(g.game_id);
+    games.push(g);
+  }
+  return { games, repeated: rows.length - games.length };
+}
+
 export function readCsv(path) {
   const text = readFileSync(path, "utf8").replace(/\r/g, "");
   const rows = [];
