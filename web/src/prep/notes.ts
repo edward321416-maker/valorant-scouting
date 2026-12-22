@@ -2,10 +2,10 @@
 // (./store.ts). The example (?example=1) neither reads nor writes saved notes. All rules live in ../reminders/approval.ts;
 // how notes stay tied to the habits on the page lives in ./noteSync.ts.
 import { useCallback, useEffect, useState } from "react";
-import { approve, isLive, playerView, reopen, type PlayerReminder } from "../reminders/approval";
+import { approve, isLive, playerView, reopen, type NoteScene, type PlayerReminder } from "../reminders/approval";
 import type { Habit } from "./model";
 import { signature } from "./link";
-import { EXAMPLE_MARK, approveHabit, countNotes, draftFor, reconcile, type NoteBook } from "./noteSync";
+import { EXAMPLE_MARK, approveHabit, countNotes, draftFor, foldScenes, reconcile, type NoteBook, type SceneResolver } from "./noteSync";
 import { canWrite, clearSaved, loadSaved, saveSaved, type StorageLike } from "./store";
 
 export const REVIEWER = "Coach";
@@ -26,13 +26,15 @@ export type SaveState =
 export interface NotesState {
   book: NoteBook;
   /** Approve the line for that player. Returns a plain error message, or null when it worked. */
-  approveFor: (h: Habit, text: string, player: string, drill?: string | null) => string | null;
+  approveFor: (h: Habit, text: string, player: string, drill?: string | null, scene?: NoteScene | null) => string | null;
   withdraw: (id: string) => void;
   remindersFor: (player: string, map?: string) => PlayerReminder[];
   isExample: (id: string) => boolean;
   live: (id: string) => boolean;
   /** True when this habit's approval was dropped on load because its numbers changed since. */
   numbersChanged: (id: string) => boolean;
+  /** True when this habit's approval was dropped because a changed recording moved its scene. */
+  sceneMoved: (id: string) => boolean;
   /** Saved notes about habits no longer on the page. Never sent. */
   goneCount: number;
   /** Every saved note "Clear all notes" removes, including the ones about vanished habits. */
@@ -49,42 +51,56 @@ export interface NotesState {
 export function useNotes(
   teamId: string,
   habits: readonly Habit[],
-  seed: { habit: Habit; text: string; player: string; drill?: string | null }[],
+  seed: { habit: Habit; text: string; player: string; drill?: string | null; scene?: NoteScene | null }[],
   persist: Persist | null,
+  /** Where each note's scene is with the current recordings. Changes when a recording changes. */
+  resolve?: SceneResolver,
 ): NotesState {
   const [first] = useState(() => {
     if (persist) {
       const l = loadSaved(persist.storage, persist.key, teamId);
-      const r = reconcile(l.notes, habits, teamId, l.changed);
-      return { book: r.book, gone: r.gone, changed: r.changed, copied: l.copied, unreadable: l.unreadable, broken: l.broken };
+      const r = reconcile(l.notes, habits, teamId, l.changed, resolve, l.moved);
+      return { book: r.book, gone: r.gone, changed: r.changed, moved: r.moved, copied: l.copied, unreadable: l.unreadable, broken: l.broken };
     }
     const b: NoteBook = {};
     for (const s of seed) {
-      const n = draftFor(s.habit, teamId, { text: s.text, forPlayer: s.player, drill: s.drill ?? null, coachText: EXAMPLE_MARK });
+      const n = draftFor(s.habit, teamId, { text: s.text, forPlayer: s.player, drill: s.drill ?? null, coachText: EXAMPLE_MARK, scene: s.scene ?? null });
       b[n.id] = approve(n, REVIEWER, new Date().toISOString(), Object.values(b));
     }
-    return { book: b, gone: {} as NoteBook, changed: [] as string[], copied: {} as Record<string, string>, unreadable: 0, broken: false };
+    return { book: b, gone: {} as NoteBook, changed: [] as string[], moved: [] as string[], copied: {} as Record<string, string>, unreadable: 0, broken: false };
   });
   const [book, setBook] = useState<NoteBook>(first.book);
   const [gone, setGone] = useState<NoteBook>(first.gone);
   const [firstChanged] = useState<ReadonlySet<string>>(() => new Set(first.changed));
   const [changed, setChanged] = useState<ReadonlySet<string>>(firstChanged);
   const [copied, setCopied] = useState<Record<string, string>>(first.copied);
+  const [firstMoved] = useState<ReadonlySet<string>>(() => new Set(first.moved));
+  const [moved, setMoved] = useState<ReadonlySet<string>>(firstMoved);
+  const [firstResolve] = useState(() => resolve);
+
+  // A recording changed: scenes that moved take their approval back, like any other edit.
+  useEffect(() => {
+    if (!resolve || resolve === firstResolve) return;
+    const f = foldScenes(book, resolve);
+    if (f.book !== book) setBook(f.book);
+    if (f.moved.length) setMoved((m) => new Set([...m, ...f.moved]));
+  }, [resolve]); // only a changed recording folds
   const [stored, setStored] = useState(() => canWrite(persist?.storage ?? null));
 
   // Save after every change (not on load, so a damaged entry stays until the coach changes something). Notes about
   // habits that are gone are saved too, until the coach removes them. Nothing left removes the entry.
   useEffect(() => {
-    if (!persist || (book === first.book && copied === first.copied && gone === first.gone && changed === firstChanged)) return;
-    setStored(saveSaved(persist.storage, persist.key, { notes: { ...gone, ...book }, copied, changed: [...changed] }));
-  }, [book, copied, gone, changed, persist]);
+    if (!persist || (book === first.book && copied === first.copied && gone === first.gone && changed === firstChanged && moved === firstMoved)) return;
+    setStored(saveSaved(persist.storage, persist.key, { notes: { ...gone, ...book }, copied, changed: [...changed], moved: [...moved] }));
+  }, [book, copied, gone, changed, moved, persist]);
 
   const approveFor = useCallback(
-    (h: Habit, text: string, player: string, drill: string | null = null): string | null => {
+    (h: Habit, text: string, player: string, drill: string | null = null, scene: NoteScene | null = null): string | null => {
       try {
-        const n = approveHabit(book, h, teamId, { text, player, drill }, REVIEWER, new Date().toISOString());
+        const n = approveHabit(book, h, teamId, { text, player, drill, scene }, REVIEWER, new Date().toISOString());
         setBook({ ...book, [n.id]: n });
         setChanged((c) => (c.has(n.id) ? new Set([...c].filter((x) => x !== n.id)) : c));
+        setMoved((c) => (c.has(n.id) ? new Set([...c].filter((x) => x !== n.id)) : c));
         return null;
       } catch (e) {
         return (e as Error).message;
@@ -108,6 +124,7 @@ export function useNotes(
     isExample: (id) => book[id]?.coachText === EXAMPLE_MARK,
     live: (id) => !!book[id] && isLive(book[id]),
     numbersChanged: (id) => changed.has(id) && !!book[id] && !isLive(book[id]),
+    sceneMoved: (id) => moved.has(id) && !changed.has(id) && !!book[id] && !isLive(book[id]),
     goneCount: Object.keys(gone).length,
     noteCount: countNotes(book, gone),
     removeGone: () => setGone({}),
@@ -118,6 +135,7 @@ export function useNotes(
       setBook({});
       setGone({});
       setChanged(new Set());
+      setMoved(new Set());
       setCopied({});
       if (persist) clearSaved(persist.storage, persist.key);
     },

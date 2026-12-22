@@ -7,7 +7,7 @@ import { usePrepAssets } from "./assets";
 import { AfterMatch } from "./AfterMatch";
 import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
-import { C9_PLAYERS, habitId, stageLabel, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
+import { C9_PLAYERS, WINDOW_SETUP, habitId, isSetup, stageLabel, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
 import { LinkPage } from "./LinkPage";
 import { hashChangeNeedsReload } from "./link";
 import { useNotes, type NotesState } from "./notes";
@@ -17,24 +17,35 @@ import { Rail } from "./Rail";
 import { MatchSheet } from "./MatchSheet";
 import { landOnMap, landOnSide, startOf } from "./start";
 import { browserStorage, storeKey } from "./store";
+import { sameScene, type NoteScene } from "../reminders/approval";
+import type { SceneResolver } from "./noteSync";
+import { AddRecording } from "./AddRecording";
+import { BUILT_IN_RECORDINGS } from "./recordings";
+import { SceneViewer, matchOf, noteSceneOf, shortDay } from "./SceneViewer";
+import { clipOf, loadRecordings, recordingsKey, saveRecordings, scenesOf, type Recording } from "./scenes";
+import type { ScenesUi } from "./Panel";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
-const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; drill?: string }[] = [
+// `scene`: the round the example line points the player to (picked where the broadcast shows the habit).
+const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; drill?: string; scene?: { opponent: string; round: number } }[] = [
   {
     match: (h) => h.map === "lotus" && h.player.name === "skuba" && h.ability.key === "snake-bite",
     text: "Defending A: skuba Snake Bites out of A Lobby early. Don't hold the first contact spot.",
     player: "Xeppaa",
+    scene: { opponent: "MIBR", round: 4 },
   },
   {
     match: (h) => h.map === "lotus" && h.player.name === "mada" && h.ability.name === "Paint Shells",
     text: "Attacking A Main: mada throws Paint Shells there early. Don't stack the door.",
     player: "OXY",
     drill: "On Lotus attack, run A Main five times: wait out the Paint Shells, then enter together.",
+    scene: { opponent: "100 Thieves", round: 18 },
   },
   {
     match: (h) => h.map === "lotus" && h.player.name === "brawk" && h.ability.name === "Arc Rose",
     text: "Defending C: brawk puts an Arc Rose down from C Lobby early. Look away from the flash, then peek.",
     player: "OXY",
+    scene: { opponent: "MIBR", round: 9 },
   },
   {
     match: (h) => h.map === "haven" && h.player.name === "s0m" && h.ability.key === "toxic-screen" && h.area === "A Garden",
@@ -60,6 +71,7 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; dr
     match: (h) => h.map === "bind" && h.player.name === "skuba" && h.ability.key === "poison-cloud" && h.area === "A Lobby",
     text: "Defending A: skuba throws Poison Cloud from A Lobby early. Keep one smoke for when it drops.",
     player: "v1c",
+    scene: { opponent: "100 Thieves", round: 1 },
   },
 ];
 
@@ -69,6 +81,8 @@ const VIEWS: { v: View; label: string }[] = [
   { v: "sheet", label: "Sheet" },
   { v: "after", label: "After the match" },
 ];
+
+type Viewer = { kind: "watch"; id: string; at: number; auto: boolean; again: number } | { kind: "add"; series: string } | null;
 
 type Url = { map: string | null; side: Side; win: Win | null; habit: string | null; player: string | null; view: View; example: boolean };
 function readUrl(): Url {
@@ -87,16 +101,44 @@ function readUrl(): Url {
 function Prep({ d }: { d: PrepData }) {
   const url = useMemo(readUrl, []);
   const assets = usePrepAssets();
+  // Recordings: the built-in list, and over it what the coach linked in this browser (never saved in the example).
+  const recKey = recordingsKey(d.prep.as_of.target_series_id ?? "match");
+  const [recStorage] = useState(() => (url.example ? null : browserStorage()));
+  const [ownRecs, setOwnRecs] = useState<Record<string, Recording>>(() => loadRecordings(recStorage, recKey));
+  const recs = useMemo(() => ({ ...BUILT_IN_RECORDINGS, ...ownRecs }), [ownRecs]);
+  const saveRec = (sid: string, r: Recording) => {
+    const next = { ...ownRecs, [sid]: r };
+    setOwnRecs(next);
+    saveRecordings(recStorage, recKey, next);
+  };
+  const resolve = useMemo<SceneResolver | undefined>(() => {
+    const sc = d.scenes;
+    if (!sc) return undefined;
+    return (id, s) => {
+      const t = sc.habits[id]?.find((x) => x.series === s.series && x.game === s.game && x.round === s.round);
+      const r = recs[s.series];
+      if (!t || !r) return null;
+      return { ...s, video: r.video_id, start: clipOf(r, t, id.split("|").at(-1) === String(WINDOW_SETUP)).start };
+    };
+  }, [d.scenes, recs]);
   const seed = useMemo(
-    () => (url.example ? EXAMPLES.flatMap((e) => d.cands.candidates.filter(e.match).map((h) => ({ habit: h, text: e.text, player: e.player, drill: e.drill ?? null }))) : []),
-    [url.example, d],
+    () =>
+      url.example
+        ? EXAMPLES.flatMap((e) =>
+            d.cands.candidates.filter(e.match).map((h) => {
+              const s = e.scene && scenesOf(d.scenes, habitId(h), recs, isSetup(h)).find((x) => x.round === e.scene!.round && matchOf(h, x)?.opponent === e.scene!.opponent);
+              return { habit: h, text: e.text, player: e.player, drill: e.drill ?? null, scene: s ? noteSceneOf(h, s) : null };
+            }),
+          )
+        : [],
+    [url.example, d], // built once: the example uses the built-in recordings
   );
   // The example keeps its notes in memory only: it never reads or writes the coach's saved notes.
   const persist = useMemo(
     () => (url.example ? null : { storage: browserStorage(), key: storeKey(d.prep.as_of.target_series_id ?? "match", d.cands.team_id) }),
     [url.example, d],
   );
-  const notes = useNotes(d.cands.team_id, d.cands.candidates, seed, persist);
+  const notes = useNotes(d.cands.team_id, d.cands.candidates, seed, persist, resolve);
   const them = d.prep.teams.them.name;
   const first = d.prep.orders.practice_order[0]?.map ?? d.prep.maps[0].map;
   // Where the page opens: ./start.ts (a ?habit= link opens on that habit's own map, side and time).
@@ -109,6 +151,13 @@ function Prep({ d }: { d: PrepData }) {
   const [showCommon, setShowCommon] = useState(false);
   const [player, setPlayer] = useState<string | null>(url.player);
   const [view, setView] = useState<View>(url.view);
+  const [viewer, setViewer] = useState<Viewer>(null);
+  const [picked, setPicked] = useState<Record<string, NoteScene | null>>({});
+  // The viewer belongs to the open habit: another habit, no habit or another view closes it.
+  useEffect(() => {
+    if (!openId || (viewer?.kind === "watch" && viewer.id !== openId)) setViewer(null);
+  }, [openId]);
+  useEffect(() => setViewer(null), [view, map]);
 
   const setMap = (m: string) => {
     setMapRaw(m);
@@ -140,13 +189,14 @@ function Prep({ d }: { d: PrepData }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      // The player page sits on top: Escape closes it first, then the open habit.
+      // The player page sits on top: Escape closes it first, then the viewer, then the open habit.
       if (player) setPlayer(null);
+      else if (viewer) setViewer(null);
       else if (openId) setOpenId(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openId, player]);
+  }, [openId, player, viewer]);
 
   const m = d.prep.maps.find((x) => x.map === map)!;
   const list = habitsFor(d, map, side, win);
@@ -166,6 +216,32 @@ function Prep({ d }: { d: PrepData }) {
       setWin(winOf(h));
     }
   };
+
+  // The scene the coach picked for a habit: chosen in the viewer, else the note's own; always where the recordings put it now.
+  const chosen = (id: string): NoteScene | null => {
+    const s = id in picked ? picked[id] : (notes.book[id]?.scene ?? null);
+    return s && resolve ? resolve(id, s) : s;
+  };
+  const choose = (h: Habit, s: NoteScene | null) => {
+    const id = habitId(h);
+    if (notes.live(id) && !sameScene(s, notes.book[id].scene)) notes.withdraw(id); // like any other edit
+    setPicked({ ...picked, [id]: s });
+  };
+  const sc = d.scenes;
+  const ui: ScenesUi | null = sc
+    ? {
+        of: (h) => scenesOf(sc, habitId(h), recs, isSetup(h)),
+        linkable: (sid) => !!sc.series[sid]?.maps.length,
+        hasRecording: (sid) => !!recs[sid],
+        playing: (id) => (viewer?.kind === "watch" && viewer.id === id ? viewer.at : null),
+        watch: (h, at, auto) => setViewer({ kind: "watch", id: habitId(h), at, auto, again: viewer?.kind === "watch" ? viewer.again + 1 : 0 }),
+        addRecording: (sid) => setViewer({ kind: "add", series: sid }),
+        chosen,
+        choose,
+      }
+    : null;
+  const addFor = viewer?.kind === "add" && sc && open ? viewer.series : null;
+  const addMatch = addFor && open ? matchOf(open, { series: addFor, game: sc!.series[addFor]?.maps[0]?.game ?? 1 }) : null;
 
   if (player) {
     return (
@@ -252,6 +328,31 @@ function Prep({ d }: { d: PrepData }) {
                 ))}
               </div>
             </div>
+            {viewer?.kind === "watch" && open && ui ? (
+              <SceneViewer
+                h={open}
+                scenes={ui.of(open)}
+                at={viewer.at}
+                auto={viewer.auto}
+                again={viewer.again}
+                recs={recs}
+                go={(at, auto) => setViewer({ ...viewer, at, auto })}
+                onClose={() => setViewer(null)}
+                chosen={chosen(viewer.id)}
+                onUse={(s) => choose(open, s)}
+              />
+            ) : addFor && sc ? (
+              <AddRecording
+                key={addFor}
+                label={`${them} vs ${addMatch?.opponent ?? "?"}${addMatch ? `, ${shortDay(addMatch.date)}` : ""}`}
+                maps={sc.series[addFor].maps}
+                current={recs[addFor] ?? null}
+                known={BUILT_IN_RECORDINGS[addFor] ?? null}
+                saved={!!recStorage}
+                onSave={(r) => saveRec(addFor, r)}
+                onClose={() => setViewer(null)}
+              />
+            ) : (
             <MapView
               map={map}
               habits={list}
@@ -264,6 +365,7 @@ function Prep({ d }: { d: PrepData }) {
               approvedFor={approvedFor}
               empty={emptyWhy}
             />
+            )}
             <p className="caption">
               <span>
                 <i className="key key--own" /> Their own <i className="key key--mixed" /> Partly theirs <i className="key key--unknown" /> Can't compare{" "}
@@ -287,6 +389,7 @@ function Prep({ d }: { d: PrepData }) {
             notes={notes}
             assets={assets}
             emptyWhy={emptyWhy}
+            scenes={ui}
           />
         </div>
       )}

@@ -13,7 +13,23 @@ import type { NotesState } from "./notes";
 import { REVIEWER } from "./notes";
 import { CopyLink } from "./PlayerPage";
 import { MAX_LINE } from "./link";
-import { MAX_PER_PLAYER_MAP, drillOrNull } from "../reminders/approval";
+import { MAX_PER_PLAYER_MAP, drillOrNull, sameScene, type NoteScene } from "../reminders/approval";
+import { watchTime, type Scene } from "./scenes";
+import { sceneWords } from "./SceneViewer";
+
+/** What the habit panel needs to offer the recordings. Absent when the page has no scene file. */
+export interface ScenesUi {
+  of: (h: Habit) => Scene[];
+  /** The match has its rounds in the scene file, so a recording can be linked. */
+  linkable: (series: string) => boolean;
+  hasRecording: (series: string) => boolean;
+  /** Index (among the scenes with a clip) of the one playing, for this habit. */
+  playing: (id: string) => number | null;
+  watch: (h: Habit, at: number, auto: boolean) => void;
+  addRecording: (series: string) => void;
+  chosen: (id: string) => NoteScene | null;
+  choose: (h: Habit, s: NoteScene | null) => void;
+}
 
 function Portrait({ agent, assets, size = 30 }: { agent: string; assets: PrepAssets | null; size?: number }) {
   const icon = assets?.agentIcon[agent];
@@ -69,6 +85,7 @@ export interface PanelProps {
   notes: NotesState;
   assets: PrepAssets | null;
   emptyWhy: string | null;
+  scenes: ScenesUi | null;
 }
 
 export function Panel(p: PanelProps) {
@@ -158,6 +175,7 @@ function Detail(p: PanelProps & { h: Habit }) {
           </div>
         </dl>
         <h3 className="panel__h">Find it in the recordings</h3>
+        <Watch h={h} ui={p.scenes} />
         <table className="ev">
           <thead>
             <tr>
@@ -168,28 +186,80 @@ function Detail(p: PanelProps & { h: Habit }) {
             </tr>
           </thead>
           <tbody>
-            {h.evidence.map((e) => (
+            {h.evidence.map((e, k) => (
               <tr key={`${e.date}-${e.game_number}`}>
                 <td className="nowrap">{ptDateTime(e.date)}</td>
                 <td>{teamName(e.opponent)}</td>
                 <td className="nowrap">{e.game_number}</td>
                 <td>
-                  <b className="rounds">{e.rounds.join(", ")}</b>{" "}
+                  {p.scenes ? <Rounds h={h} e={e} ui={p.scenes} /> : <b className="rounds">{e.rounds.join(", ")}</b>}{" "}
                   <span className="muted nowrap">
                     · {e.rounds.length} of {e.eligible_rounds}
                   </span>
+                  {p.scenes && p.scenes.linkable(e.series_id) && h.evidence.findIndex((x) => x.series_id === e.series_id) === k ? (
+                    <button
+                      type="button"
+                      className="linklike ev__rec"
+                      onClick={() => p.scenes!.addRecording(e.series_id)}
+                      title={p.scenes.hasRecording(e.series_id) ? "Change the recording of this match" : "Link the recording of this match"}
+                    >
+                      {p.scenes.hasRecording(e.series_id) ? "Change" : "+ Add a recording"}
+                    </button>
+                  ) : null}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <Approval key={id} d={p.d} h={h} notes={p.notes} />
+      <Approval key={id} d={p.d} h={h} notes={p.notes} scene={p.scenes?.chosen(id) ?? null} setScene={(s) => p.scenes?.choose(h, s)} />
     </aside>
   );
 }
 
-function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState }) {
+/** "▶ Watch 15 rounds · 3 min": every round of this habit that has a recording, one after another. */
+function Watch({ h, ui }: { h: Habit; ui: ScenesUi | null }) {
+  if (!ui) return null;
+  const all = ui.of(h);
+  const n = all.filter((s) => s.clip).length;
+  if (!all.length) return null;
+  if (!n) return <p className="small muted">No recording of these matches is linked yet. Add one in the table below.</p>;
+  return (
+    <button type="button" className="watch" onClick={() => ui.watch(h, 0, true)}>
+      <i aria-hidden>▶</i> Watch {n} {n === 1 ? "round" : "rounds"} · {watchTime(n)}
+    </button>
+  );
+}
+
+/** Each round is a button that plays it; a round without a recording is dashed and says why. */
+function Rounds({ h, e, ui }: { h: Habit; e: Habit["evidence"][number]; ui: ScenesUi }) {
+  const all = ui.of(h);
+  const playable = all.filter((s) => s.clip);
+  const on = ui.playing(habitId(h));
+  return (
+    <span className="rds">
+      {e.rounds.map((n) => {
+        const s = all.find((x) => x.series === e.series_id && x.game === e.game_number && x.round === n);
+        const at = s?.clip ? playable.indexOf(s) : -1;
+        if (at < 0) {
+          const why = !s ? "This round was not found in the match data" : "No recording of this match yet";
+          return (
+            <span key={n} className="rd rd--none" title={why} aria-label={`Round ${n}: ${why.toLowerCase()}`}>
+              {n}
+            </span>
+          );
+        }
+        return (
+          <button key={n} type="button" className={`rd${on === at ? " on" : ""}`} onClick={() => ui.watch(h, at, false)} aria-label={`Watch round ${n}`}>
+            {n}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+function Approval({ d, h, notes, scene, setScene }: { d: PrepData; h: Habit; notes: NotesState; scene: NoteScene | null; setScene: (s: NoteScene | null) => void }) {
   const id = habitId(h);
   const note = notes.book[id];
   const [text, setText] = useState(note?.reminderText ?? "");
@@ -198,7 +268,7 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => setErr(null), [text, player, drill]);
   const live = notes.live(id);
-  const dirty = !!note && (text !== note.reminderText || player !== note.forPlayer || drillOrNull(drill) !== note.scrimDrill);
+  const dirty = !!note && (text !== note.reminderText || player !== note.forPlayer || drillOrNull(drill) !== note.scrimDrill || !sameScene(scene, note.scene));
   // An edit takes the approval back at once: the player no longer sees the old line.
   const change = (f: () => void) => {
     if (live) notes.withdraw(id);
@@ -210,7 +280,7 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
       className="ap"
       onSubmit={(e) => {
         e.preventDefault();
-        setErr(notes.approveFor(h, text, player, drillOrNull(drill)));
+        setErr(notes.approveFor(h, text, player, drillOrNull(drill), scene));
       }}
     >
       <div className="ap__head">
@@ -229,6 +299,14 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
         </span>
         <textarea rows={drill ? 2 : 1} value={drill} maxLength={MAX_LINE} placeholder="One practice task" onChange={(e) => change(() => setDrill(e.target.value))} />
       </label>
+      {scene ? (
+        <p className="ap__scene small">
+          <span className="muted">Scene for the player:</span> {sceneWords(scene)}{" "}
+          <button type="button" className="linklike" onClick={() => setScene(null)}>
+            Remove
+          </button>
+        </p>
+      ) : null}
       <div className="ap__row">
         <label className="small muted">
           For{" "}
@@ -261,8 +339,12 @@ function Approval({ d, h, notes }: { d: PrepData; h: Habit; notes: NotesState })
         <p className="ap__err" role="status">
           The numbers changed since you approved this. Check them and approve again.
         </p>
+      ) : notes.sceneMoved(id) ? (
+        <p className="ap__err" role="status">
+          The recording changed since you approved this, so the scene moved. Check it and approve again.
+        </p>
       ) : live ? null : (
-        <p className="small muted">A player sees a line only after you approve it and send their link. Changing the line, the drill or the player takes the approval back. Approving as {REVIEWER}.</p>
+        <p className="small muted">A player sees a line only after you approve it and send their link. Changing the line, the drill, the scene or the player takes the approval back. Approving as {REVIEWER}.</p>
       )}
     </form>
   );

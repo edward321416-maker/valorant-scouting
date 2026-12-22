@@ -4,6 +4,7 @@ import type { Side } from "../types";
 import { title } from "../data";
 import { SETUP_LABEL, WINDOW_LABELS, WINDOW_SETUP, windowLabel } from "./windows";
 import { groupOfMap } from "./groups";
+import { readMatchScenes, type MatchScenes } from "./scenes";
 
 export interface TeamSide {
   maps: number;
@@ -77,6 +78,7 @@ export interface MatchPrep {
 }
 
 export interface Evidence {
+  series_id: string;
   date: string;
   opponent: string;
   game_number: number;
@@ -136,6 +138,8 @@ export interface PrepData {
   cands: Candidates;
   outcome: MatchOutcome;
   remOutcome: { rows: OutcomeRow[] };
+  /** Where the evidence rounds are in the recordings (match_scenes.json). Null when the page has no such file. */
+  scenes: MatchScenes | null;
 }
 
 async function getJson<T>(name: string): Promise<T> {
@@ -144,14 +148,25 @@ async function getJson<T>(name: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Optional: without the file the page works as before, with no recordings. */
+async function getScenes(): Promise<MatchScenes | null> {
+  try {
+    const res = await fetch("/prep-data/match_scenes.json");
+    return res.ok ? readMatchScenes(await res.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadPrep(): Promise<PrepData> {
-  const [prep, cands, outcome, remOutcome] = await Promise.all([
+  const [prep, cands, outcome, remOutcome, scenes] = await Promise.all([
     getJson<MatchPrep>("match_prep.json"),
     getJson<Candidates>("reminder_candidates.json"),
     getJson<MatchOutcome>("match_outcome.json"),
     getJson<{ rows: OutcomeRow[] }>("reminder_outcome.json"),
+    getScenes(),
   ]);
-  return { prep, cands, outcome, remOutcome };
+  return { prep, cands, outcome, remOutcome, scenes };
 }
 
 // ---------- words ----------
