@@ -1,7 +1,8 @@
 import type React from "react";
 // Left rail: the plan and the maps as ONE list. Each map appears once, in the group the plan gives it.
-import type { MapClass, PrepData, PrepMap } from "./model";
-import { CLASS_LABEL, isThin, leftOutNote, mapName, pctOf } from "./model";
+import { mapGroups, type MapGroup } from "./groups";
+import type { PrepData, PrepMap } from "./model";
+import { CLASS_LABEL, isThin, leftOutNote, mapName, mapTag, pctOf } from "./model";
 
 function Bars({ m, d }: { m: PrepMap; d: PrepData }) {
   const side = (who: string, t: PrepMap["us"], tone: string) => (
@@ -29,7 +30,7 @@ function Row({ m, rank, d, active, onOpen, habits }: { m: PrepMap; rank: number 
   const both = d.prep.orders.likely_banned.some((x) => x.map === m.map);
   return (
     <li>
-      <button className={`rr rr--${m.class}${active ? " on" : ""}${isThin(m) ? " rr--thin" : ""}`} onClick={onOpen} aria-pressed={active}>
+      <button className={`rr rr--${mapTag(m, d).cls}${active ? " on" : ""}${isThin(m) ? " rr--thin" : ""}`} onClick={onOpen} aria-pressed={active}>
         <span className="rr__head">
           <span className="rr__rank">{rank ?? ""}</span>
           <span className="rr__name">{mapName(m.map)}</span>
@@ -50,10 +51,10 @@ export function Rail({ d, map, setMap }: { d: PrepData; map: string; setMap: (m:
   const o = d.prep.orders;
   const byMap = new Map(d.prep.maps.map((m) => [m.map, m]));
   const habitCount = (m: string) => d.cands.candidates.filter((h) => h.map === m).length;
-  const shown = new Set<string>();
-  const group = (cls: MapClass, label: string, items: { map: string; rank?: number }[], ranked: boolean, extra?: React.ReactNode) => {
-    const rows = items.map((x) => byMap.get(x.map)).filter((m): m is PrepMap => !!m && !shown.has(m.map));
-    rows.forEach((m) => shown.add(m.map));
+  // Which maps go in which group: ./groups.ts (the backtest uses the same rule).
+  const groups = new Map(mapGroups(d.prep).map((g) => [g.group, g.maps]));
+  const group = (cls: MapGroup, label: string, ranked: boolean, extra?: React.ReactNode) => {
+    const rows = (groups.get(cls) ?? []).map((x) => byMap.get(x)).filter((m): m is PrepMap => !!m);
     if (!rows.length) return null;
     return (
       <section className={`rg rg--${cls}`} aria-label={label}>
@@ -80,7 +81,6 @@ export function Rail({ d, map, setMap }: { d: PrepData; map: string; setMap: (m:
       {group(
         "pick",
         "Pick",
-        o.pick_order,
         false,
         fallback ? (
           <span className="rail__fallback">
@@ -93,10 +93,11 @@ export function Rail({ d, map, setMap }: { d: PrepData; map: string; setMap: (m:
           </span>
         ) : undefined,
       )}
-      {group("practice", "Practice, in order", o.practice_order, true)}
-      {group("ban", "Ban, in order", o.ban_order, true)}
-      {/* Not enough data, and any map no order names (evaluated after the groups above) */}
-      {group("hold", CLASS_LABEL.hold, d.prep.maps.filter((m) => !shown.has(m.map)), false)}
+      {group("practice", "Practice, in order", true)}
+      {group("ban", "Ban, in order", true)}
+      {group("our_usual_bans", `${d.prep.teams.us.name} usually bans`, false)}
+      {group("hold", CLASS_LABEL.hold, false)}
+      {group("no_recommendation", CLASS_LABEL.hold, false)}
       <p className="rail__pool">
         Map pool: {d.prep.pool.maps.length} maps, from the latest complete map veto of {d.prep.pool.stage} before this match, by any two teams of the
         league.{left ? ` ${left}` : null}

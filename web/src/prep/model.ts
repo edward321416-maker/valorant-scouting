@@ -3,6 +3,7 @@
 import type { Side } from "../types";
 import { title } from "../data";
 import { SETUP_LABEL, WINDOW_LABELS, WINDOW_SETUP, windowLabel } from "./windows";
+import { groupOfMap } from "./groups";
 
 export interface TeamSide {
   maps: number;
@@ -156,6 +157,12 @@ export const C9_PLAYERS = ["OXY", "v1c", "Xeppaa", "neT", "mitch"] as const;
 
 export const CLASS_LABEL: Record<MapClass, string> = { pick: "Pick", ban: "Ban", practice: "Practice", hold: "Not enough data" };
 
+/** The map's group on the page, with the label its tag shows. A map Cloud9 usually bans is never called pick or practice. */
+export function mapTag(m: PrepMap, d: PrepData): { cls: string; label: string } {
+  if (groupOfMap(d.prep, m.map) === "our_usual_bans") return { cls: "usual", label: `${d.prep.teams.us.name} usually bans` };
+  return { cls: m.class, label: CLASS_LABEL[m.class] };
+}
+
 export const pctOf = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 export const mapName = (m: string) => title(m);
 
@@ -221,6 +228,10 @@ export function classWhy(m: PrepMap, d: PrepData): string {
   const us = d.prep.teams.us.name;
   const them = d.prep.teams.them.name;
   const cfg = d.prep.config;
+  if (groupOfMap(d.prep, m.map) === "our_usual_bans") {
+    const v = m.veto_this_stage.us;
+    return `${us} banned this map in ${v.banned} of its ${v.vetoes_seen} vetoes this stage, so it is not suggested. ${us} won ${pctOf(m.us.round_rate)} of rounds here, ${them} ${pctOf(m.them.round_rate)}.`;
+  }
   if (m.class === "hold") {
     return `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
   }

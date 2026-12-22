@@ -1,7 +1,7 @@
 // After the match: our suggestion next to what happened, misses first. A separate view, not part of the preparation.
 import { title } from "../data";
 import type { PrepData } from "./model";
-import { CLASS_LABEL, abilityName, earlyLabel } from "./model";
+import { abilityName, earlyLabel, mapTag } from "./model";
 import { windowLabel } from "./windows";
 
 export function AfterMatch({ d }: { d: PrepData }) {
@@ -84,10 +84,11 @@ export function AfterMatch({ d }: { d: PrepData }) {
           <ul className="after__maps">
             {outcome.maps.map((m) => {
               const [a, b] = score(m);
-              const cls = prep.maps.find((x) => x.map === m.map)?.class;
+              const pm = prep.maps.find((x) => x.map === m.map);
+              const tag = pm ? mapTag(pm, d) : null;
               return (
                 <li key={m.game_number}>
-                  Map {m.game_number}: <b>{title(m.map)}</b> {a}–{b} {a > b ? "won" : "lost"} {cls ? <span className={`cls cls--${cls}`}>{CLASS_LABEL[cls]}</span> : null}{" "}
+                  Map {m.game_number}: <b>{title(m.map)}</b> {a}–{b} {a > b ? "won" : "lost"} {tag ? <span className={`cls cls--${tag.cls}`}>{tag.label}</span> : null}{" "}
                   <span className="muted small">{pickedBy(m.map)}</span>
                 </li>
               );

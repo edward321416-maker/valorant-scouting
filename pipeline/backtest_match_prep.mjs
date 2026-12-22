@@ -26,7 +26,7 @@ const FORBIDDEN_WEB_DATA = resolve(REPO_ROOT, "web", "public", "data");
 const CONCURRENCY = 6;
 
 export const CLASSES = ["pick", "practice", "hold", "ban"];
-/** The groups the page shows (web/src/prep/Rail.tsx), plus our usual bans and "no recommendation" (pool unknown). */
+/** The groups the page shows (web/src/prep/groups.ts), with "no recommendation" for an unknown pool. */
 export const GROUPS = ["pick", "practice", "ban", "our_usual_bans", "hold", "no_recommendation"];
 export const BAN_HABITS = ["often", "seldom", "never"];
 
@@ -87,14 +87,19 @@ export function buildSeriesRecords({ games = [], series = [], vetoBySeries = {},
   return records;
 }
 
-/** The group the page puts a map in: the first order that names it, as Rail.tsx does. */
+/**
+ * The group the page puts a map in (web/src/prep/groups.ts groupOfMap; web/tests/groups.test.ts checks they agree):
+ * the first of pick, practice and ban orders that names it; else "our_usual_bans" when its class is not hold and
+ * we often ban it; else "hold" (Not enough data).
+ */
 export function groupOf(prep, map) {
   if (prep.pool.status !== "known") return "no_recommendation";
   const o = prep.orders;
   if (o.pick_order.some((x) => x.map === map)) return "pick";
   if (o.practice_order.some((x) => x.map === map)) return "practice";
   if (o.ban_order.some((x) => x.map === map)) return "ban";
-  if (o.our_usual_bans.some((x) => x.map === map)) return "our_usual_bans";
+  const m = prep.maps.find((x) => x.map === map);
+  if (m && m.class !== "hold" && m.tags.includes("us_often_bans")) return "our_usual_bans";
   return "hold";
 }
 

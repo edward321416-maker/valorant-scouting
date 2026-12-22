@@ -6,7 +6,7 @@ import type { PrepAssets } from "./assets";
 import { abilityIconOf } from "./assets";
 import type { Habit, PrepData, PrepMap, Win } from "./model";
 import {
-  C9_PLAYERS, CLASS_LABEL, KIND_LABEL, abilityName, classCaveats, classWhy, habitId, howOften, kindWords, ptDate, ptDateTime, sideWords, teamName,
+  C9_PLAYERS, KIND_LABEL, abilityName, classCaveats, classWhy, habitId, mapTag, howOften, kindWords, ptDate, ptDateTime, sideWords, teamName,
   winLabel,
 } from "./model";
 import type { NotesState } from "./notes";
@@ -83,7 +83,7 @@ export function Panel(p: PanelProps) {
     <aside className="panel" aria-label="Habits">
       <section className="why">
         <h2>
-          {title(p.m.map)} <span className={`cls cls--${p.m.class}`}>{CLASS_LABEL[p.m.class]}</span>
+          {title(p.m.map)} <span className={`cls cls--${mapTag(p.m, p.d).cls}`}>{mapTag(p.m, p.d).label}</span>
         </h2>
         <p>{classWhy(p.m, p.d)}</p>
         {classCaveats(p.m, p.d).map((c) => (
