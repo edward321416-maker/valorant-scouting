@@ -317,6 +317,27 @@ function recomputeTeamsRows(includedGames, includedSeriesById) {
     });
 }
 
+/**
+ * The two teams of the target series always have a row, even before their first match in scope: the schedule names
+ * them before the match. A team added here has its id and name only, 0 series and no events or dates. Teams already
+ * in the rows are left as they are, so a view where both teams played before is unchanged.
+ */
+export function withTargetTeams(teamRows, targetGames) {
+  const have = new Set(teamRows.map((r) => String(r.team_id)));
+  const add = new Map();
+  for (const g of targetGames ?? []) {
+    for (const [id, name] of [
+      [String(g.team1_id ?? ""), String(g.team1_name ?? "")],
+      [String(g.team2_id ?? ""), String(g.team2_name ?? "")],
+    ]) {
+      if (!id || have.has(id) || add.has(id)) continue;
+      add.set(id, { title: "val", team_id: id, name: name || id, other_names: "", series_count: "0", events: "", first_seen: "", last_seen: "" });
+    }
+  }
+  if (add.size === 0) return teamRows;
+  return [...teamRows, ...add.values()].sort((a, b) => cmpAsc(String(a.team_id), String(b.team_id)));
+}
+
 function recomputePlayersRows(includedRosters, includedGameById) {
   const ordered = [...includedRosters].sort((a, b) => {
     const ag = includedGameById.get(String(a.game_id));
@@ -607,7 +628,7 @@ export async function buildAsOfView({
       includedGameById.has(String(r.game_id ?? "")),
   );
 
-  const recomputedTeams = recomputeTeamsRows(includedGames, includedSeriesById);
+  const recomputedTeams = withTargetTeams(recomputeTeamsRows(includedGames, includedSeriesById), gamesBySeries.get(targetId) ?? []);
   const recomputedPlayers = recomputePlayersRows(includedRosters, includedGameById);
   const recomputedTournaments = recomputeTournamentsRows(origTournaments, includedSeriesRows);
   const recomputedCharacters = recomputeCharactersRows(includedRosters);

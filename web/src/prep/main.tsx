@@ -15,6 +15,7 @@ import { Panel } from "./Panel";
 import { PlayerPage } from "./PlayerPage";
 import { Rail } from "./Rail";
 import { MatchSheet } from "./MatchSheet";
+import { startOf } from "./start";
 import { browserStorage, storeKey } from "./store";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
@@ -98,14 +99,12 @@ function Prep({ d }: { d: PrepData }) {
   const notes = useNotes(d.cands.team_id, d.cands.candidates, seed, persist);
   const them = d.prep.teams.them.name;
   const first = d.prep.orders.practice_order[0]?.map ?? d.prep.maps[0].map;
-  const [map, setMapRaw] = useState(url.map && d.prep.maps.some((m) => m.map === url.map) ? url.map : first);
-  const [side, setSide] = useState<Side>(url.side);
-  const busiest = (m: string, s: Side): Win => {
-    const own = (w: Win) => habitsFor(d, m, s, w).filter((h) => h.kind !== "common").length;
-    return own("early") > own("setup") ? "early" : "setup";
-  };
-  const [win, setWin] = useState<Win>(url.win ?? busiest(map, side));
-  const [openId, setOpenId] = useState<string | null>(url.habit);
+  // Where the page opens: ./start.ts (a ?habit= link opens on that habit's own map, side and time).
+  const [start] = useState(() => startOf(url, d.cands.candidates, d.prep.maps.map((x) => x.map), first));
+  const [map, setMapRaw] = useState(start.map);
+  const [side, setSide] = useState<Side>(start.side);
+  const [win, setWin] = useState<Win>(start.win);
+  const [openId, setOpenId] = useState<string | null>(start.habit);
   const [hoverId, setHover] = useState<string | null>(null);
   const [showCommon, setShowCommon] = useState(false);
   const [player, setPlayer] = useState<string | null>(url.player);
@@ -149,6 +148,9 @@ function Prep({ d }: { d: PrepData }) {
 
   const m = d.prep.maps.find((x) => x.map === map)!;
   const list = habitsFor(d, map, side, win);
+  // Only common habits for this side and time: show them, rather than an empty map and panel.
+  const onlyCommon = list.length > 0 && list.every((h) => h.kind === "common");
+  const commonShown = showCommon || onlyCommon;
   const open = openId ? (d.cands.candidates.find((h) => habitId(h) === openId) ?? null) : null;
   const mapHabits = d.cands.candidates.filter((h) => h.map === map);
   const emptyWhy = mapHabits.length === 0 ? noHabitsWhy(m, d) : null;
@@ -252,7 +254,7 @@ function Prep({ d }: { d: PrepData }) {
               map={map}
               habits={list}
               assets={assets}
-              showCommon={showCommon}
+              showCommon={commonShown}
               openId={openId}
               hoverId={hoverId}
               setHover={setHover}
@@ -278,7 +280,7 @@ function Prep({ d }: { d: PrepData }) {
             setOpen={openHabit}
             hoverId={hoverId}
             setHover={setHover}
-            showCommon={showCommon}
+            showCommon={commonShown}
             setShowCommon={setShowCommon}
             notes={notes}
             assets={assets}

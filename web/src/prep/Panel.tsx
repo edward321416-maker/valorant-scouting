@@ -98,8 +98,13 @@ export function Panel(p: PanelProps) {
             {sideWords(p.side, them)} · {winLabel(p.win, p.d)} <span className="muted">{p.list.length}</span>
           </h3>
           {p.list.length === 0 ? <p className="muted small">Nothing here for this side and time. Try the other switch above the map.</p> : null}
-          <ul className="hl">{main.map(row)}</ul>
-          {common.length ? (
+          {main.length || !common.length ? <ul className="hl">{main.map(row)}</ul> : null}
+          {common.length && !main.length ? (
+            <>
+              <p className="muted small">Only common habits here: most players on that agent do it.</p>
+              <ul className="hl hl--quiet">{common.map(row)}</ul>
+            </>
+          ) : common.length ? (
             <>
               <button className="fold" onClick={() => p.setShowCommon(!p.showCommon)} aria-expanded={p.showCommon}>
                 {p.showCommon ? "Hide" : "Show"} {common.length} common {common.length === 1 ? "habit" : "habits"}

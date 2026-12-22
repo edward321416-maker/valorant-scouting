@@ -59,20 +59,20 @@ export function Rail({ d, map, setMap }: { d: PrepData; map: string; setMap: (m:
   const habitCount = (m: string) => d.cands.candidates.filter((h) => h.map === m).length;
   // Which maps go in which group: ./groups.ts (the backtest uses the same rule).
   const groups = new Map(mapGroups(d.prep).map((g) => [g.group, g.maps]));
-  const group = (cls: MapGroup, label: string, ranked: boolean, extra?: React.ReactNode) => {
+  const group = (cls: MapGroup, label: string, ranked: boolean, extra?: React.ReactNode, always = false) => {
     const rows = (groups.get(cls) ?? []).map((x) => byMap.get(x)).filter((m): m is PrepMap => !!m);
-    if (!rows.length) return null;
+    if (!rows.length && !always) return null;
     return (
       <section className={`rg rg--${cls}`} aria-label={label}>
         <h3 className="rg__head">
           {label}
           {extra}
         </h3>
-        <ol>
+        {rows.length ? <ol>
           {rows.map((m, i) => (
             <Row key={m.map} m={m} rank={ranked ? i + 1 : null} d={d} active={m.map === map} onOpen={() => setMap(m.map)} habits={habitCount(m.map)} />
           ))}
-        </ol>
+        </ol> : null}
       </section>
     );
   };
@@ -84,21 +84,44 @@ export function Rail({ d, map, setMap }: { d: PrepData; map: string; setMap: (m:
       <p className="rail__key">
         <b>%</b> share of rounds won on earlier maps, then the number of maps. <b>Banned</b>: this stage's vetoes.
       </p>
-      {group(
-        "pick",
-        "Pick",
-        false,
-        fallback ? (
-          <span className="rail__fallback">
-            {" "}
-            · If banned:{" "}
+      {(() => {
+        const pickTo = fallback ? (
+          <>
             <button className="linklike" onClick={() => setMap(fallback.map)}>
               {mapName(fallback.map)}
             </button>
             {fallbackRank >= 0 ? ` (practice ${fallbackRank + 1}, below)` : null}
-          </span>
-        ) : undefined,
-      )}
+          </>
+        ) : null;
+        // No pick map: the Pick label still shows, with the map to use if one is needed.
+        if (d.prep.pool.status === "known" && !groups.get("pick")?.length) {
+          return group(
+            "pick",
+            "Pick",
+            false,
+            <span className="rail__fallback">
+              {" "}
+              · No map stands out.{pickTo ? <> If you need one: {pickTo}</> : null}
+            </span>,
+            true,
+          );
+        }
+        return group(
+          "pick",
+          "Pick",
+          false,
+          fallback ? (
+            <span className="rail__fallback">
+              {" "}
+              · If banned:{" "}
+              <button className="linklike" onClick={() => setMap(fallback.map)}>
+                {mapName(fallback.map)}
+              </button>
+              {fallbackRank >= 0 ? ` (practice ${fallbackRank + 1}, below)` : null}
+            </span>
+          ) : undefined,
+        );
+      })()}
       {group("practice", "Practice, in order", true)}
       {group("ban", "Ban, in order", true)}
       {group("our_usual_bans", `${d.prep.teams.us.name} usually bans`, false)}

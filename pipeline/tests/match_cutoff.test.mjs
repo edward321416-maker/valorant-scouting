@@ -11,6 +11,7 @@ import {
   computeCutoff,
   extractSeriesEndFromEnvelopes,
   parseUtcTimestampMs,
+  withTargetTeams,
 } from "../match_cutoff.mjs";
 import { buildC9VctMatchupSummary, readCsv } from "../c9_vct_matchup_summary.mjs";
 
@@ -615,4 +616,18 @@ test("enforces path safety guards, supports repeatable --league, and handles fir
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+test("withTargetTeams adds a target team with no earlier match (id and name only) and leaves known teams alone", () => {
+  const known = [{ title: "val", team_id: "79", name: "Cloud9", other_names: "", series_count: "3", events: "E", first_seen: "a", last_seen: "b" }];
+  const target = [{ team1_id: "96", team1_name: "G2 Esports", team2_id: "79", team2_name: "Cloud9 renamed" }];
+  const rows = withTargetTeams(known, target);
+  assert.deepEqual(rows, [
+    known[0],
+    { title: "val", team_id: "96", name: "G2 Esports", other_names: "", series_count: "0", events: "", first_seen: "", last_seen: "" },
+  ]);
+  // Both teams known: the very same rows come back, so such views stay byte-identical.
+  assert.equal(withTargetTeams(rows, target), rows);
+  // No target games yet: nothing to add.
+  assert.equal(withTargetTeams(known, []), known);
 });

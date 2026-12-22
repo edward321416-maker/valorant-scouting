@@ -2,6 +2,7 @@
 import { title } from "../data";
 import type { PrepData } from "./model";
 import { abilityName, earlyLabel, mapTag } from "./model";
+import { vetoStatus } from "./veto";
 import { windowLabel } from "./windows";
 
 export function AfterMatch({ d }: { d: PrepData }) {
@@ -17,12 +18,17 @@ export function AfterMatch({ d }: { d: PrepData }) {
   const played = outcome.maps.map((m) => m.map);
   const practisedPlayed = o.practice_order.map((x) => x.map).filter((m) => played.includes(m));
   const score = (m: (typeof outcome.maps)[number]) => (m.team1_id === usId ? [m.team1_score, m.team2_score] : [m.team2_score, m.team1_score]);
-  // Without a recorded veto, nothing can be said about who picked or banned what.
+  // Without a recorded veto, nothing can be said about who picked or banned what. Only a complete record is judged
+  // (verdicts, "decider"); an incomplete one shows what it has.
   const vetoKnown = acts.length > 0;
+  const status = vetoStatus(outcome.veto);
+  const complete = status === "complete";
   const pickedBy = (map: string) => {
     if (!vetoKnown) return "";
-    const id = acts.find((a) => a.map === map)?.team_id ?? null;
-    return id === null ? "decider" : `picked by ${id === usId ? us : them}`;
+    const a = acts.find((x) => x.map === map);
+    if (!a) return complete ? "decider" : "not on record";
+    if (a.action === "decider") return "decider";
+    return a.action === "pick" && a.team_id !== null ? `picked by ${a.team_id === usId ? us : them}` : "";
   };
   const rows = remOutcome.rows.filter((r) => r.list === "candidates");
   const chance = rows.filter((r) => r.result === "appeared");
@@ -66,13 +72,13 @@ export function AfterMatch({ d }: { d: PrepData }) {
                   {vetoKnown ? ourPicks.map(title).join(", ") : <span className="muted">not recorded</span>}
                   {firstThemBan ? <span className="muted"> ({them} banned {title(firstThemBan)} first)</span> : null}
                 </td>
-                <td>{!vetoKnown || !(pick ?? o.fallback_pick?.map) ? "" : ourPicks.includes(pick ?? o.fallback_pick!.map) ? "✓ same" : "✗ differed"}</td>
+                <td>{!complete || !(pick ?? o.fallback_pick?.map) ? "" : ourPicks.includes(pick ?? o.fallback_pick!.map) ? "✓ same" : "✗ differed"}</td>
               </tr>
               <tr>
                 <td>Bans</td>
                 <td>{o.ban_order.length ? o.ban_order.map((x) => title(x.map)).join(", ") : "none"}</td>
                 <td>{vetoKnown ? ourBans.map(title).join(", ") : <span className="muted">not recorded</span>}</td>
-                <td>{!vetoKnown ? "" : ourBans.every((b) => o.ban_order.some((x) => x.map === b)) ? "✓ in our list" : "✗ differed"}</td>
+                <td>{!complete ? "" : ourBans.every((b) => o.ban_order.some((x) => x.map === b)) ? "✓ in our list" : "✗ differed"}</td>
               </tr>
               <tr>
                 <td>Practice</td>
@@ -88,7 +94,14 @@ export function AfterMatch({ d }: { d: PrepData }) {
               </tr>
             </tbody>
           </table>
-          {vetoKnown ? null : <p className="after__note muted">The veto of this match is not in the data, so picks and bans cannot be compared.</p>}
+          {!vetoKnown ? (
+            <p className="after__note muted">The veto of this match is not in the data, so picks and bans cannot be compared.</p>
+          ) : !complete ? (
+            <p className="after__note muted">
+              The veto record of this match is incomplete ({acts.length} {acts.length === 1 ? "step" : "steps"}
+              {status === "unexpected" ? ", not in a known veto order" : ""}), so it shows only what is on record and picks and bans are not compared.
+            </p>
+          ) : null}
           <ul className="after__maps">
             {outcome.maps.map((m) => {
               const [a, b] = score(m);

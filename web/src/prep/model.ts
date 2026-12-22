@@ -39,6 +39,8 @@ export interface PrepMap {
 export interface OrderItem {
   map: string;
   rank?: number;
+  /** In practice_order: "hold_opponent_picked" for a map with little data that is there because the opponent picked it. */
+  bucket?: string;
 }
 export interface LeftOutVeto {
   series_id: string;
@@ -236,6 +238,11 @@ export function classWhy(m: PrepMap, d: PrepData): string {
     const v = m.veto_this_stage.us;
     return `${us} banned this map in ${v.banned} of its ${v.vetoes_seen} vetoes this stage, so it is not suggested. ${us} won ${pctOf(m.us.round_rate)} of rounds here, ${them} ${pctOf(m.them.round_rate)}.`;
   }
+  const thin = `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
+  if (m.class === "hold" && groupOfMap(d.prep, m.map) === "practice" && d.prep.orders.practice_order.find((x) => x.map === m.map)?.bucket === "hold_opponent_picked") {
+    const v = m.veto_this_stage.them;
+    return `In Practice because ${them} picked it in ${v.picked} of its ${v.vetoes_seen} ${v.vetoes_seen === 1 ? "veto" : "vetoes"} this stage. ${thin}`;
+  }
   if (m.class === "hold") {
     return `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
   }
@@ -251,7 +258,8 @@ export function classCaveats(m: PrepMap, d: PrepData): string[] {
   const cfg = d.prep.config;
   const out: string[] = [];
   if (isThin(m)) out.push(`Thin evidence: ${d.prep.teams.us.name} ${m.us.maps} and ${d.prep.teams.them.name} ${m.them.maps} maps here.`);
-  if (m.fragile) out.push(`One more ${cfg.fragile_sim_win_rounds}–${cfg.fragile_sim_loss_rounds} map would move it to another group.`);
+  // A map Cloud9 usually bans is not suggested, so how close it is to another group does not matter.
+  if (m.fragile && groupOfMap(d.prep, m.map) !== "our_usual_bans") out.push(`One more ${cfg.fragile_sim_win_rounds}–${cfg.fragile_sim_loss_rounds} map would move it to another group.`);
   return out;
 }
 
