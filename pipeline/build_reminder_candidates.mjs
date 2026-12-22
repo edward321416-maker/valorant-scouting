@@ -21,7 +21,7 @@ import { loadMeta } from "./reminders/meta.mjs";
 import { buildOutcome } from "./reminders/outcome.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CACHE = join(REPO_ROOT, "pipeline", "cache", "reminders"); // same per-series cache as build_reminder_aggregates.mjs (git-ignored)
+const CACHE = join(REPO_ROOT, "pipeline", "cache", "reminders"); // per-series cache (git-ignored)
 
 function folder(raw) {
   const p = isAbsolute(raw) ? raw : resolve(REPO_ROOT, raw);

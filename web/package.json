@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "dev:prep": "vite --config vite.prep.config.ts --open /prep.html?view=a",
-    "test": "node --test \"tests/*.test.ts\" ../pipeline/reminders/aggregate.test.mjs ../pipeline/reminders/backtest_setups.test.mjs ../pipeline/reminders/candidates.test.mjs ../pipeline/reminders/outcome.test.mjs ../pipeline/reminders/io.test.mjs ../pipeline/reminders/setup_window.test.mjs",
+    "dev:prep": "vite --config vite.prep.config.ts --open /prep.html?example=1",
+    "test": "node --test \"tests/*.test.ts\" ../pipeline/reminders/aggregate.test.mjs ../pipeline/reminders/backtest_setups.test.mjs ../pipeline/reminders/candidates.test.mjs ../pipeline/reminders/outcome.test.mjs ../pipeline/reminders/io.test.mjs ../pipeline/reminders/setup_window.test.mjs \"../pipeline/tests/*.test.mjs\"",
     "typecheck": "tsc -p tests/tsconfig.json"
   },
   "dependencies": {

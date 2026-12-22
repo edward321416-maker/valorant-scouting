@@ -1,6 +1,6 @@
-// Pure aggregation for the supplemental reminder aggregates (no file or network access, so it can be
-// tested with synthetic input). Used by pipeline/build_reminder_aggregates.mjs.
-// Format: see web/src/reminders/aggregates.ts. Only counts are written: no round IDs, no positions, no events.
+// Pure helpers shared by the reminder pipeline (no file or network access, so they can be tested with
+// synthetic input): the time windows, callout lookup, key normalisation, the as-of check and the per-team
+// aggregation. Only counts are produced: no round IDs, no positions, no events.
 
 export const SCHEMA_VERSION = 1;
 export const KIND = "reminder_aggregates";
@@ -8,7 +8,7 @@ export const CO_MIN_ROUNDS = 2; // a joint area+window count is listed only from
 export const TOP_AREAS = 3;
 export const TOP_CO = 3; // used only when the team file would exceed MAX_BYTES
 export const MAX_BYTES = 400_000; // soft size limit per team file; the hard data-guard limit is 1 MB
-// Seconds after barriers drop. Must equal WINDOWS in web/src/reminders/aggregates.ts.
+// Seconds after barriers drop. The web page names window 0 from this (WINDOW_LABELS in web/src/prep/windows.ts; web/tests/windows.test.ts checks they agree).
 // Casts at or after the last window's end (100 s) are in no window: they are counted in `casts` and
 // reported separately as `outside_window`, so the four windows keep the meaning they have in the v2 snapshots.
 export const WINDOWS = [
@@ -31,14 +31,14 @@ export function nearestCallout(callouts, x, y) {
   return best;
 }
 
-// Same normalisation as normalizeKey() in web/src/reminders/aggregates.ts: "rare" and " Rare " are one key.
+// "rare" and " Rare " are one key.
 export const normalizeKey = (k) => String(k).trim().replace(/\s+/g, " ").toLowerCase();
 
 const ASOF_KEYS = ["schema", "target_series_id", "cutoff_utc", "cutoff_source", "scope", "included_series", "included_games", "fingerprint"];
 const isCount = (v) => Number.isSafeInteger(v) && v >= 0;
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 
-/** Why an asof.json block cannot be copied into the output, or null when it is complete and consistent. Same rules as parseAsOf in aggregates.ts. */
+/** Why an asof.json block cannot be copied into the output, or null when it is complete and consistent. */
 export function asOfProblem(a) {
   if (a === null || typeof a !== "object" || Array.isArray(a)) return "asof.json is not an object";
   if (a.schema !== 1) return "schema is not 1";
