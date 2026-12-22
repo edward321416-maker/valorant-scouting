@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approve, reopen } from "../src/reminders/approval.ts";
 import { draftFor, type HabitLike } from "../src/prep/noteSync.ts";
-import { EDGE, MIN_GAP, buildSheet, closest, spreadPoints, type SheetPrep } from "../src/prep/sheet.ts";
+import { EDGE, LETTER_GAP, MIN_GAP, buildSheet, closest, placeLetters, spreadPoints, type SheetPrep } from "../src/prep/sheet.ts";
 
 const NOW = "2026-01-01T00:00:00Z";
 const PLAYERS = ["OXY", "v1c", "Xeppaa", "neT", "mitch"] as const;
@@ -139,4 +139,14 @@ test("a point keeps where the player really stood next to where its number is dr
   const [p, q] = s.blocks[0].points;
   assert.deepEqual([p.at, q.at], [{ u: 0.4, v: 0.4 }, { u: 0.41, v: 0.41 }]);
   assert.ok(Math.hypot(p.u - q.u, p.v - q.v) >= MIN_GAP - 1e-6);
+});
+
+test("a site letter a number would cover moves aside; one nothing covers stays put", () => {
+  const sites = [{ letter: "A", u: 0.2, v: 0.2 }, { letter: "B", u: 0.4, v: 0.45 }, { letter: "C", u: 0.45, v: 0.8 }];
+  const numbers = [{ u: 0.4, v: 0.43 }, { u: 0.41, v: 0.5 }, { u: 0.46, v: 0.81 }];
+  const out = placeLetters(sites, numbers);
+  assert.deepEqual(out[0], sites[0]);
+  for (const s of out) for (const n of numbers) assert.ok(Math.hypot(s.u - n.u, s.v - n.v) >= LETTER_GAP - 1e-9, `${s.letter} covered`);
+  assert.deepEqual(out.map((s) => s.letter), ["A", "B", "C"]);
+  for (const [i, s] of out.entries()) assert.ok(Math.hypot(s.u - sites[i].u, s.v - sites[i].v) < 0.3);
 });

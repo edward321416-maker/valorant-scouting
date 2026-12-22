@@ -198,3 +198,34 @@ export function closest(pts: readonly { u: number; v: number }[]): number {
   for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) best = Math.min(best, Math.hypot(pts[i].u - pts[j].u, pts[i].v - pts[j].v));
   return best;
 }
+
+/** How far a site letter's center stays from every number's center, in minimap widths (number radius + letter). */
+export const LETTER_GAP = 0.13;
+
+/**
+ * Site letters that a number would cover move aside, to the nearest free spot around them, so A, B and C always stay
+ * readable. A letter nothing covers stays where it is.
+ */
+export function placeLetters<T extends { u: number; v: number }>(sites: readonly T[], numbers: readonly { u: number; v: number }[], gap = LETTER_GAP): T[] {
+  const free = (u: number, v: number) => numbers.every((p) => Math.hypot(p.u - u, p.v - v) >= gap);
+  const placed: T[] = [];
+  for (const s of sites) {
+    let best = { u: s.u, v: s.v };
+    if (!free(s.u, s.v)) {
+      search: for (const r of [0.06, 0.1, 0.14, 0.18, 0.24, 0.3, 0.38]) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k * Math.PI) / 8;
+          const u = s.u + r * Math.cos(a);
+          const v = s.v + r * Math.sin(a);
+          if (u < 0.05 || u > 0.95 || v < 0.05 || v > 0.95) continue;
+          if (free(u, v) && placed.every((o) => Math.hypot(o.u - u, o.v - v) >= gap * 0.7)) {
+            best = { u, v };
+            break search;
+          }
+        }
+      }
+    }
+    placed.push({ ...s, u: best.u, v: best.v });
+  }
+  return placed;
+}

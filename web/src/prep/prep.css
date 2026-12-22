@@ -49,6 +49,8 @@ body { overflow: hidden; }
 .hd__title p { margin: 1px 0 0; font-size: 12.5px; }
 .hd__title p b { font-weight: 600; }
 .hd__view button { font-size: 13px; padding: 5px 11px; white-space: nowrap; }
+/* Narrow screens: the three views fit beside a two-line title. */
+@media (max-width: 1360px) { .hd { gap: 12px; } .hd__view button { padding: 5px 7px; } }
 .hd__players { display: flex; gap: 6px; flex: none; }
 .chip-btn {
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 13px;

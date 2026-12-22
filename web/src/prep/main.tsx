@@ -65,7 +65,7 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; dr
 type View = "prep" | "sheet" | "after";
 const VIEWS: { v: View; label: string }[] = [
   { v: "prep", label: "Preparation" },
-  { v: "sheet", label: "Match sheet" },
+  { v: "sheet", label: "Sheet" },
   { v: "after", label: "After the match" },
 ];
 
@@ -181,6 +181,7 @@ function Prep({ d }: { d: PrepData }) {
         <div className="hd__title">
           <h1>
             {d.prep.teams.us.name} <span className="muted">vs</span> {them} <span className="hd__stage">{stageLabel(d)}</span>
+            {notes.save.mode === "example" ? <span className="hd__stage notice">· Example: notes are not saved</span> : null}
           </h1>
           <p>
             <b>Only matches finished before this one</b> <span className="muted">(before {ptDateTime(d.prep.as_of.cutoff_utc)} PT)</span> ·{" "}
@@ -293,7 +294,7 @@ function Prep({ d }: { d: PrepData }) {
 /** One line in the header when saving does not work, or saved notes were left out. Nothing when all is well. */
 function SaveNotice({ notes }: { notes: NotesState }) {
   const s = notes.save;
-  if (s.mode === "example") return <span className="notice"> · Example: notes are not saved</span>;
+  if (s.mode === "example") return null; // said on the first line, after the stage
   const parts: string[] = [];
   if (s.mode === "unsaved") parts.push("This browser is not saving notes: they will be gone after a reload");
   if (s.broken) parts.push("Saved notes could not be read and were left out");

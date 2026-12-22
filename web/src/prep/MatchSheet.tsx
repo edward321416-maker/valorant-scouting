@@ -9,7 +9,7 @@ import type { MapGroup } from "./groups";
 import type { PrepData } from "./model";
 import { C9_PLAYERS, abilityName, mapName, pctOf, ptDate, ptDateTime, stageLabel } from "./model";
 import type { NotesState } from "./notes";
-import { buildSheet, type SheetBlock, type SheetCard, type SheetEntry } from "./sheet";
+import { buildSheet, placeLetters, type SheetBlock, type SheetCard, type SheetEntry } from "./sheet";
 import { windowLabel } from "./windows";
 
 const GROUP_LABEL = (g: MapGroup, us: string): string =>
@@ -178,7 +178,7 @@ function Block({ b, them, label, assets }: { b: SheetBlock; them: string; label:
         </h2>
         <div className="pb__frame">
           {geo?.minimap ? <img src={geo.minimap} alt="" /> : <span className="pb__nomap">{mapName(b.map)}</span>}
-          {geo?.sites.map((s) => (
+          {placeLetters(geo?.sites ?? [], b.points).map((s) => (
             <span key={s.letter} className="pb__site" style={{ left: pct(s.u), top: pct(s.v) }}>
               {s.letter}
             </span>
