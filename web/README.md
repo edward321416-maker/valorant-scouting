@@ -68,11 +68,17 @@ match data). A player's page, their link page and the printed sheet have no bar.
   1. **Opponents** (`prep.html`): one card per team Cloud9 met in VCT Americas 2025, its latest match, with the game's team art.
      A first match of a stage says when the opponent last played, since its players may have changed.
   2. **Maps** (`?match=<series>`): every map of the pool as a picture, in the order of the plan (pick, practice, ban), with
-     the round rates, the vetoes of the stage, "both often ban" and the map to take if the pick is banned.
+     the round rates, the vetoes of the stage, "both often ban" and the map to take if the pick is banned: the second
+     pick when there are two, else the file's fallback pick, else no line. Each map has one tag, from `src/prep/plan.ts`,
+     the same on its card, the strip, its own page, the sheet and After the match: "Pick" ("Pick 1", "Pick 2" with two),
+     "Practice 1", "Ban 1", "Cloud9 usually bans", "Not enough data", and "No plan" for every map of an unknown pool.
   3. **One map** (`&map=<map>`): the map plan, the opponent's habits with the rounds on video, a note per player, the
      printable sheet and the after-the-match check, as before; the other maps in a strip on top. The time switch offers
      "Before the round", "First 20 seconds" and any later window the match has (`win=setup|early|20-40|40-60|60-100`).
-  Each step is one entry for the browser's Back, which returns to where the coach was. Parameters: `?match=&map=&side=&win=&habit=&player=&view=`.
+  After the match (`view=after`, `src/prep/verdicts.ts`) compares Cloud9's veto with the same groups, so a map is in one
+  list only, and gives a verdict only when the veto record is complete and something was suggested.
+  Each step is one entry for the browser's Back and Forward, which return to where the coach was on that step (a step
+  never seen before starts at its top), with the focus on the step's heading. Parameters: `?match=&map=&side=&win=&habit=&player=&view=`.
   Addresses from before the steps (no `match`) open the demo match, Cloud9 vs NRG (2843069), as they did. Only that match
   has example notes (`example=1`); its card opens with them until this browser has notes the coach wrote, and the header
   switches between the two ("Write your own", "See the example"). Notes and recordings are saved per match.

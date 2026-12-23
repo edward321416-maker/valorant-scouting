@@ -6,6 +6,7 @@
 import { isLive, playerView, type CoachNote } from "../reminders/approval.ts";
 import type { Side } from "../types.ts";
 import { mapGroups, type GroupPrep, type MapGroup } from "./groups.ts";
+import { pickLine } from "./plan.ts";
 import { habitId, sameHabit, type HabitLike } from "./noteSync.ts";
 import { WINDOW_SETUP } from "./windows.ts";
 
@@ -20,13 +21,13 @@ export interface SheetPrep extends GroupPrep {
 
 export interface SheetCard {
   map: string;
-  /** 1, 2, ... in Practice and Ban; null elsewhere. */
+  /** 1, 2, ... in Practice and Ban, and in Pick when it has two or more maps (as the cards); null elsewhere. */
   rank: number | null;
   us: SheetTeamSide;
   them: SheetTeamSide;
   themBanned: number;
   themVetoes: number;
-  /** Only on a pick map: the map to play if it is banned. */
+  /** Only on the first pick map: the map to play if it is banned (the pick line of the maps page). */
   ifBanned: string | null;
 }
 
@@ -100,6 +101,7 @@ export function buildSheet(input: {
 }): Sheet {
   const { prep, habits, notes, teamId, players, chosen } = input;
   const byMap = new Map(prep.maps.map((m) => [m.map, m]));
+  const line = pickLine(prep);
   const groups = mapGroups(prep).map((g) => ({
     group: g.group,
     cards: g.maps.flatMap((map, i): SheetCard[] => {
@@ -109,12 +111,12 @@ export function buildSheet(input: {
       return [
         {
           map,
-          rank: RANKED.includes(g.group) ? i + 1 : null,
+          rank: RANKED.includes(g.group) || (g.group === "pick" && g.maps.length > 1) ? i + 1 : null,
           us: { maps: m.us.maps, round_rate: m.us.round_rate },
           them: { maps: m.them.maps, round_rate: m.them.round_rate },
           themBanned: v.banned,
           themVetoes: v.vetoes_seen,
-          ifBanned: g.group === "pick" ? (prep.orders.fallback_pick?.map ?? null) : null,
+          ifBanned: g.group === "pick" && i === 0 && line?.pick === map ? line.take : null,
         },
       ];
     }),

@@ -2,7 +2,7 @@
 import { title } from "../data";
 import type { PrepData } from "./model";
 import { abilityName, mapTag } from "./model";
-import { vetoStatus } from "./veto";
+import { afterMatch } from "./verdicts";
 import { WINDOW_LABELS, windowLabel } from "./windows";
 
 export function AfterMatch({ d }: { d: PrepData }) {
@@ -10,19 +10,11 @@ export function AfterMatch({ d }: { d: PrepData }) {
   const usId = prep.teams.us.team_id;
   const us = prep.teams.us.name;
   const them = prep.teams.them.name;
-  const o = prep.orders;
   const acts = outcome.veto.actions;
-  const ourPicks = acts.filter((a) => a.team_id === usId && a.action === "pick").map((a) => a.map);
-  const ourBans = acts.filter((a) => a.team_id === usId && a.action === "ban").map((a) => a.map);
+  const sum = afterMatch(prep, outcome, remOutcome.rows);
+  const { ourPicks, ourBans, vetoKnown, complete, status } = sum;
   const firstThemBan = acts.find((a) => a.action === "ban" && a.team_id !== null && a.team_id !== usId)?.map;
-  const played = outcome.maps.map((m) => m.map);
-  const practisedPlayed = o.practice_order.map((x) => x.map).filter((m) => played.includes(m));
   const score = (m: (typeof outcome.maps)[number]) => (m.team1_id === usId ? [m.team1_score, m.team2_score] : [m.team2_score, m.team1_score]);
-  // Without a recorded veto, nothing can be said about who picked or banned what. Only a complete record is judged
-  // (verdicts, "decider"); an incomplete one shows what it has.
-  const vetoKnown = acts.length > 0;
-  const status = vetoStatus(outcome.veto, { seriesTeamIds: [usId, prep.teams.them.team_id], playedMaps: outcome.maps.map((m) => m.map) });
-  const complete = status === "complete";
   const pickedBy = (map: string) => {
     if (!vetoKnown) return "";
     const a = acts.find((x) => x.map === map);
@@ -34,14 +26,12 @@ export function AfterMatch({ d }: { d: PrepData }) {
   const chance = rows.filter((r) => r.result === "appeared");
   const back = chance.filter((r) => r.in_25pct);
   const missed = chance.filter((r) => !r.in_25pct);
-  const noChance = rows.filter((r) => r.result !== "appeared");
   const missGroups = [...new Set(missed.map((r) => `${r.player.name}|${r.agent}|${r.map}`))].map((k) => {
     const [p, a, m] = k.split("|");
     const all = chance.filter((r) => r.player.name === p && r.agent === a && r.map === m).length;
     const miss = missed.filter((r) => r.player.name === p && r.agent === a && r.map === m).length;
     return `${p}'s ${title(a)} setup on ${title(m)} changed: ${miss} of ${all} parts showed in under a quarter of the rounds.`;
   });
-  const pick = o.pick_order[0]?.map;
   return (
     <main className="after">
       <header className="after__head">
@@ -65,32 +55,24 @@ export function AfterMatch({ d }: { d: PrepData }) {
             <tbody>
               <tr>
                 <td>Pick</td>
-                <td>
-                  {pick ? `${title(pick)}, else ${title(o.fallback_pick?.map ?? "-")}` : o.fallback_pick ? `No pick map; ${title(o.fallback_pick.map)} if one is needed` : "none"}
-                </td>
+                <td>{sum.pick.suggested}</td>
                 <td>
                   {vetoKnown ? ourPicks.map(title).join(", ") : <span className="muted">not recorded</span>}
                   {firstThemBan ? <span className="muted"> ({them} banned {title(firstThemBan)} first)</span> : null}
                 </td>
-                <td>{!complete || !(pick ?? o.fallback_pick?.map) ? "" : ourPicks.includes(pick ?? o.fallback_pick!.map) ? "✓ same" : "✗ differed"}</td>
+                <td>{sum.pick.verdict}</td>
               </tr>
               <tr>
                 <td>Bans</td>
-                <td>{o.ban_order.length ? o.ban_order.map((x) => title(x.map)).join(", ") : "none"}</td>
+                <td>{sum.bans.suggested}</td>
                 <td>{vetoKnown ? ourBans.map(title).join(", ") : <span className="muted">not recorded</span>}</td>
-                <td>{!complete ? "" : ourBans.every((b) => o.ban_order.some((x) => x.map === b)) ? "✓ in our list" : "✗ differed"}</td>
+                <td>{sum.bans.verdict}</td>
               </tr>
               <tr>
                 <td>Practice</td>
-                <td>{o.practice_order.length ? o.practice_order.map((x) => title(x.map)).join(", ") : "none"}</td>
-                <td>{practisedPlayed.length ? `${practisedPlayed.map(title).join(", ")} played` : "none played"}</td>
-                <td>
-                  {o.practice_order.length === 0
-                    ? ""
-                    : practisedPlayed.length === o.practice_order.length
-                      ? "✓ all played"
-                      : `${practisedPlayed.length} of ${o.practice_order.length} played`}
-                </td>
+                <td>{sum.practice.suggested}</td>
+                <td>{sum.practice.happened}</td>
+                <td>{sum.practice.verdict}</td>
               </tr>
             </tbody>
           </table>
@@ -116,7 +98,7 @@ export function AfterMatch({ d }: { d: PrepData }) {
             })}
           </ul>
           {outcome.maps
-            .filter((m) => ourPicks.includes(m.map) && o.ban_order.some((x) => x.map === m.map))
+            .filter((m) => sum.bannedButPicked.includes(m.map))
             .map((m) => (
               <p key={m.map} className="after__note">
                 {title(m.map)} was in our ban list and {us} picked it: {score(m)[0]}–{score(m)[1]}.
@@ -124,40 +106,40 @@ export function AfterMatch({ d }: { d: PrepData }) {
             ))}
         </section>
         <section>
-          <h3>
-            Habits: {back.length} of {chance.length} that had a chance came back in at least a quarter of the rounds
-          </h3>
-          <table className="ev">
-            <thead>
-              <tr>
-                <th>Habit</th>
-                <th className="num">Before</th>
-                <th className="num">In this match</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...missed, ...back].map((r) => (
-                <tr key={`${r.player.id}${r.map}${r.side}${r.ability.key}${r.area}${r.window.index}`} className={r.in_25pct ? "" : "row-miss"}>
-                  <td>
-                    {r.player.name} · {abilityName(r.ability.name)}{" "}
-                    <span className="muted small">
-                      {title(r.map)}, {r.area}, {(windowLabel(r.window.index) ?? WINDOW_LABELS[0]).toLowerCase()}
-                    </span>
-                  </td>
-                  <td className="num">{Math.round(r.old_rate * 100)}%</td>
-                  <td className="num">
-                    {r.new_rounds} of {r.new_eligible} {r.in_25pct ? "✓ came back" : "✗ changed"}
-                  </td>
+          <h3>{sum.habits.heading}</h3>
+          {sum.habits.table ? (
+            <table className="ev">
+              <thead>
+                <tr>
+                  <th>Habit</th>
+                  <th className="num">Before</th>
+                  <th className="num">In this match</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {[...missed, ...back].map((r) => (
+                  <tr key={`${r.player.id}${r.map}${r.side}${r.ability.key}${r.area}${r.window.index}`} className={r.in_25pct ? "" : "row-miss"}>
+                    <td>
+                      {r.player.name} · {abilityName(r.ability.name)}{" "}
+                      <span className="muted small">
+                        {title(r.map)}, {r.area}, {(windowLabel(r.window.index) ?? WINDOW_LABELS[0]).toLowerCase()}
+                      </span>
+                    </td>
+                    <td className="num">{Math.round(r.old_rate * 100)}%</td>
+                    <td className="num">
+                      {r.new_rounds} of {r.new_eligible} {r.in_25pct ? "✓ came back" : "✗ changed"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
           {missGroups.map((g) => (
             <p key={g} className="after__note">
               Missed: {g}
             </p>
           ))}
-          <p className="muted small">{noChance.length} habits had no chance: the map was not played, or the player was on another agent or side.</p>
+          {sum.habits.noChance ? <p className="muted small">{sum.habits.noChance}</p> : null}
         </section>
       </div>
     </main>

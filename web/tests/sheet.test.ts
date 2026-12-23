@@ -46,6 +46,15 @@ test("map cards follow the rail: groups, order, ranks only for practice and ban,
   assert.deepEqual(s.withLines, []);
 });
 
+test("two pick cards are numbered like Practice and Ban; only the first says what to take, the second pick", () => {
+  const prep: SheetPrep = { ...PREP, maps: PREP.maps.map((m) => (m.map === "haven" ? { ...m, class: "pick" } : m)), orders: { ...PREP.orders, pick_order: [{ map: "bind" }, { map: "haven" }], practice_order: [{ map: "lotus" }], fallback_pick: null } };
+  const s = buildSheet({ prep, habits: [], notes: [], teamId: "T1", players: PLAYERS, chosen: null });
+  assert.deepEqual(s.groups[0].cards.map((c) => [c.map, c.rank, c.ifBanned]), [["bind", 1, "haven"], ["haven", 2, null]]);
+  // One pick without a map to fall back on: no "If banned".
+  const one = buildSheet({ prep: { ...PREP, orders: { ...PREP.orders, fallback_pick: null } }, habits: [], notes: [], teamId: "T1", players: PLAYERS, chosen: null });
+  assert.equal(one.groups[0].cards[0].ifBanned, null);
+});
+
 test("only approved lines reach the sheet, and no drill", () => {
   const a = habit();
   const b = habit({ area: "B Main" });

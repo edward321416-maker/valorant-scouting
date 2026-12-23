@@ -103,4 +103,22 @@ test("build_opponents runs the steps in the order of calc.sh, each on the right 
   assert.equal(steps[1].env.STL_DATA_DIR, "V");
   assert.ok(steps[2].args.includes("97=reminder_candidates.json") && steps[2].args.includes("79=own_habits.json"));
   assert.deepEqual(steps[2].args.slice(-4), ["--outcome-data", "F", "--outcome-team", "97"]);
+  // The value that follows a flag, for one step.
+  const after = (step, flag) => {
+    const i = step.args.indexOf(flag);
+    return i < 0 ? undefined : step.args[i + 1];
+  };
+  // Match prep reads the as-of view, and the full data only to know when this match was.
+  assert.equal(after(steps[1], "--full-data"), "F");
+  // Habits, scenes and starts read only the as-of view.
+  for (const i of [2, 3, 4]) {
+    assert.equal(after(steps[i], "--data"), "V", steps[i].name);
+    assert.equal(steps[i].env.STL_DATA_DIR, undefined, steps[i].name);
+  }
+  // The full data (F) appears nowhere else: anywhere else it would let later matches into the preparation.
+  const uses = steps.flatMap((step) => [
+    ...Object.entries(step.env).filter(([, v]) => v === "F").map(([k]) => `${step.name} env ${k}`),
+    ...step.args.flatMap((a, i) => (a === "F" ? [`${step.name} ${step.args[i - 1]}`] : [])),
+  ]);
+  assert.deepEqual(uses, ["as-of view env STL_DATA_DIR", "match prep --full-data", "habits --outcome-data"]);
 });

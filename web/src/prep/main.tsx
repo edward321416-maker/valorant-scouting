@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles.css";
 import "./prep.css";
@@ -20,7 +20,7 @@ import { teamArt } from "./teamArt";
 import { MatchSheet } from "./MatchSheet";
 import { landOnMap, landOnSide, startOf } from "./start";
 import { DEMO, cardHref, hrefOf, readRoute, stepOf, type Route, type Step, type View } from "./route";
-import { NAV_EVENT, navigate, restoreStep } from "./nav";
+import { NAV_EVENT, navigate, stepShown, watchSteps } from "./nav";
 import { winsOf } from "./windows";
 import { hasOwnNotes, lineupNote, prepHome, readMatchList, type MatchEntry } from "../matchLink";
 import { browserStorage, storeKey } from "./store";
@@ -185,6 +185,8 @@ function Prep({ d, series, route, lineup }: { d: PrepData; series: string; route
   useEffect(() => {
     window.history.replaceState(window.history.state, "", addressOf(url.example));
   }, [step, map, side, win, openId, player, view, url.example]);
+  // After a move, the position and focus of the step, once it is on screen with its data (./nav.ts).
+  useLayoutEffect(stepShown);
   /** The address of a map of this match, as its card links to it (no time: the map opens on its busiest side and time). */
   const mapHref = (m: string) => hrefOf({ match: series, step: "map", map: m, example: url.example });
   const stepHref = (to: Step | null) => (to ? hrefOf({ match: series, step: to, example: url.example }) : hrefOf({ match: null }));
@@ -400,7 +402,7 @@ function Prep({ d, series, route, lineup }: { d: PrepData; series: string; route
             ) : addFor && sc ? (
               <AddRecording
                 key={addFor}
-                label={`${them} vs ${addMatch?.opponent ?? "?"}${addMatch ? `, ${shortDay(addMatch.date)}` : ""}`}
+                label={`${addMatch?.team ?? them} vs ${addMatch?.opponent ?? "?"}${addMatch ? `, ${shortDay(addMatch.date)}` : ""}`}
                 maps={sc.series[addFor].maps}
                 current={recs[addFor] ?? null}
                 known={BUILT_IN_RECORDINGS[addFor] ?? null}
@@ -652,14 +654,10 @@ function CoachRoot() {
   const [route, setRoute] = useState(() => readRoute(window.location.search));
   useEffect(() => {
     const read = () => setRoute(readRoute(window.location.search));
-    const onPop = (e: PopStateEvent) => {
-      read();
-      restoreStep(e.state);
-    };
-    window.addEventListener("popstate", onPop);
+    window.addEventListener("popstate", read);
     window.addEventListener(NAV_EVENT, read);
     return () => {
-      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("popstate", read);
       window.removeEventListener(NAV_EVENT, read);
     };
   }, []);
@@ -677,6 +675,8 @@ function OpponentsPage({ list, unknown }: { list: MatchEntry[]; unknown: boolean
     if (unknown) window.history.replaceState(window.history.state, "", hrefOf({ match: null }));
   }, [unknown]);
   const own = (m: MatchEntry) => hasOwnNotes(m, browserStorage());
+  // After a move, the position and focus of this step, once it is on screen (./nav.ts).
+  useLayoutEffect(stepShown);
   return (
     <div className="prep prep--opps">
       <PrepBar />
@@ -695,7 +695,7 @@ function MatchRoot({ entry, route }: { entry: MatchEntry; route: Route }) {
 }
 
 // Back and Forward put each step where the coach left it (./nav.ts), not the browser.
-if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+watchSteps();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

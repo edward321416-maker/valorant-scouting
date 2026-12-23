@@ -466,6 +466,9 @@ body:has(.prep--player) { overflow: auto; }
   .sv > .sv__player { max-width: calc((100vh - 130px) * 16 / 9); margin: 0 auto; }
 }
 @media screen and (max-width: 700px) {
+  /* The side and time switches take the whole width on a phone, and a long name wraps: all of it stays readable. */
+  .tools .segmented { display: flex; flex: 1 0 100%; }
+  .tools .segmented button { flex: 1 1 0; min-width: 0; min-height: 44px; white-space: normal; line-height: 1.25; padding: 4px 6px; }
   /* The player page keeps the width of the phone when its scene opens (the video asks for more than the card has). */
   .pp__body { grid-template-columns: minmax(0, 1fr); }
   .pp__item > div { flex: 1; min-width: 0; }
@@ -544,6 +547,8 @@ body:has(.prep--player) { overflow: auto; }
 }
 .maps__note p { margin: 0; }
 .maps__note--row { grid-column: 1 / -1; justify-content: center; }
+/* With the note in a row of its own, the card rows share the height and the note's row is as tall as its text. */
+.maps__grid--noterow { grid-template-rows: repeat(var(--rows4), minmax(212px, 1fr)) auto; }
 .maps__note b { color: var(--text); font-weight: 600; }
 .maps__if { font-size: 16px; color: var(--text); margin-bottom: auto !important; }
 .maps__if .linklike { text-decoration: underline; text-underline-offset: 3px; }
@@ -576,6 +581,7 @@ body:has(.prep--player) { overflow: auto; }
   .opps, .maps { overflow: visible; }
   .opps__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .maps__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .maps__grid--noterow { grid-template-rows: repeat(var(--rows2), minmax(212px, 1fr)) auto; }
   .grid.grid--map { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .strip { overflow-x: auto; padding-bottom: 4px; }
   .strip__all { min-height: 44px; position: sticky; left: 0; z-index: 2; background: var(--page); box-shadow: 8px 0 10px 2px var(--page); }
@@ -588,7 +594,7 @@ body:has(.prep--player) { overflow: auto; }
   .opp__name { font-size: 17px; }
   .opp__facts { padding: 2px 11px 11px; font-size: 13px; }
   .maps { padding: 10px 12px 14px; }
-  .maps__grid { grid-template-columns: minmax(0, 1fr); gap: 10px; grid-auto-rows: auto; }
+  .maps__grid, .maps__grid--noterow { grid-template-columns: minmax(0, 1fr); gap: 10px; grid-auto-rows: auto; grid-template-rows: none; }
   .mapc { min-height: 200px; }
   .mapc__bar { grid-template-columns: 70px minmax(0, 1fr) 36px 54px; }
 }

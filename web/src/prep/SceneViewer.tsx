@@ -11,10 +11,13 @@ import { OpenOnYouTube, YouTubePlayer, type PlayerHandle } from "./YouTube";
 const PT = "America/Los_Angeles";
 export const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: PT });
 
-/** The match a scene is from, as the evidence table names it. */
+/**
+ * The match a scene is from, as the evidence table names it. `team` is set only for a game the player played for
+ * another team than the one scouted (a transfer): that team's name.
+ */
 export function matchOf(h: Habit, s: { series: string; game: number }) {
   const e = h.evidence.find((x) => x.series_id === s.series && x.game_number === s.game) ?? h.evidence.find((x) => x.series_id === s.series);
-  return e ? { opponent: shortTeam(e.opponent), date: e.date } : null;
+  return e ? { opponent: shortTeam(e.opponent), date: e.date, team: e.team ? (e.team.name ?? "another team") : null } : null;
 }
 
 /** The scene as the coach's note keeps it. Null when the scene has no clip or no match. */
@@ -94,7 +97,8 @@ export function SceneViewer(p: {
             Round {s.round} vs {m?.opponent ?? "?"}
           </h3>
           <span className="muted">
-            {m ? shortDay(m.date) : ""}, map {s.game} · {i + 1} of {list.length}
+            {m ? shortDay(m.date) : ""}, map {s.game}
+            {m?.team ? ` · played for ${m.team}` : ""} · {i + 1} of {list.length}
             {p.groupWords?.(s) ? ` · ${p.groupWords(s)}` : ""}
           </span>
         </div>

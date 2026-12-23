@@ -1,6 +1,6 @@
 // Match prep, step 2: which map? Every map of the pool as a picture, in the order of the plan. And, on a map's page,
 // the same maps as a strip on top, so the coach can move between maps without going back. Every card is a real link.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { PrepAssets } from "./assets";
 import type { PrepData, PrepMap } from "./model";
 import { fileUrl, isThin, leftOutNote, mapName, pctOf } from "./model";
@@ -56,6 +56,9 @@ export function MapGrid({
   const byMap = new Map(d.prep.maps.map((m) => [m.map, m]));
   const line = pickLine(d.prep);
   const left = leftOutNote(d);
+  // With four maps to a row and none left over, the note takes a row of its own.
+  const n = d.prep.maps.length;
+  const noteRow = n % 4 === 0;
   const take = line?.take ? (
     <a className="linklike" href={hrefOf(line.take)} onClick={inPage(() => onOpen(line.take!))}>
       {mapName(line.take)}
@@ -76,7 +79,10 @@ export function MapGrid({
           </p>
         ) : null}
       </div>
-      <div className="maps__grid">
+      <div
+        className={`maps__grid${noteRow ? " maps__grid--noterow" : ""}`}
+        style={noteRow ? ({ "--rows4": n / 4, "--rows2": n / 2 } as CSSProperties) : undefined}
+      >
         {planOrder(d.prep).map(({ map, cls, tag, bothBan }) => {
           const m = byMap.get(map)!;
           const v = m.veto_this_stage;
@@ -105,7 +111,7 @@ export function MapGrid({
             </a>
           );
         })}
-        <aside className={`maps__note${d.prep.maps.length % 4 === 0 ? " maps__note--row" : ""}`}>
+        <aside className={`maps__note${noteRow ? " maps__note--row" : ""}`}>
           {line ? (
             line.pick ? (
               <p className="maps__if">

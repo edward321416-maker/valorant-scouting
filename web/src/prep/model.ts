@@ -4,6 +4,7 @@ import type { Side } from "../types";
 import { title } from "../data";
 import { WINDOW_SETUP, winName, winOf, type Win } from "./windows";
 import { groupOfMap } from "./groups";
+import { planItem } from "./plan";
 import { readMatchScenes, type MatchScenes } from "./scenes";
 import { readMatchStarts, type MatchStarts } from "./starts";
 import { LoadError } from "./loadState";
@@ -196,12 +197,10 @@ export async function loadPrep(series: string): Promise<PrepData> {
 
 export const C9_PLAYERS = ["OXY", "v1c", "Xeppaa", "neT", "mitch"] as const;
 
-export const CLASS_LABEL: Record<MapClass, string> = { pick: "Pick", ban: "Ban", practice: "Practice", hold: "Not enough data" };
-
-/** The map's group on the page, with the label its tag shows. A map Cloud9 usually bans is never called pick or practice. */
+/** The map's tag, the same words and color as its card (planOrder): "Pick 2", "Practice 1", "No plan". */
 export function mapTag(m: PrepMap, d: PrepData): { cls: string; label: string } {
-  if (groupOfMap(d.prep, m.map) === "our_usual_bans") return { cls: "usual", label: `${d.prep.teams.us.name} usually bans` };
-  return { cls: m.class, label: CLASS_LABEL[m.class] };
+  const it = planItem(d.prep, m.map);
+  return it ? { cls: it.cls, label: it.tag } : { cls: "hold", label: "" };
 }
 
 export const pctOf = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
@@ -257,37 +256,52 @@ export function habitsFor(d: PrepData, map: string, side: Side, win: Win): Habit
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.rate - a.rate || b.games - a.games);
 }
 
-/** One sentence: why this map is in its group. Thresholds come from the file's config. */
+const ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
+const ordinal = (n: number) => ORDINAL[n - 1] ?? `number ${n}`;
+
+/**
+ * One sentence: why this map is in its group (the group of its tag). Thresholds come from the file's config. With an
+ * unknown pool there is no plan, so it only compares the two teams and gives no advice.
+ */
 export function classWhy(m: PrepMap, d: PrepData): string {
   const us = d.prep.teams.us.name;
   const them = d.prep.teams.them.name;
   const cfg = d.prep.config;
-  if (groupOfMap(d.prep, m.map) === "our_usual_bans") {
-    const v = m.veto_this_stage.us;
-    return `${us} banned this map in ${v.banned} of its ${v.vetoes_seen} vetoes this stage, so it is not suggested. ${us} won ${pctOf(m.us.round_rate)} of rounds here, ${them} ${pctOf(m.them.round_rate)}.`;
-  }
-  const thin = `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
-  if (m.class === "hold" && groupOfMap(d.prep, m.map) === "practice" && d.prep.orders.practice_order.find((x) => x.map === m.map)?.bucket === "hold_opponent_picked") {
-    const v = m.veto_this_stage.them;
-    return `In Practice because ${them} picked it in ${v.picked} of its ${v.vetoes_seen} ${v.vetoes_seen === 1 ? "veto" : "vetoes"} this stage. ${thin}`;
-  }
-  if (m.class === "hold") {
-    return `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
-  }
+  const group = groupOfMap(d.prep, m.map);
   const g = Math.round(Math.abs(m.gap ?? 0) * 100);
   const rates = `${us} won ${pctOf(m.us.round_rate)} of rounds here, ${them} ${pctOf(m.them.round_rate)}`;
-  if (m.class === "pick") return `${rates}: ${us} is ahead by ${g} points.`;
-  if (m.class === "ban") return `${rates}: ${us} is behind by ${g} points.`;
-  return `${rates}: the two teams are close, so it is worth practicing.`;
+  const thin = `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
+  const compare = m.class === "hold" ? thin : m.class === "pick" ? `${rates}: ${us} is ahead by ${g} points.` : m.class === "ban" ? `${rates}: ${us} is behind by ${g} points.` : `${rates}: the two teams are close.`;
+  if (group === "no_recommendation") return compare;
+  if (group === "our_usual_bans") {
+    const v = m.veto_this_stage.us;
+    return `${us} banned this map in ${v.banned} of its ${v.vetoes_seen} vetoes this stage, so it is not suggested. ${rates}.`;
+  }
+  if (group === "practice") {
+    const item = d.prep.orders.practice_order.find((x) => x.map === m.map) as (OrderItem & { reasons?: Reason[] }) | undefined;
+    if (item?.bucket === "hold_opponent_picked") {
+      const v = m.veto_this_stage.them;
+      return `In Practice because ${them} picked it in ${v.picked} of its ${v.vetoes_seen} ${v.vetoes_seen === 1 ? "veto" : "vetoes"} this stage. ${thin}`;
+    }
+    const over = item?.reasons?.find((r) => r.code === "ban_beyond_first_two");
+    if (m.class === "ban" && (item?.bucket === "ban_overflow" || over)) {
+      const rank = typeof over?.ban_rank === "number" ? over.ban_rank : d.prep.orders.ban_order.findIndex((x) => x.map === m.map) + 1;
+      return `${rates}: ${us} is behind by ${g} points. It is ${rank > 0 ? `${ordinal(rank)} on the ban list` : "on the ban list"} and a team bans two maps, so practice it too.`;
+    }
+    if (m.class === "practice") return `${rates}: the two teams are close, so it is worth practicing.`;
+  }
+  return compare;
 }
 
 /** Extra notes on how sure the group is. */
 export function classCaveats(m: PrepMap, d: PrepData): string[] {
   const cfg = d.prep.config;
   const out: string[] = [];
+  const group = groupOfMap(d.prep, m.map);
   if (isThin(m)) out.push(`Thin evidence: ${d.prep.teams.us.name} ${m.us.maps} and ${d.prep.teams.them.name} ${m.them.maps} maps here.`);
-  // A map Cloud9 usually bans is not suggested, so how close it is to another group does not matter.
-  if (m.fragile && groupOfMap(d.prep, m.map) !== "our_usual_bans") out.push(`One more ${cfg.fragile_sim_win_rounds}–${cfg.fragile_sim_loss_rounds} map would move it to another group.`);
+  // A map Cloud9 usually bans is not suggested, and an unknown pool has no groups, so how close it is to another group
+  // does not matter there.
+  if (m.fragile && group !== "our_usual_bans" && group !== "no_recommendation") out.push(`One more ${cfg.fragile_sim_win_rounds}–${cfg.fragile_sim_loss_rounds} map would move it to another group.`);
   return out;
 }
 
