@@ -20,7 +20,7 @@ import { readCsv, readSeries } from "./io.mjs";
 import { OTHERS, kindOf } from "./candidate_config.mjs";
 import { NO_PLACE_KEYS, SETUP_WINDOW, keptSetupCasts } from "./setup_rules.mjs";
 
-const CACHE_VERSION = 4; // bump when aggregateGame changes (2: setup window, 3: cast counts, 4: no Astra stars)
+const CACHE_VERSION = 5; // bump when aggregateGame changes (2: setup window, 3: cast counts, 4: no Astra stars, 5: the set-up table SETUP_MAX_OUT)
 const SIDE = { attacker: "attack", defender: "defense" };
 export const END_BUFFER_MS = 75 * 60 * 1000; // a series is "over" this long after its last game started
 export const LOOSEST = { rate: 0.3, games: 2, elig: 8 }; // loosest candidate; every grid cell is a subset

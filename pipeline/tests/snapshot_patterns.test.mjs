@@ -37,9 +37,11 @@ test("a single device counts only where it stood last before the barrier dropped
   assert.equal(keptSetupCasts([...casts, c("g2", 1, "toxic-screen", 100, -9)]).length, 2);
 });
 
-test("movement and place-less abilities are dropped; abilities with charges keep every cast", () => {
-  const casts = [c("g1", 1, "updraft", 0, -3), c("g1", 1, "stars", 0, -3), c("g1", 1, "trapwire", 100, -20), c("g1", 1, "trapwire", 600, -10)];
-  assert.deepEqual(keptSetupCasts(casts), casts.slice(2));
+test("abilities outside the set-up table are dropped; 2-entries keep every cast, 1-entries the last", () => {
+  const casts = [c("g1", 1, "updraft", 0, -3), c("g1", 1, "stars", 0, -3), c("g1", 1, "headhunter", 0, -3), c("g1", 1, "trapwire", 100, -20), c("g1", 1, "razorvine", 600, -10), c("g1", 1, "razorvine", 100, -8)];
+  assert.deepEqual(keptSetupCasts(casts), casts.slice(3));
+  const shear = [c("g1", 1, "shear", 100, -20), c("g1", 1, "shear", 600, -10), c("g1", 1, "barrier-mesh", 0, -9)];
+  assert.deepEqual(keptSetupCasts(shear), [shear[1], shear[2]]);
 });
 
 test("a row needs at least 5 kept casts; a device repeated in one round counts once", () => {

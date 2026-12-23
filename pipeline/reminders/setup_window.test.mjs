@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { aggregateGame } from "./backtest_setups.mjs";
 import * as rules from "./setup_rules.mjs";
-import { MOVEMENT_KEYS, SETUP_WINDOW, SINGLE_DEVICE_KEYS } from "./setup_rules.mjs";
+import { SETUP_MAX_OUT, SETUP_WINDOW, setupTableProblems } from "./setup_rules.mjs";
 
 const game = { game_id: "g1" };
 const rounds = [1, 2, 3].map((n) => ({ g: "g1", n, sides: { A: "attacker", B: "defender" }, w: "A" }));
@@ -39,14 +39,14 @@ test("an ability with several charges counts each area once per round", () => {
 });
 
 test("a device that exists once counts only where it stood last before the barrier dropped", () => {
-  assert.ok(SINGLE_DEVICE_KEYS.has("turret") && SINGLE_DEVICE_KEYS.has("toxic-screen"));
+  assert.ok(SETUP_MAX_OUT.get("turret") === 1 && SETUP_MAX_OUT.get("toxic-screen") === 1);
   const out = agg([], [c(1, "turret", 0, -25), c(1, "turret", 1000, -4), c(2, "turret", 0, -9)]);
   assert.deepEqual(of(out, "pa").combos, { [`turret|ABILITY_1|Right|${SETUP_WINDOW}`]: 1, [`turret|ABILITY_1|Left|${SETUP_WINDOW}`]: 1 });
 });
 
-test("movement abilities are left out of the setup window", () => {
-  assert.ok(MOVEMENT_KEYS.has("updraft") && MOVEMENT_KEYS.has("blast-pack"));
-  const out = agg([], [c(1, "updraft", 0, -5), c(1, "poison-cloud", 0, -5)]);
+test("abilities that are not a set-up (movement, guns, throws) are left out of the setup window", () => {
+  assert.ok(!SETUP_MAX_OUT.has("updraft") && !SETUP_MAX_OUT.has("headhunter") && !SETUP_MAX_OUT.has("shock-bolt"));
+  const out = agg([], [c(1, "updraft", 0, -5), c(1, "headhunter", 0, -5), c(1, "shock-bolt", 0, -5), c(1, "poison-cloud", 0, -5)]);
   assert.deepEqual(Object.keys(of(out, "pa").combos), [`poison-cloud|ABILITY_1|Left|${SETUP_WINDOW}`]);
 });
 
@@ -77,4 +77,40 @@ test("Astra's stars are left out of every window: she places them from anywhere,
 test("movement abilities still count in the timed windows (only the setup window leaves them out)", () => {
   const out = agg([c(1, "updraft", 0, 5)], [c(1, "updraft", 0, -5)]);
   assert.deepEqual(Object.keys(of(out, "pa").combos), ["updraft|ABILITY_1|Left|0"]);
+});
+
+test("the set-up table: 1 keeps the last cast of the round, 2 keeps every cast", () => {
+  const out = agg([], [c(1, "shear", 0, -20), c(1, "shear", 1000, -6), c(1, "razorvine", 0, -20, "GRENADE"), c(1, "razorvine", 1000, -10, "GRENADE")]);
+  assert.deepEqual(of(out, "pa").combos, {
+    [`shear|ABILITY_1|Right|${SETUP_WINDOW}`]: 1,
+    [`razorvine|GRENADE|Left|${SETUP_WINDOW}`]: 1,
+    [`razorvine|GRENADE|Right|${SETUP_WINDOW}`]: 1,
+  });
+  assert.deepEqual([...SETUP_MAX_OUT.values()].filter((v) => v !== 1 && v !== 2), []);
+});
+
+test("setupTableProblems: a 1-entry with pairs in 10% of its rounds, a 2-entry with none, only from 200 rounds", () => {
+  // [game, round, player, ability, slot, x, y, rel] after the barrier drop
+  const rounds = (key, n, pairEvery, gap = 5) =>
+    Array.from({ length: n }, (_, i) => {
+      const one = ["g", i, "p", key, "ABILITY_1", 0, 0, 10];
+      return i % pairEvery === 0 ? [one, ["g", i, "p", key, "ABILITY_1", 0, 0, 10 + gap]] : [one];
+    }).flat();
+  const table = new Map([["one-ok", 1], ["one-bad", 1], ["two-ok", 2], ["two-bad", 2], ["few", 1]]);
+  const casts = [
+    ...rounds("one-ok", 200, 20), // pairs in 5% of rounds
+    ...rounds("one-bad", 200, 10), // pairs in 10%: contradicted
+    ...rounds("two-ok", 200, 100),
+    ...rounds("two-bad", 300, 1, 13), // second casts 13 s later: no pair within 12 s
+    ...rounds("few", 199, 1), // pairs everywhere but too few rounds
+    ...rounds("not-in-table", 300, 1),
+  ];
+  const { problems, stats } = setupTableProblems(casts, table);
+  assert.deepEqual(problems, ["one-bad", "two-bad"]);
+  assert.deepEqual(stats["one-ok"], { max: 1, rounds: 200, pairs: 10 });
+  assert.deepEqual(stats.few, { max: 1, rounds: 199, pairs: 199 });
+  assert.equal(stats["not-in-table"], undefined);
+  // another player in the same round is not a pair
+  const twoPlayers = setupTableProblems([["g", 1, "a", "x", "", 0, 0, 1], ["g", 1, "b", "x", "", 0, 0, 2]], new Map([["x", 1]]));
+  assert.deepEqual(twoPlayers.stats.x, { max: 1, rounds: 2, pairs: 0 });
 });

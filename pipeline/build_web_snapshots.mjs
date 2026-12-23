@@ -17,13 +17,14 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { createZstdDecompress } from "node:zlib";
-import { locateCast } from "./reminders/io.mjs";
+import { locateCast, roundStart } from "./reminders/io.mjs";
+import { setupTableProblems } from "./reminders/setup_rules.mjs";
 import { capTendencies, compGames, eligibleRounds, plantGames, setupUtilityRows, utilityGames } from "./snapshot_patterns.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(REPO_ROOT, "pipeline", "cache", "series");
 const OUT = join(REPO_ROOT, "web", "public", "data");
-const CACHE_VERSION = 3; // 3: adds each round's start event (`fs`) and the setup casts before the barrier drop
+const CACHE_VERSION = 4; // 3: adds each round's start event (`fs`) and the setup casts before the barrier drop. 4: locateCast() gives casts after the next round's start to that round; a start after the barrier drop is missing
 
 const GRID = 24; // heatmap cells per side in minimap-ratio space
 const BIN_S = 5; // timing histogram bin width (s)
@@ -96,7 +97,7 @@ async function readSeries({ dir, seriesId, feed, supplement }) {
     }
   }
 
-  for (const [k, r] of rounds) r.fs = starts.get(k) ?? null;
+  for (const [k, r] of rounds) r.fs = roundStart(starts.get(k) ?? null, r.fe);
   const byGame = new Map();
   for (const r of rounds.values()) {
     if (!byGame.has(r.g)) byGame.set(r.g, []);
@@ -340,6 +341,7 @@ async function main() {
   const rounds = new Map(); // game -> rounds[]
   const castsByGame = new Map(); // game -> casts[]
   const setupByGame = new Map(); // game -> setup casts[]
+  const allCasts = []; // every cast after the barrier drop, all series: checks the set-up table
   for (const id of seriesIds) {
     const p = join(CACHE, `${id}.json`);
     if (!existsSync(p)) continue;
@@ -349,6 +351,7 @@ async function main() {
       if (!rounds.has(r.g)) rounds.set(r.g, []);
       rounds.get(r.g).push(r);
     }
+    for (const c of s.casts) allCasts.push(c);
     for (const c of s.casts) {
       if (!gameById.has(c[0])) continue;
       if (!castsByGame.has(c[0])) castsByGame.set(c[0], []);
@@ -360,6 +363,11 @@ async function main() {
       setupByGame.get(c[0]).push(c);
     }
   }
+
+  // The set-up table (reminders/setup_rules.mjs) must agree with how the abilities are used after the barrier drop.
+  const check = setupTableProblems(allCasts);
+  console.log(`Set-up table check (${allCasts.length} casts): ${Object.entries(check.stats).map(([k, v]) => `${k} ${v.max}: ${v.pairs}/${v.rounds}`).join(", ")}`);
+  if (check.problems.length) throw new Error(`The data contradicts the set-up table for: ${check.problems.join(", ")} (see setup_rules.mjs)`);
 
   // 2. Static metadata.
   const { mapMeta, abilityName, role } = await loadGameMeta(metaDir);
