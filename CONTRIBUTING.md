@@ -7,6 +7,7 @@
 - **Daily flow:** issue → branch from `main` named `type/<issue#>-slug` → commits → push → pull request with `Closes #<issue>` → review → squash merge.
 - **If data was pushed:** deleting it in a new commit is not enough. Remove it from history with `git filter-repo`, force-push, and tell the organizers.
 - **Log:** add one line to `docs/jetbrains-log.md` whenever you use a JetBrains tool.
+- **Restore points:** every merge to `main` gets a numbered tag `restore-<n>` and a Release (GitHub → Releases). Undo one change with the PR's `Revert` button; go back to a whole earlier state with `node .github/scripts/back-to.mjs <n>` on a branch, then a normal PR (section 9).
 - **Language:** Korean for `docs/research/README.md`, `docs/decisions.md` and `CONTRIBUTING.md`; English for everything else (README, `AGENTS.md`, other docs, code comments, commit messages, PR titles); issue and PR discussion may be in Korean.
 
 ---
@@ -21,6 +22,7 @@
 6. [JetBrains 사용 기록 남기기](#6-jetbrains-사용-기록-남기기)
 7. [막혔을 때](#7-막혔을-때)
 8. [문서 위치와 언어](#8-문서-위치와-언어)
+9. [되돌리기 (복원 지점)](#9-되돌리기-복원-지점)
 
 처음 보는 말이 나오면 이 표를 보세요.
 
@@ -341,3 +343,67 @@ JetBrains 도구(PyCharm, WebStorm, Junie, Air 등)로 작업했다면 **같은 
 
 - **한국어:** [팀 리서치 요약 (`docs/research/README.md`)](docs/research/README.md), [결정 기록 (`docs/decisions.md`)](docs/decisions.md), [협업 방법 (`CONTRIBUTING.md`)](CONTRIBUTING.md). 이슈와 PR 대화도 한국어로 해도 됩니다.
 - **영어 (그 외 모든 문서):** 리서치 본문([hackathon-rules.md](docs/research/hackathon-rules.md), [coach-needs.md](docs/research/coach-needs.md), [grid-data.md](docs/research/grid-data.md), [data-sources.md](docs/research/data-sources.md)), `README.md`, `AGENTS.md`, `docs/data-contract.md`, `docs/methodology.md`, `docs/jetbrains-log.md`, 코드 주석, 커밋 메시지, PR 제목.
+
+---
+
+## 9. 되돌리기 (복원 지점)
+
+두 사람 모두 서로의 파일을 고칠 수 있어서, 언제든 그 전으로 돌아갈 수 있게 해 두었습니다.
+
+### 복원 지점이란
+
+PR이 `main`에 합쳐질 때마다 번호가 붙은 **복원 지점**이 자동으로 하나 생깁니다. 이름은 `restore-1`, `restore-2`처럼 붙고, 번호는 합쳐진 순서대로 하나씩 늘어납니다.
+
+- 목록은 GitHub 저장소 페이지의 **Releases**에서 봅니다. 지점마다 무엇이 바뀌었는지, 누가 언제 합쳤는지, 상대가 만든 파일 중 무엇이 바뀌었는지 한국어로 적혀 있습니다.
+- 만드는 일은 GitHub Actions의 `restore-point`가 합니다. 사람이 따로 할 일은 없습니다.
+
+되돌리는 방법은 두 가지입니다. 어느 쪽이든 `main`을 직접 고치지 않고, 평소처럼 이슈 → 브랜치 → PR로 합니다.
+
+### A. 변경 하나만 되돌리기
+
+어떤 PR 하나만 없던 일로 하고, 그 뒤의 다른 변경은 남기고 싶을 때입니다.
+
+1. 되돌릴 PR 페이지를 엽니다 (Releases의 그 지점에 PR 링크가 있습니다).
+2. 맨 아래의 `Revert` 버튼을 누릅니다. 되돌리는 내용이 담긴 새 PR이 만들어집니다.
+3. 새 PR 본문에 이슈 번호(`Closes #…`)를 적고, `data-guard`가 초록이면 합칩니다.
+
+그 뒤에 다른 PR이 **같은 줄**을 또 고쳤다면 `Revert` 버튼이 충돌(conflict)이 났다고 알려 줄 수 있습니다. 이때는 억지로 풀지 말고, 상대에게 알린 뒤 아래 B로 전체 상태를 되돌리거나 둘이 함께 어느 쪽을 남길지 정합니다.
+
+### B. 예전 상태 전체로 돌아가기
+
+여러 변경을 한꺼번에 되돌려 어떤 지점의 상태로 돌아가고 싶을 때입니다. 예를 들어 2번 지점으로 돌아간다면:
+
+1. 이슈를 만듭니다. 예: "복원 지점 2번으로 돌아가기"
+2. 최신 `main`에서 브랜치를 만들고, 태그를 받습니다.
+
+   ```bash
+   git switch main
+   git pull
+   git fetch --tags
+   git switch -c fix/<이슈번호>-back-to-2
+   ```
+
+3. 스크립트를 실행합니다.
+
+   ```bash
+   node .github/scripts/back-to.mjs 2
+   ```
+
+   모든 파일이 2번 지점의 상태로 바뀌고 스테이징됩니다. 그 뒤에 생긴 파일은 지워집니다. 다만 규칙과 기록(`.github/`, `.githooks/`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/decisions.md`, `docs/jetbrains-log.md`, `docs/research/` 등)은 지금 그대로 둡니다. 커밋은 하지 않습니다.
+4. 화면을 확인합니다: `cd web`, `npm ci`, `npm run dev`.
+5. 괜찮으면 커밋하고 push한 뒤 PR을 엽니다. 합치면 그 PR도 새 복원 지점이 되므로, 마음이 바뀌면 다시 돌아올 수 있습니다.
+
+### 그냥 예전 상태를 보기만 하고 싶을 때
+
+```bash
+git switch --detach restore-2   # 2번 지점의 상태를 내 PC에서 열어 봄
+git switch -                    # 원래 브랜치로 돌아옴
+```
+
+보기만 하는 상태라 여기서 커밋하지 않습니다.
+
+### 하면 안 되는 것
+
+- `restore-`로 시작하는 태그를 지우거나 옮기기. 번호가 어긋나면 자동 저장이 멈춥니다.
+- Releases의 복원 지점을 지우거나 고치기.
+- 예전 지점에서 **파일 몇 개만** 골라 되살리기. 다른 파일과 서로 맞물려 있어서 타입과 import가 깨집니다. 일부만 되돌리려면 A, 전체를 되돌리려면 B를 씁니다.
