@@ -62,3 +62,11 @@ test("switching side also switches the time when only the other time has habits"
   assert.equal(landOnSide(xs, "haven", "defense", "early"), "early"); // nothing on either time: keep it
   assert.equal(landOnSide([...xs, h("lotus", "defense", 0, "common")], "lotus", "defense", "early"), "early"); // a common habit counts
 });
+
+test("a later time window is a time of its own: it can be where a map starts, and where a side switch lands", () => {
+  const xs = [h("bind", "defense", 1), h("bind", "attack", 4, "common")];
+  assert.deepEqual(bestSideTime(xs, "bind"), { side: "defense", win: "20-40" });
+  assert.equal(landOnSide(xs, "bind", "defense", "setup"), "20-40");
+  assert.deepEqual(landOnMap(xs, "bind", "attack", "early"), { side: "attack", win: "setup" });
+  assert.deepEqual(startOf({ map: "bind", side: "defense", win: "20-40", habit: null }, xs, ["bind"], "bind"), { map: "bind", side: "defense", win: "20-40", habit: null });
+});

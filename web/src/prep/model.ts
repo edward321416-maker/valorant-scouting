@@ -2,11 +2,13 @@
 // Every number on the page comes from the files; none is written here (thresholds come from each file's config).
 import type { Side } from "../types";
 import { title } from "../data";
-import { SETUP_LABEL, WINDOW_LABELS, WINDOW_SETUP, windowLabel } from "./windows";
+import { WINDOW_SETUP, winName, winOf, type Win } from "./windows";
 import { groupOfMap } from "./groups";
 import { readMatchScenes, type MatchScenes } from "./scenes";
 import { readMatchStarts, type MatchStarts } from "./starts";
 import { LoadError } from "./loadState";
+import { cleanNames } from "./names";
+export { otherTeamWords, teamName } from "./names";
 
 export interface TeamSide {
   maps: number;
@@ -86,6 +88,8 @@ export interface Evidence {
   game_number: number;
   rounds: number[];
   eligible_rounds: number;
+  /** Only on a game the player played for another team than the one scouted (a transfer). */
+  team?: { id: string; name: string | null };
 }
 export type Kind = "own" | "mixed" | "unknown" | "common";
 export interface Habit {
@@ -147,7 +151,7 @@ export interface PrepData {
 }
 
 /** Next to the page, like the team app's data (data.ts). */
-const fileUrl = (name: string) => `${import.meta.env.BASE_URL}prep-data/${name}`;
+export const fileUrl = (name: string) => `${import.meta.env.BASE_URL}prep-data/${name}`;
 
 async function getJson<T>(name: string): Promise<T> {
   let res: Response;
@@ -174,17 +178,18 @@ async function getOptional(name: string): Promise<unknown> {
   }
 }
 
-export async function loadPrep(): Promise<PrepData> {
+/** One match's files (`series` is its folder), with the team names cleaned once (see cleanNames). */
+export async function loadPrep(series: string): Promise<PrepData> {
   const [prep, cands, outcome, remOutcome, scenes, starts] = await Promise.all([
-    getJson<MatchPrep>("match_prep.json"),
-    getJson<Candidates>("reminder_candidates.json"),
-    getJson<MatchOutcome>("match_outcome.json"),
-    getJson<{ rows: OutcomeRow[] }>("reminder_outcome.json"),
-    getOptional("match_scenes.json"),
-    getOptional("match_starts.json"),
+    getJson<MatchPrep>(`${series}/match_prep.json`),
+    getJson<Candidates>(`${series}/reminder_candidates.json`),
+    getJson<MatchOutcome>(`${series}/match_outcome.json`),
+    getJson<{ rows: OutcomeRow[] }>(`${series}/reminder_outcome.json`),
+    getOptional(`${series}/match_scenes.json`),
+    getOptional(`${series}/match_starts.json`),
   ]);
   const target = prep.as_of.target_series_id;
-  return { prep, cands, outcome, remOutcome, scenes: readMatchScenes(scenes, target), starts: readMatchStarts(starts, target) };
+  return cleanNames({ prep, cands, outcome, remOutcome, scenes: readMatchScenes(scenes, target), starts: readMatchStarts(starts, target) });
 }
 
 // ---------- words ----------
@@ -207,8 +212,6 @@ export function abilityName(n: string): string {
   if (n.includes("/") || n !== n.toUpperCase()) return n;
   return n.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 }
-/** "MIBR (1)" -> "MIBR": the number only tells same-named teams apart in the data. */
-export const teamName = (n: string) => n.replace(/\s*\(\d+\)$/, "");
 
 const PT = "America/Los_Angeles";
 /** "Aug 1, 2025" in Pacific Time. */
@@ -222,20 +225,12 @@ export function ptDateTime(iso: string): string {
 
 export const isThin = (m: PrepMap) => m.tags.includes("thin_evidence");
 
-/** "VCT Americas - Stage 2 2025"; only the stage ("Kickoff") when the opponent has no earlier series. */
-export const stageLabel = (d: PrepData) => d.cands.context?.stage ?? d.prep.pool.stage;
+/** "VCT Americas - Stage 2 2025": the match's own league, stage and season (not the stage the opponent last played in). */
+export const stageLabel = (d: PrepData) => `${d.prep.as_of.scope.leagues.join(", ")} - ${d.prep.pool.stage} ${d.prep.as_of.scope.season}`;
 
-export { WINDOW_SETUP };
+export { WINDOW_SETUP, winOf, type Win };
 export const isSetup = (h: { window: { index: number } }) => h.window.index === WINDOW_SETUP;
-export type Win = "setup" | "early";
-export const winOf = (h: { window: { index: number } }): Win => (isSetup(h) ? "setup" : "early");
-
-/** "First 20 seconds": the name of the timed window the early habits are in (index 0 in this data). */
-export function earlyLabel(d: PrepData): string {
-  const i = d.cands.candidates.find((h) => !isSetup(h))?.window.index ?? 0;
-  return windowLabel(i) ?? WINDOW_LABELS[0];
-}
-export const winLabel = (w: Win, d: PrepData) => (w === "setup" ? SETUP_LABEL : earlyLabel(d));
+export const winLabel = (w: Win) => winName(w);
 
 export { habitId, howOften } from "./noteSync";
 

@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles.css";
 import "./prep.css";
@@ -7,16 +7,22 @@ import { usePrepAssets } from "./assets";
 import { AfterMatch } from "./AfterMatch";
 import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
-import { C9_PLAYERS, WINDOW_SETUP, habitId, isSetup, stageLabel, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
+import { C9_PLAYERS, WINDOW_SETUP, fileUrl, habitId, isSetup, stageLabel, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
 import { LinkPage } from "./LinkPage";
-import { SLOW_MS, keepAnswer, loadView, type Attempts } from "./loadState";
+import { LoadError, SLOW_MS, keepAnswer, loadView, type Attempts } from "./loadState";
 import { hashChangeNeedsReload } from "./link";
 import { useNotes, type NotesState } from "./notes";
 import { Panel } from "./Panel";
 import { PlayerPage } from "./PlayerPage";
-import { Rail } from "./Rail";
+import { Opponents } from "./Opponents";
+import { MapGrid, MapStrip } from "./MapGrid";
+import { teamArt } from "./teamArt";
 import { MatchSheet } from "./MatchSheet";
 import { landOnMap, landOnSide, startOf } from "./start";
+import { DEMO, cardHref, hrefOf, readRoute, stepOf, type Route, type Step, type View } from "./route";
+import { NAV_EVENT, navigate, restoreStep } from "./nav";
+import { winsOf } from "./windows";
+import { hasOwnNotes, lineupNote, prepHome, readMatchList, type MatchEntry } from "../matchLink";
 import { browserStorage, storeKey } from "./store";
 import { sameScene, type NoteScene } from "../reminders/approval";
 import type { SceneResolver } from "./noteSync";
@@ -79,31 +85,17 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; dr
   },
 ];
 
-type View = "prep" | "sheet" | "after";
 const VIEWS: { v: View; label: string }[] = [
-  { v: "prep", label: "Preparation" },
+  { v: "prep", label: "Maps" },
   { v: "sheet", label: "Sheet" },
   { v: "after", label: "After the match" },
 ];
 
 type Viewer = { kind: "watch"; id: string; at: number; auto: boolean; again: number } | { kind: "add"; series: string } | null;
 
-type Url = { map: string | null; side: Side; win: Win | null; habit: string | null; player: string | null; view: View; example: boolean };
-function readUrl(): Url {
-  const p = new URLSearchParams(window.location.search);
-  return {
-    map: p.get("map"),
-    side: p.get("side") === "defense" ? "defense" : "attack",
-    win: p.get("win") === "early" ? "early" : p.get("win") === "setup" ? "setup" : null,
-    habit: p.get("habit"),
-    player: p.get("player"),
-    view: p.get("view") === "after" ? "after" : p.get("view") === "sheet" ? "sheet" : "prep",
-    example: p.get("example") === "1",
-  };
-}
-
-function Prep({ d }: { d: PrepData }) {
-  const url = useMemo(readUrl, []);
+function Prep({ d, series, route, lineup }: { d: PrepData; series: string; route: Route; lineup: string | null }) {
+  // The address the match opened with. Example notes exist only for the demo match.
+  const [url] = useState(() => ({ ...route, example: route.example && series === DEMO }));
   const assets = usePrepAssets();
   // Recordings: the built-in list, and over it what the coach linked in this browser (never saved in the example).
   const recKey = recordingsKey(d.prep.as_of.target_series_id ?? "match");
@@ -148,9 +140,14 @@ function Prep({ d }: { d: PrepData }) {
   // Clearing the notes also drops the scenes picked for them in the viewer.
   const notes = { ...kept, clearAll: () => (kept.clearAll(), setPicked({})) };
   const them = d.prep.teams.them.name;
+  const maps = useMemo(() => d.prep.maps.map((x) => x.map), [d]);
   const first = d.prep.orders.practice_order[0]?.map ?? d.prep.maps[0].map;
-  // Where the page opens: ./start.ts (a ?habit= link opens on that habit's own map, side and time).
-  const [start] = useState(() => startOf(url, d.cands.candidates, d.prep.maps.map((x) => x.map), first));
+  const habitMap = (id: string | null) => (id ? (d.cands.candidates.find((h) => habitId(h) === id)?.map ?? null) : null);
+  // Where the page opens: ./start.ts (a ?habit= link opens on that habit's own map, side and time). A map opened from
+  // the grid names no time, so it starts on the side and time with the most habits of its own.
+  const [start] = useState(() => startOf(url, d.cands.candidates, maps, first));
+  // Step 2 is the grid of maps, step 3 one map (./route.ts).
+  const [step, setStep] = useState<Step>(() => stepOf(url, maps, habitMap(url.habit)));
   const [map, setMapRaw] = useState(start.map);
   const [side, setSide] = useState<Side>(start.side);
   const [win, setWin] = useState<Win>(start.win);
@@ -183,20 +180,38 @@ function Prep({ d }: { d: PrepData }) {
   };
 
   /** The address of what is on screen, with the example notes or with the coach's own. */
-  const addressOf = (example: boolean) => {
-    const p = new URLSearchParams();
-    if (map !== first) p.set("map", map);
-    if (side !== "attack") p.set("side", side);
-    p.set("win", win);
-    if (openId) p.set("habit", openId);
-    if (player) p.set("player", player);
-    if (view !== "prep") p.set("view", view);
-    if (example) p.set("example", "1");
-    return `?${p.toString()}`;
-  };
+  const addressOf = (example: boolean) => hrefOf({ match: series, step, map, side, win, habit: openId, player, view, example });
+  // Switching maps in the strip, side, time, habit, player and view replace the address; a step is a new entry (nav.ts).
   useEffect(() => {
-    window.history.replaceState(null, "", addressOf(url.example));
-  }, [map, side, win, openId, player, view, first, url.example]);
+    window.history.replaceState(window.history.state, "", addressOf(url.example));
+  }, [step, map, side, win, openId, player, view, url.example]);
+  /** The address of a map of this match, as its card links to it (no time: the map opens on its busiest side and time). */
+  const mapHref = (m: string) => hrefOf({ match: series, step: "map", map: m, example: url.example });
+  const stepHref = (to: Step | null) => (to ? hrefOf({ match: series, step: to, example: url.example }) : hrefOf({ match: null }));
+  // Back and Forward, or a link of this page: show what the address says.
+  useEffect(() => {
+    const apply = () => {
+      const u = readRoute(window.location.search);
+      if (u.match !== series) return; // CoachRoot changes the match
+      const next = stepOf(u, maps, habitMap(u.habit));
+      if (next === "map") {
+        const s = startOf(u, d.cands.candidates, maps, first);
+        setMapRaw(s.map);
+        setSide(s.side);
+        setWin(s.win);
+        setOpenId(s.habit);
+      } else setOpenId(null);
+      setPlayer(u.player);
+      setView(u.view);
+      setStep(next);
+    };
+    window.addEventListener("popstate", apply);
+    window.addEventListener(NAV_EVENT, apply);
+    return () => {
+      window.removeEventListener("popstate", apply);
+      window.removeEventListener(NAV_EVENT, apply);
+    };
+  }, [series, d]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -219,6 +234,7 @@ function Prep({ d }: { d: PrepData }) {
   const mapHabits = d.cands.candidates.filter((h) => h.map === map);
   const emptyWhy = mapHabits.length === 0 ? noHabitsWhy(m, d) : null;
   const count = (s: Side, w: Win) => habitsFor(d, map, s, w).length;
+  const wins = useMemo(() => winsOf(d.cands.candidates), [d]);
   const approvedFor = useCallback((id: string) => (notes.live(id) ? notes.book[id].forPlayer : null), [notes]);
   const openHabit = (id: string | null) => {
     setOpenId(id);
@@ -284,15 +300,19 @@ function Prep({ d }: { d: PrepData }) {
 
   return (
     <div className="prep">
-      <PrepBar onPrep={() => setView("prep")} />
+      <PrepBar />
       <header className="hd">
         <div className="hd__title">
           <h1>
-            {d.prep.teams.us.name} <span className="muted">vs</span> {them} <span className="hd__stage">{stageLabel(d)}</span>
-            <span className="hd__stage notice">
-              · {url.example ? "Example: notes are not saved · " : null}
-              <a href={addressOf(!url.example)}>{url.example ? "Write your own" : "See the example"}</a>
-            </span>
+            <Logo id={d.prep.teams.us.team_id} />
+            {d.prep.teams.us.name} <span className="muted">vs</span> <Logo id={d.prep.teams.them.team_id} />
+            {them} <span className="hd__stage">{stageLabel(d)}</span>
+            {series === DEMO ? (
+              <span className="hd__stage notice">
+                · {url.example ? "Example: notes are not saved · " : null}
+                <a href={addressOf(!url.example)}>{url.example ? "Write your own" : "See the example"}</a>
+              </span>
+            ) : null}
           </h1>
           <p>
             <b>Only matches finished before this one</b> <span className="muted">(before {ptDateTime(d.prep.as_of.cutoff_utc)} PT)</span> ·{" "}
@@ -332,21 +352,25 @@ function Prep({ d }: { d: PrepData }) {
         </div>
       ) : view === "sheet" ? (
         <MatchSheet d={d} notes={notes} assets={assets} />
+      ) : step === "maps" ? (
+        <MapGrid d={d} assets={assets} hrefOf={mapHref} onOpen={(m) => navigate(mapHref(m))} allHref={stepHref(null)} onAll={() => navigate(stepHref(null))} lineup={lineup} />
       ) : (
-        <div className="grid">
-          <Rail d={d} map={map} setMap={setMap} />
+        <div className="grid grid--map">
+          <MapStrip d={d} assets={assets} map={map} hrefOf={mapHref} onOpen={setMap} allHref={stepHref("maps")} onAll={() => navigate(stepHref("maps"))} />
           <section className="center" aria-label={`${mapName(map)} minimap`}>
             <div className="tools">
-              <h2>{mapName(map)}</h2>
+              <h2 tabIndex={-1} data-step-heading>
+                {mapName(map)}
+              </h2>
               <div className="segmented" role="radiogroup" aria-label="Side">
                 {(["attack", "defense"] as Side[]).map((s) => (
                   <button key={s} role="radio" aria-checked={side === s} className={side === s ? "on" : ""} onClick={() => pickSide(s)}>
-                    <i className={`sd sd--${s}`} /> {sideWords(s, them)} <span className="muted">{count(s, "setup") + count(s, "early")}</span>
+                    <i className={`sd sd--${s}`} /> {sideWords(s, them)} <span className="muted">{wins.reduce((n, w) => n + count(s, w), 0)}</span>
                   </button>
                 ))}
               </div>
               <div className="segmented" role="radiogroup" aria-label="When">
-                {(["setup", "early"] as Win[]).map((w) => (
+                {wins.map((w) => (
                   <button
                     key={w}
                     role="radio"
@@ -354,7 +378,7 @@ function Prep({ d }: { d: PrepData }) {
                     className={win === w ? "on" : ""}
                     onClick={() => (setWin(w), setOpenId(null))}
                   >
-                    {winLabel(w, d)} <span className="muted">{count(side, w)}</span>
+                    {winLabel(w)} <span className="muted">{count(side, w)}</span>
                   </button>
                 ))}
               </div>
@@ -441,6 +465,11 @@ function Prep({ d }: { d: PrepData }) {
   );
 }
 
+const Logo = ({ id }: { id: string }) => {
+  const art = teamArt(id);
+  return art ? <img className="hd__logo" src={art.face} alt="" decoding="async" /> : null;
+};
+
 /** One line in the header when saving does not work, or saved notes were left out. Nothing when all is well. */
 function SaveNotice({ notes }: { notes: NotesState }) {
   const s = notes.save;
@@ -494,10 +523,9 @@ function NoMaps({ d }: { d: PrepData }) {
   );
 }
 
-/** The app's bar, first row of every coach screen here (not on a player's page). Match prep is always shown on this page. */
-function PrepBar({ onPrep }: { onPrep?: () => void }) {
-  const example = new URLSearchParams(window.location.search).get("example") === "1";
-  return <TopBar current="prep" prepHref={`${import.meta.env.BASE_URL}prep.html${example ? "?example=1" : ""}`} onPrep={onPrep} />;
+/** The app's bar, first row of every coach screen here (not on a player's page). "Match prep" goes to step 1, the opponents. */
+function PrepBar() {
+  return <TopBar current="prep" prepHref={prepHome(import.meta.env.BASE_URL)} onPrep={() => navigate(hrefOf({ match: null }))} />;
 }
 
 function Footer() {
@@ -532,32 +560,39 @@ function Root() {
   return <CoachRoot />;
 }
 
-function CoachRoot() {
-  const [d, setD] = useState<PrepData | null>(null);
+// ---------- loading: the list of matches, then one match ----------
+
+/** Loading, slow and failed states with a retry (./loadState.ts). A late answer is dropped once the caller is gone. */
+function useLoad<T>(load: () => Promise<T>): { data: T | null; state: ReactNode } {
+  const [data, setData] = useState<T | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const [attempt, setAttempt] = useState(1);
   // Which answer goes on the page (see loadState.ts): kept in a ref so a late answer reads the newest state.
   const tries = useRef<Attempts>({ current: 1, shown: 0, hasData: false });
   useEffect(() => {
+    let alive = true;
     setSlow(false);
     const timer = window.setTimeout(() => setSlow(true), SLOW_MS);
     const answer = (ok: boolean, apply: () => void) => {
-      if (!keepAnswer(tries.current, attempt, ok)) return;
+      if (!alive || !keepAnswer(tries.current, attempt, ok)) return;
       tries.current.shown = attempt;
       tries.current.hasData = ok;
       apply();
     };
-    loadPrep().then(
-      (data) =>
+    load().then(
+      (x) =>
         answer(true, () => {
           setErr(null);
-          setD(data);
+          setData(x);
         }),
       (e: unknown) => answer(false, () => setErr(e instanceof Error ? e.message : String(e))),
     );
     // Only the timer stops: an earlier attempt's late data is still used if nothing newer has answered.
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      alive = false;
+    };
   }, [attempt]);
   const retry = () => {
     // Counted at once, so an older error that lands before the new attempt starts is already dropped.
@@ -566,9 +601,11 @@ function CoachRoot() {
     setErr(null);
     setAttempt(next);
   };
-  if (!d) {
-    const v = loadView({ error: err, slow, dev: import.meta.env.DEV });
-    return (
+  if (data) return { data, state: null };
+  const v = loadView({ error: err, slow, dev: import.meta.env.DEV });
+  return {
+    data: null,
+    state: (
       <div className="prep-state">
         <PrepBar />
         <div key={v.role} className="nomaps" role={v.role}>
@@ -581,11 +618,84 @@ function CoachRoot() {
           ) : null}
         </div>
       </div>
-    );
-  }
-  if (d.prep.maps.length === 0) return <NoMaps d={d} />;
-  return <Prep d={d} />;
+    ),
+  };
 }
+
+async function loadList(): Promise<MatchEntry[]> {
+  const name = "matches.json";
+  let res: Response;
+  try {
+    res = await fetch(fileUrl(name));
+  } catch {
+    throw new LoadError(name, null, "network");
+  }
+  if (!res.ok) throw new LoadError(name, res.status, "status");
+  const list = readMatchList(res.headers.get("content-type"), await res.text());
+  if (!list) throw new LoadError(name, res.status, "unreadable");
+  return list;
+}
+
+// Loaded matches stay for this visit, so Back to a match shows it at once, where the coach left it.
+const loaded = new Map<string, PrepData>();
+async function loadMatch(series: string): Promise<PrepData> {
+  const hit = loaded.get(series);
+  if (hit) return hit;
+  const d = await loadPrep(series);
+  // The files must be the match the address names: never show one match under another's address.
+  if (d.prep.as_of.target_series_id && d.prep.as_of.target_series_id !== series) throw new LoadError(`${series}/match_prep.json`, null, "unreadable");
+  loaded.set(series, d);
+  return d;
+}
+
+function CoachRoot() {
+  const [route, setRoute] = useState(() => readRoute(window.location.search));
+  useEffect(() => {
+    const read = () => setRoute(readRoute(window.location.search));
+    const onPop = (e: PopStateEvent) => {
+      read();
+      restoreStep(e.state);
+    };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener(NAV_EVENT, read);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener(NAV_EVENT, read);
+    };
+  }, []);
+  const { data: list, state } = useLoad(loadList);
+  if (!list) return state;
+  const entry = route.match ? (list.find((m) => m.series === route.match) ?? null) : null;
+  if (!entry) return <OpponentsPage list={list} unknown={route.match !== null} />;
+  // Keyed by the match: another match starts from nothing, and a late answer of the old one has nowhere to go.
+  return <MatchRoot key={entry.series} entry={entry} route={route} />;
+}
+
+function OpponentsPage({ list, unknown }: { list: MatchEntry[]; unknown: boolean }) {
+  // An unknown match in the address shows the opponents, under their own address.
+  useEffect(() => {
+    if (unknown) window.history.replaceState(window.history.state, "", hrefOf({ match: null }));
+  }, [unknown]);
+  const own = (m: MatchEntry) => hasOwnNotes(m, browserStorage());
+  return (
+    <div className="prep prep--opps">
+      <PrepBar />
+      <span hidden />
+      <Opponents list={list} hrefOf={(m) => cardHref(m.series, own(m))} onOpen={(m) => navigate(cardHref(m.series, own(m)))} />
+      <Footer />
+    </div>
+  );
+}
+
+function MatchRoot({ entry, route }: { entry: MatchEntry; route: Route }) {
+  const { data: d, state } = useLoad(() => loadMatch(entry.series));
+  if (!d) return state;
+  if (d.prep.maps.length === 0) return <NoMaps d={d} />;
+  return <Prep d={d} series={entry.series} route={route} lineup={lineupNote(entry)} />;
+}
+
+// Back and Forward put each step where the coach left it (./nav.ts), not the browser.
+if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

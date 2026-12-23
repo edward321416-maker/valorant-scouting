@@ -6,7 +6,7 @@ import type { PrepAssets } from "./assets";
 import { abilityIconOf } from "./assets";
 import type { Habit, PrepData, PrepMap, Win } from "./model";
 import {
-  C9_PLAYERS, KIND_LABEL, abilityName, classCaveats, classWhy, habitId, mapTag, howOften, kindWords, ptDate, ptDateTime, sideWords, teamName,
+  C9_PLAYERS, KIND_LABEL, abilityName, classCaveats, classWhy, habitId, mapTag, howOften, kindWords, otherTeamWords, ptDate, ptDateTime, sideWords,
   winLabel,
 } from "./model";
 import type { NotesState } from "./notes";
@@ -127,7 +127,7 @@ export function Panel(p: PanelProps) {
       {p.emptyWhy ? null /* the map itself says why, in one sentence */ : (
         <section className="habits">
           <h3 className="panel__h">
-            {sideWords(p.side, them)} · {winLabel(p.win, p.d)} <span className="muted">{p.list.length}</span>
+            {sideWords(p.side, them)} · {winLabel(p.win)} <span className="muted">{p.list.length}</span>
           </h3>
           {p.list.length === 0 ? <p className="muted small">Nothing here for this side and time. Try the other switch above the map.</p> : null}
           {main.length || !common.length ? <ul className="hl">{main.map(row)}</ul> : null}
@@ -169,7 +169,7 @@ function Detail(p: PanelProps & { h: Habit }) {
               {h.player.name} · {abilityName(h.ability.name)} {ab ? <img className="dt__ab" src={ab} alt="" /> : null}
             </h2>
             <p className="muted small">
-              {title(h.agent)} on {title(h.map)} · {sideWords(h.side, them)} · {winLabel(p.win, d)} · stood at {h.area}
+              {title(h.agent)} on {title(h.map)} · {sideWords(h.side, them)} · {winLabel(p.win)} · stood at {h.area}
             </p>
           </div>
         </header>
@@ -178,6 +178,12 @@ function Detail(p: PanelProps & { h: Habit }) {
             <dt>How often</dt>
             <dd>{howOften(h)}</dd>
           </div>
+          {otherTeamWords(h) ? (
+            <div className="dt__wide">
+              <dt>Other team</dt>
+              <dd>{otherTeamWords(h)}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Last seen</dt>
             <dd>{ptDate(h.last_seen)}</dd>
@@ -205,7 +211,10 @@ function Detail(p: PanelProps & { h: Habit }) {
             {h.evidence.map((e, k) => (
               <tr key={`${e.date}-${e.game_number}`}>
                 <td className="nowrap">{ptDateTime(e.date)}</td>
-                <td>{teamName(e.opponent)}</td>
+                <td>
+                  {e.opponent}
+                  {e.team ? <span className="muted small"> · played for {e.team.name ?? "another team"}</span> : null}
+                </td>
                 <td className="nowrap">{e.game_number}</td>
                 <td>
                   {p.scenes ? <Rounds h={h} e={e} ui={p.scenes} team={p.team} /> : <PlainRounds e={e} team={p.team} />}{" "}
