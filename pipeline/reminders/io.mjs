@@ -62,6 +62,9 @@ export function readCsv(path) {
 
 const WANTED = ["game-started-round", "round-started-freezetime", "round-ended-freezetime", "team-won-round", "team-banned-map", "team-picked-map", "series-picked-map"].map((t) => `"type":"${t}"`);
 
+/** A round's start event time, or null when it is missing or comes after the barrier drop (restarted rounds). */
+export const roundStart = (fs, fe) => (fs != null && fs <= fe ? fs : null);
+
 /**
  * Which round a cast belongs to, and when. `rounds` of ONE game, sorted by barrier drop (`fe`), with `fs` (round start event),
  * `we` (round won) and `n`. Times in ms.
@@ -73,9 +76,6 @@ const WANTED = ["game-started-round", "round-started-freezetime", "round-ended-f
  *  - Anything else (before the first round started, a missing start or winner): null. Nothing is guessed.
  * @returns {{n:number, rel:number, setup:boolean}|{between:true, last:boolean}|null}
  */
-/** A round's start event time, or null when it is missing or comes after the barrier drop (restarted rounds). */
-export const roundStart = (fs, fe) => (fs != null && fs <= fe ? fs : null);
-
 export function locateCast(rounds, t) {
   let lo = 0;
   let hi = rounds.length - 1;
