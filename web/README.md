@@ -1,19 +1,45 @@
 # web/
 
 The scouting app that coaches and judges see. Screen design and implementation. IDE: WebStorm with Junie.
+Stack: Vite + React + TypeScript, no other runtime libraries ([issue #4](https://github.com/edward321416-maker/valorant-scouting/issues/4)).
 
-This folder only has this README for now. 김준영 creates the app here (Vite + React + TypeScript) in WebStorm with Junie,
-as [issue #4](https://github.com/edward321416-maker/valorant-scouting/issues/4). If the scaffold tool says the folder is
-not empty, keep `README.md` and continue.
+## Run it
+
+```bash
+cd web
+npm install
+npm run dev            # http://localhost:5173
+npm run build          # type-check and build to dist/
+```
+
+The data files come from the pipeline (run from the repository root, needs the GRID data and Node 24+):
+
+```bash
+node pipeline/build_web_snapshots.mjs
+```
+
+## Screens
+
+- **Teams:** every team in the dataset, grouped by the league it plays most (VCT Americas, Masters Toronto,
+  Game Changers NA / Brazil / LATAM / EMEA / Asia-Pacific / Championship), with search and a minimum-games filter.
+- **Overview:** the opponent's map pool (games, map wins, attack/defense round wins, pistols, most played comp)
+  and the strongest repeated habits across all maps.
+- **Map:** stat tiles, expected compositions, where and when they plant, repeated patterns, and a utility panel
+  (caster-position heatmap on the minimap plus a round-time histogram, filtered by side, player and ability).
+
+The selected team and map live in the URL hash (`#team=<id>&map=<name>`), so a view can be bookmarked.
 
 ## Data
 
 The app never reads GRID data. It shows small aggregate snapshots (JSON) that the pipeline writes to `web/public/data/`.
 The format of each file is agreed in [docs/data-contract.md](../docs/data-contract.md).
 
+- `pipeline/build_web_snapshots.mjs` writes them: `index.json` and one `teams/<team_id>.json` per team.
+- If a file has `"is_example": true`, the app shows an "Example data" badge.
+- Minimap images and agent icons are loaded at runtime from valorant-api.com (static game metadata). Without network
+  the app still works, with names instead of images.
 - Snapshots are small aggregates only: counts, rates, heatmap grids. No raw events, no per-event dumps.
 - Anything derived from the data that lets someone rebuild it must stay out of git (see the [data rule in AGENTS.md](../AGENTS.md)).
-- Until real snapshots exist, build screens from example JSON that follows the data contract.
 
 ## Rules
 

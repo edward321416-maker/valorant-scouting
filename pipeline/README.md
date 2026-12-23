@@ -36,6 +36,12 @@ A relative `STL_DATA_DIR` is resolved against the repository root.
 Never write raw or decompressed GRID data, CSV or Parquet extracts, or databases anywhere in this repository.
 The data guard (git hooks and the `data-guard` check on every pull request) blocks them.
 
+## Scripts
+
+| Script | What it does |
+|---|---|
+| `build_web_snapshots.mjs` | Builds the app's snapshots (`web/public/data/`) for every team: map pool, side and pistol rounds, comps, plant sites and times, utility heatmaps and timing, repeated patterns. Node 24+ (`node pipeline/build_web_snapshots.mjs`, about 2 minutes on 14 workers). Caches per-series results in `pipeline/cache/series/` (ignored); `--fresh` re-reads every feed. Written in Node because Python 3.14 was not installed on the web machine; port it to Python if that suits the pipeline better. |
+
 ## Notes
 
 - Python 3.14 or newer reads `.zst` files with `compression.zstd`. On older versions use `zstandard`.
