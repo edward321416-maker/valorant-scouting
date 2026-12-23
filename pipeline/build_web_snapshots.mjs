@@ -2,6 +2,7 @@
 //
 //   node pipeline/build_web_snapshots.mjs            # uses STL_DATA_DIR or ../stl-hackathon-2026-grid-starter
 //   node pipeline/build_web_snapshots.mjs --fresh    # ignore pipeline/cache/ and re-read every feed
+//   node pipeline/build_web_snapshots.mjs --meta-dir <folder with maps.json, agents.json>   # no network (or VALORANT_API_DIR)
 //
 // Needs Node 24+ (zlib zstd). Feeds and supplements are streamed line by line, never written out
 // decompressed. Per-series intermediate results (round list and ability casts) are cached in
@@ -209,12 +210,16 @@ async function runWorkers(jobs) {
   return failures;
 }
 
-// Static game metadata (callouts, minimap transform, ability names) from valorant-api.com.
-async function loadGameMeta() {
-  const [maps, agents] = await Promise.all([
-    fetch("https://valorant-api.com/v1/maps").then((r) => r.json()),
-    fetch("https://valorant-api.com/v1/agents?isPlayableCharacter=true").then((r) => r.json()),
-  ]);
+// Static game metadata (callouts, minimap transform, ability names) from valorant-api.com: read from a saved copy
+// (a folder with maps.json and agents.json, as returned by /v1/maps and /v1/agents?isPlayableCharacter=true) when
+// --meta-dir or VALORANT_API_DIR is set, fetched only when neither is.
+async function loadGameMeta(metaDir) {
+  const [maps, agents] = metaDir
+    ? [JSON.parse(readFileSync(join(metaDir, "maps.json"), "utf8")), JSON.parse(readFileSync(join(metaDir, "agents.json"), "utf8"))]
+    : await Promise.all([
+        fetch("https://valorant-api.com/v1/maps").then((r) => r.json()),
+        fetch("https://valorant-api.com/v1/agents?isPlayableCharacter=true").then((r) => r.json()),
+      ]);
   const mapMeta = {};
   for (const m of maps.data) {
     if (!m.callouts || m.xMultiplier == null) continue;
@@ -232,6 +237,7 @@ async function loadGameMeta() {
   const abilityName = {};
   const role = {};
   for (const a of agents.data) {
+    if (a.isPlayableCharacter === false) continue;
     const key = a.displayName.toLowerCase();
     role[key] = a.role?.displayName ?? "";
     for (const ab of a.abilities) if (SLOT[ab.slot]) abilityName[`${key}|${SLOT[ab.slot]}`] = ab.displayName;
@@ -296,6 +302,8 @@ const WINDOWS = [
 async function main() {
   const dir = dataDir();
   const fresh = process.argv.includes("--fresh");
+  const metaArg = process.argv.indexOf("--meta-dir");
+  const metaDir = (metaArg >= 0 ? process.argv[metaArg + 1] : null) || process.env.VALORANT_API_DIR || null;
   console.log(`GRID data: ${dir}`);
 
   const series = readCsv(join(dir, "val", "series.csv"));
@@ -350,7 +358,7 @@ async function main() {
   }
 
   // 2. Static metadata.
-  const { mapMeta, abilityName, role } = await loadGameMeta();
+  const { mapMeta, abilityName, role } = await loadGameMeta(metaDir);
   const sortComp = (agents) =>
     [...agents].sort((a, b) => (ROLE_ORDER[role[a]] ?? 9) - (ROLE_ORDER[role[b]] ?? 9) || a.localeCompare(b));
 
