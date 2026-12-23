@@ -55,7 +55,9 @@ export function buildCandidates({ teamId, series, asOf, names, abilityName, toUV
           const k = `${p.player_id}|${p.agent}|${g.map}|${p.side}|${combo}`;
           if (!seen.has(k)) seen.set(k, []);
           const opp = Object.entries(g.teams ?? {}).find(([id]) => id !== p.team_id);
-          seen.get(k).push({ at: g.started_at, game_id: g.game_id, series_id: s.id, opponent: opp?.[1] ?? null, opponent_id: opp?.[0] ?? null, game_number: g.game_number ?? null, rounds: [...d.rounds].sort((a, b) => a - b), eligible_rounds: p.elig, casts: d.casts ?? [], map: g.map });
+          // A game the player played for another team (a transfer): the evidence row says which team.
+          const team = p.team_id != null && String(p.team_id) !== String(teamId) ? { id: String(p.team_id), name: g.teams?.[p.team_id] ?? null } : null;
+          seen.get(k).push({ at: g.started_at, game_id: g.game_id, series_id: s.id, opponent: opp?.[1] ?? null, opponent_id: opp?.[0] ?? null, game_number: g.game_number ?? null, rounds: [...d.rounds].sort((a, b) => a - b), eligible_rounds: p.elig, casts: d.casts ?? [], map: g.map, team });
         }
       }
     }
@@ -101,7 +103,8 @@ export function buildCandidates({ teamId, series, asOf, names, abilityName, toUV
             league: history.league(teamId, player, `${agent}|${map}|${side}`, combo),
             others: others.value,
             kind: others.kind,
-            evidence: ev.map((e) => ({ date: e.at, game_id: e.game_id, series_id: e.series_id, opponent: e.opponent, game_number: e.game_number, rounds: e.rounds, eligible_rounds: e.eligible_rounds })),
+            // `team` only on a game for another team, so evidence of the scouted team stays as it was.
+            evidence: ev.map((e) => ({ date: e.at, game_id: e.game_id, series_id: e.series_id, opponent: e.opponent, game_number: e.game_number, rounds: e.rounds, eligible_rounds: e.eligible_rounds, ...(e.team ? { team: e.team } : {}) })),
             spot: spot(ev, toUV),
           },
         });

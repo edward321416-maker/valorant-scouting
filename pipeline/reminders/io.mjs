@@ -1,7 +1,7 @@
 // Shared readers for the reminder pipeline: zstd line streams, a small CSV reader and the per-series reader
 // (rounds, ability casts and map vetoes). No caching here: callers cache in their own folders.
 import { createReadStream, existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { createZstdDecompress } from "node:zlib";
@@ -180,6 +180,13 @@ export async function cachedSeries(cacheDir, dir, sr) {
   }
   const s = await readSeries({ dir, seriesId: sr.series_id, feed: sr.file, supplement: sr.ability_supplement || null });
   await mkdir(cacheDir, { recursive: true });
-  await writeFile(p, JSON.stringify(s));
+  // Written under a name of its own and renamed, so builds running side by side never read half a file.
+  const tmp = `${p}.${process.pid}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(s));
+    await rename(tmp, p);
+  } catch {
+    await rm(tmp, { force: true }).catch(() => {}); // the cache is only a speed-up
+  }
   return s;
 }
