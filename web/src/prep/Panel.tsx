@@ -208,7 +208,7 @@ function Detail(p: PanelProps & { h: Habit }) {
                 <td>{teamName(e.opponent)}</td>
                 <td className="nowrap">{e.game_number}</td>
                 <td>
-                  {p.scenes ? <Rounds h={h} e={e} ui={p.scenes} team={p.team} /> : <b className="rounds">{e.rounds.join(", ")}</b>}{" "}
+                  {p.scenes ? <Rounds h={h} e={e} ui={p.scenes} team={p.team} /> : <PlainRounds e={e} team={p.team} />}{" "}
                   <span className="muted nowrap">
                     · {e.rounds.length} of {e.eligible_rounds}
                   </span>
@@ -305,6 +305,21 @@ function Team({ h, t }: { h: Habit; t: TeamUi }) {
         ) : null}
       </dd>
     </div>
+  );
+}
+
+/** The round numbers as text (no scene file). With round starts, rounds outside the selected group step back; the text stays "4, 7, 9". */
+function PlainRounds({ e, team }: { e: Habit["evidence"][number]; team: TeamUi | null }) {
+  if (!team) return <b className="rounds">{e.rounds.join(", ")}</b>;
+  return (
+    <b className="rounds">
+      {e.rounds.map((n, k) => (
+        <span key={n} className={stepsBack(team.groups, team.sel, e.series_id, e.game_number, n) ? "rounds__out" : undefined}>
+          {k ? ", " : ""}
+          {n}
+        </span>
+      ))}
+    </b>
   );
 }
 

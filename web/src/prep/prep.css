@@ -234,6 +234,7 @@ body { overflow: hidden; }
 .ev td { padding: 5px 6px; border-bottom: 1px solid var(--gridline); vertical-align: top; }
 .ev .num { text-align: right; font-variant-numeric: tabular-nums; }
 .rounds { font-variant-numeric: tabular-nums; }
+.rounds__out { opacity: 0.6; } /* outside the selected group, when the rounds are plain text */
 
 .ap { flex: none; border-top: 1px solid var(--border); padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface-2); }
 .ap__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
