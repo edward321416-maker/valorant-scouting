@@ -31,9 +31,9 @@ import { firstGroup, groupsOf, spikeCounts, startGroupOf, type StartT } from "./
 const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; drill?: string; scene?: { opponent: string; round: number } }[] = [
   {
     match: (h) => h.map === "lotus" && h.player.name === "skuba" && h.ability.key === "snake-bite",
-    text: "Defending A: skuba Snake Bites out of A Lobby early. Don't hold the first contact spot.",
+    text: "Defending A: skuba's early Snake Bite from A Lobby comes alone 11 of 15 times. Don't call for help on it.",
     player: "Xeppaa",
-    scene: { opponent: "MIBR", round: 4 },
+    scene: { opponent: "Leviatán", round: 20 },
   },
   {
     match: (h) => h.map === "lotus" && h.player.name === "mada" && h.ability.name === "Paint Shells",
