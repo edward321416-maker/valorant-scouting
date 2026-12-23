@@ -92,17 +92,26 @@ A `utility[]` row:
 | `grid.size`, `grid.cells[]` | integer, `[index, count][]` | sparse `size × size` row-major counts of the **caster's position** in minimap-ratio space `[0,1]` (transform in [grid-data.md](research/grid-data.md#positions-and-minimap-transform)); row 0 is the top of the minimap; empty cells are left out |
 | `timing.bin_s`, `timing.counts[]` | integer | casts per time bin, seconds after barriers drop; 20 bins of 5 s cover 0–100 s |
 
-A `setup_utility[]` row (schema 3). Set-up casts are the supplement's casts (same filters as `utility[]`) from the round's own start event (`round-started-freezetime`) to its barrier drop; which round a cast belongs to is decided by `locateCast()` in `pipeline/reminders/io.mjs`, and the kept casts by `keptSetupCasts()` in `pipeline/reminders/setup_rules.mjs`:
+A `setup_utility[]` row (schema 3). Set-up casts are the supplement's casts (same filters as `utility[]`) from the round's own start event (`round-started-freezetime`) to its barrier drop; which round a cast belongs to is decided by `locateCast()` in `pipeline/reminders/io.mjs` (a cast at or after the next round's start event belongs to the next round, also when the current round has no winner; a start event after the barrier drop counts as missing), and the kept casts by `keptSetupCasts()` in `pipeline/reminders/setup_rules.mjs`, from the set-up table below:
 
 | Field | Type | Meaning |
 |---|---|---|
 | `player_id`, `player_name`, `agent`, `ability`, `slot`, `side` | string | as in `utility[]` |
-| `n_casts` | integer | kept casts: no movement abilities (`MOVEMENT_KEYS`), no abilities placed from anywhere (`NO_PLACE_KEYS`), a device that exists once (`SINGLE_DEVICE_KEYS`) only its last cast before the barrier drop in each round, every other ability all casts |
+| `n_casts` | integer | kept casts: only abilities in the set-up table; an ability a player can have out once only its last cast before the barrier drop in each round, one with two out at once all casts |
 | `n_rounds` | integer | rounds with at least one kept cast |
 | `of_rounds` | integer | rounds the player played that agent on that side, without rounds whose start event is missing (the script prints how many; 0 in the current data) |
 | `top_area` | string | the first of `areas` |
 | `areas[]` | `[callout, rounds][]` | up to 5 callouts nearest the caster, a place counted once per round, most rounds first |
 | `grid` | as in `utility[]` | kept casts by caster position |
+
+The set-up table (`SETUP_MAX_OUT` in `pipeline/reminders/setup_rules.mjs`, the only place it is defined): a set-up is utility that stays where it was put until the round starts. The number is how many of it a player can have out at once. Every other ability (guns such as Headhunter, dashes such as Lightspeed, throws such as Shock Bolt or Prowler that are gone when the round starts) is left out of the setup window; the timed windows and `utility[]` do not use the table. Astra's stars are left out of every window.
+
+| Out at once | Rule | Abilities (normalized keys) |
+|---|---|---|
+| 1 | only the last cast of the round before the barrier drop counts: a repeat moves the one device | `turret`, `alarmbot`, `spycam`, `trademark`, `rendezvous`, `barrier-mesh`, `shear`, `chokehold`, `interceptor`, `toxic-screen`, `poison-cloud`, `gatecrash`, `barrier-orb` |
+| 2 | every cast counts, a place once per round | `trapwire`, `cyber-cage`, `nanoswarm`, `sonic-sensor`, `razorvine`, `crosscut` |
+
+`build_web_snapshots.mjs` checks the table against how each ability is used after the barrier drop, over all series (`setupTableProblems()`): it stops when an entry with 1 has two casts within 12 s in 10% or more of its rounds, or an entry with 2 never has. Entries with fewer than 200 rounds of data are not judged (in the current data `chokehold` 118, `crosscut` 139 and `interceptor` 172 rounds).
 
 Tendency rules:
 
@@ -145,3 +154,4 @@ Copy this block for each file.
 |---|---|---|
 | 2026-12-21 | Proposed `index.json` and `teams/<team_id>.json` (schema 2) | |
 | 2026-12-23 | Team files schema 3: `maps[].setup_utility[]`, `tendencies[].n_games` / `of_games`, patterns beyond the 12 seen in 3 or more games. Only additions: readers of schema 2 are unaffected. `index.json` stays schema 2 | #16 |
+| 2026-12-23 | Set-up table replaces the movement and single-device lists (Shear, Poison Cloud and Barrier Mesh are single devices, Razorvine has two); `locateCast()` fix; inactive roster rows left out of lineups and players | #16 |
