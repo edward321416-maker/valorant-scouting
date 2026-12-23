@@ -72,7 +72,7 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
         <p className="muted">
           Positions are where the caster stood when using the ability, not where it landed: GRID does not record that.
           {hasSetup
-            ? " Before the round means the buy phase, until the barriers drop: only utility that stays where it was put counts, and one a player can have out only once counts where it stood last."
+            ? " Before the round is the buy phase, until the barriers drop. Only utility that stays in place counts, such as traps, turrets and Viper's wall. A single device that was moved counts once, at its last spot."
             : null}
         </p>
       </header>
