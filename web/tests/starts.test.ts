@@ -142,3 +142,10 @@ test("rounds without a start entry are counted and never step back", () => {
   assert.equal(stepsBack(groupsOf(attackA, [st(1, 0)]), "0", "s", 1, 1), false); // one group: nothing to step back from
   assert.equal(roundsWithoutStart(evidence.slice(0, 1), groupsOf(attackA, [st(1, 0), st(2, 4), st(3, 4)])), 0);
 });
+
+test("match_starts.json: a repeated series, game and round in one habit keeps only the first entry", () => {
+  const f = { kind: "match_starts", schema_version: 1, target_series_id: "T", habits: { h: [st(4, 0, "A"), st(4, 4, "C"), { ...st(4, 4), game: 2 }, st(5, 1)], k: [st(4, 3)] } };
+  const r = readMatchStarts(f, "T")!;
+  assert.deepEqual(r.habits.h.map((x) => [x.game, x.round, x.near]), [[1, 4, 0], [2, 4, 4], [1, 5, 1]]);
+  assert.equal(r.habits.k.length, 1); // another habit may have the same round
+});

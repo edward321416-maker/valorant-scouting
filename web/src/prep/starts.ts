@@ -134,7 +134,17 @@ export function readMatchStarts(v: unknown, targetSeriesId: string | undefined):
   const out: MatchStarts = { habits: {} };
   for (const [id, list] of Object.entries(v.habits)) {
     if (!Array.isArray(list)) continue;
-    out.habits[id] = list.map(readStart).filter((x): x is StartT => x !== null);
+    // one entry per round: a repeated series, game and round would count twice in the groups, the spikes and the dots
+    const seen = new Set<string>();
+    out.habits[id] = list
+      .map(readStart)
+      .filter((x): x is StartT => x !== null)
+      .filter((x) => {
+        const k = `${x.series}|${x.game}|${x.round}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
   }
   return out;
 }
