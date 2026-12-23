@@ -255,9 +255,11 @@ function Team({ h, t }: { h: Habit; t: TeamUi }) {
     const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!d) return;
     e.preventDefault();
-    const i = (t.groups.indexOf(g) + d + t.groups.length) % t.groups.length;
+    const buttons = [...e.currentTarget.querySelectorAll("button")];
+    const from = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const i = ((from >= 0 ? from : t.groups.indexOf(g)) + d + t.groups.length) % t.groups.length;
     t.pick(t.groups[i].key);
-    (e.currentTarget.querySelectorAll("button")[i] as HTMLButtonElement | undefined)?.focus();
+    buttons[i]?.focus();
   };
   const spike = t.attack ? spikeWords(g.rounds) : "";
   return (
