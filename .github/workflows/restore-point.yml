@@ -1,0 +1,40 @@
+name: Restore point
+
+# After every merge to main, saves one numbered restore point: tag restore-<n> and a GitHub Release
+# that says in Korean what changed. It also creates any point a missed run left out.
+# It never moves, edits or deletes a tag or a release. See CONTRIBUTING.md, section 9.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: restore-point
+  cancel-in-progress: false
+
+jobs:
+  restore-point:
+    name: restore-point
+    # A manual run started from another branch does nothing: restore points come from main only.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out main with its full history
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test the restore-point scripts
+        run: node --test .github/scripts/restore-point.test.mjs .github/scripts/back-to.test.mjs
+
+      - name: Save the missing restore points
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/restore-point.mjs
