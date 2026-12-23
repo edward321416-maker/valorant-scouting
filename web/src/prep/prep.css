@@ -484,3 +484,35 @@ body:has(.prep--player) { overflow: auto; }
   /* A hair on the right: on Letter the cards' right borders otherwise fall 0.3 pt past the printable area and are cut. */
   .paper { width: auto; min-height: 0; padding: 0 1pt 0 0; margin: 0; box-shadow: none; }
 }
+
+/* ---------- narrow screens (phones, tablets): the page scrolls as a whole; maps in a strip, then the minimap, then the habits ---------- */
+@media screen and (max-width: 1180px) {
+  .hd__title h1 { white-space: normal; }
+}
+@media screen and (max-width: 1000px) {
+  body { overflow: auto; }
+  .prep { height: auto; min-height: 100vh; display: flex; flex-direction: column; overflow: visible; }
+  .prep > .ft { margin-top: auto; }
+  .hd { flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px; }
+  .hd__title { flex: 1 0 calc(100% - 40px); }
+  .hd__players { flex-wrap: wrap; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 10px 12px 12px; }
+  .rail { flex-direction: row; align-items: stretch; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 0 0 6px; }
+  .rail > * { flex: none; }
+  .rail__key, .rail__pool { order: 9; width: 210px; align-self: center; }
+  .rg ol { flex-direction: row; }
+  .rg .rr { width: 244px; height: 100%; }
+  .rg__head { white-space: nowrap; }
+  .tools h2 { flex: 1 0 100%; }
+  .center .mv { flex: none; height: min(calc(100vw - 24px), 600px, max(80vh, 300px)); }
+  .panel, .panel--detail, .dt__scroll { overflow: visible; }
+  /* A round opens over the page and "Back to the map" returns to the same place in the list. */
+  .sv { position: fixed; inset: 0; z-index: 20; border-radius: 0; padding: 0 12px 16px; }
+  .center:has(> .sv) { min-height: calc(min(100vw - 24px, 600px, max(80vh, 300px)) + 140px); } /* keeps the page as tall as with the map */
+  .sv > .sv__player { max-width: calc((100vh - 130px) * 16 / 9); margin: 0 auto; }
+}
+@media screen and (max-width: 700px) {
+  /* The player page keeps the width of the phone when its scene opens (the video asks for more than the card has). */
+  .pp__body { grid-template-columns: minmax(0, 1fr); }
+  .pp__item > div { flex: 1; min-width: 0; }
+}
