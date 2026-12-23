@@ -52,9 +52,3 @@ export function setupSpots(entries: SetupUtilityEntry[], limit = 8): SetupSpot[]
     .sort((a, b) => b.n - a.n || b.n / Math.max(1, b.of) - a.n / Math.max(1, a.of) || a.key.localeCompare(b.key))
     .slice(0, limit);
 }
-
-/** Which Utility tab version to show (?utility=switch | together); switch is the default. */
-export type UtilityVersion = "switch" | "together";
-export function utilityVersion(search: string): UtilityVersion {
-  return new URLSearchParams(search).get("utility") === "together" ? "together" : "switch";
-}

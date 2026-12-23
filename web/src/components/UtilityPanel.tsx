@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import type { PointerEvent as RPointerEvent } from "react";
 import type { MapReport, SetupUtilityEntry, Side, UtilityEntry } from "../types";
 import type { GameAssets } from "../data";
 import { pct, title } from "../data";
-import { setupSpots, utilityVersion } from "../patterns";
+import { setupSpots } from "../patterns";
 import { useTooltip } from "./Tooltip";
 
 const SIDE_COLOR: Record<Side, string> = { attack: "var(--atk)", defense: "var(--def)" };
@@ -36,10 +35,8 @@ function sumSetup(entries: SetupUtilityEntry[], size: number) {
 const abilityKey = (u: { agent: string; ability: string }) => `${u.agent}|${u.ability}`;
 
 export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets | null }) {
-  const [version] = useState(() => utilityVersion(window.location.search));
   const [side, setSide] = useState<Side>("attack");
   const [phase, setPhase] = useState<Phase>("during");
-  const [show, setShow] = useState<Record<Phase, boolean>>({ during: true, before: true });
   const [player, setPlayer] = useState("all");
   const [ability, setAbility] = useState("all");
   const [showTable, setShowTable] = useState(false);
@@ -66,7 +63,7 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
   const setup = sumSetup(setupSelected, agg.size);
   const color = SIDE_COLOR[side];
 
-  const showBefore = hasSetup && version === "switch" && phase === "before";
+  const showBefore = hasSetup && phase === "before";
 
   return (
     <section className="card">
@@ -75,7 +72,7 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
         <p className="muted">
           Positions are where the caster stood when using the ability, not where it landed: GRID does not record that.
           {hasSetup
-            ? " Before the round means the buy phase, until the barriers drop; a device that exists once counts only where it stood last."
+            ? " Before the round means the buy phase, until the barriers drop: only utility that stays where it was put counts, and one a player can have out only once counts where it stood last."
             : null}
         </p>
       </header>
@@ -88,7 +85,7 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
             </button>
           ))}
         </div>
-        {hasSetup && version === "switch" ? (
+        {hasSetup ? (
           <div className="segmented" role="radiogroup" aria-label="Round phase">
             {(
               [
@@ -138,62 +135,16 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
         </button>
       </div>
 
-      {hasSetup && version === "together" ? (
-        <>
-          <div className="utility-grid">
-            <div>
-              <Heatmap
-                map={m.map}
-                minimap={assets?.minimap[m.map]}
-                size={agg.size}
-                layers={[
-                  ...(show.during ? [{ counts: agg.grid, total: agg.casts, outline: false, what: "casts during the round" }] : []),
-                  ...(show.before ? [{ counts: setup.grid, total: setup.casts, outline: true, what: "set-up casts before the round" }] : []),
-                ]}
-                caption={`Cast positions · ${agg.casts} during, ${setup.casts} before the round`}
-                color={color}
-              />
-              <div className="legend legend--toggles" role="group" aria-label="Show on the minimap">
-                {(
-                  [
-                    ["during", "During the round", agg.casts],
-                    ["before", "Before the round", setup.casts],
-                  ] as [Phase, string, number][]
-                ).map(([p, label, n]) => (
-                  <button key={p} aria-pressed={show[p]} className={show[p] ? "on" : ""} onClick={() => setShow((s) => ({ ...s, [p]: !s[p] }))}>
-                    <i
-                      className={p === "before" ? "swatch--outline" : undefined}
-                      style={p === "before" ? { borderColor: color } : { background: color }}
-                    />{" "}
-                    {label}: {p === "before" ? "outlined" : "filled"} · {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <TimingChart
-              counts={agg.timing}
-              binS={agg.binS}
-              color={color}
-              plantMedian={side === "attack" ? m.plants.plant_time_s.median : undefined}
-              total={agg.casts + setup.casts}
-              before={setup.casts}
-            />
-          </div>
-          {showTable ? (
-            <>
-              <UtilityTable entries={selected} />
-              <SetupTable entries={setupSelected} />
-            </>
-          ) : null}
-        </>
-      ) : showBefore ? (
+      {showBefore ? (
         <>
           <div className="utility-grid">
             <Heatmap
               map={m.map}
               minimap={assets?.minimap[m.map]}
               size={agg.size}
-              layers={[{ counts: setup.grid, total: setup.casts, outline: false, what: "set-up casts" }]}
+              counts={setup.grid}
+              total={setup.casts}
+              what="set-up casts"
               caption={`Set-up positions · ${setup.casts} casts before the round`}
               color={color}
             />
@@ -208,7 +159,9 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
               map={m.map}
               minimap={assets?.minimap[m.map]}
               size={agg.size}
-              layers={[{ counts: agg.grid, total: agg.casts, outline: false, what: "casts" }]}
+              counts={agg.grid}
+              total={agg.casts}
+              what="casts"
               caption={`Cast positions · ${agg.casts} casts`}
               color={color}
             />
@@ -227,16 +180,10 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
   );
 }
 
-interface Layer {
-  counts: number[];
-  total: number;
-  outline: boolean; // outlined cells (set-ups in the combined view) instead of filled ones
-  what: string;
-}
-
-function Heatmap(props: { map: string; minimap?: string; size: number; layers: Layer[]; caption: string; color: string }) {
-  const { size, layers, color } = props;
+function Heatmap(props: { map: string; minimap?: string; size: number; counts: number[]; total: number; color: string; caption: string; what: string }) {
+  const { size, counts, total, color } = props;
   const tip = useTooltip();
+  const max = Math.max(1, ...counts);
   const cell = 100 / size;
   return (
     <figure className="heatmap">
@@ -244,35 +191,22 @@ function Heatmap(props: { map: string; minimap?: string; size: number; layers: L
       <div className="heatmap__frame">
         {props.minimap ? <img src={props.minimap} alt={`${title(props.map)} minimap`} /> : <div className="heatmap__nomap">{title(props.map)}</div>}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Heatmap of cast positions" onPointerLeave={tip.hide}>
-          {layers.map((layer, li) => {
-            const max = Math.max(1, ...layer.counts);
+          {counts.map((v, i) => {
+            if (v === 0) return null;
+            const x = (i % size) * cell;
+            const y = Math.floor(i / size) * cell;
             return (
-              <g key={li}>
-                {layer.counts.map((v, i) => {
-                  if (v === 0) return null;
-                  const x = (i % size) * cell;
-                  const y = Math.floor(i / size) * cell;
-                  const o = 0.18 + 0.72 * Math.pow(v / max, 0.7);
-                  const onMove = (e: RPointerEvent) => tip.show(e, `${v} ${layer.what} here (${pct(v, layer.total)}% of shown ${layer.what})`);
-                  return layer.outline ? (
-                    <rect
-                      key={i}
-                      x={x + 0.45}
-                      y={y + 0.45}
-                      width={cell - 0.9}
-                      height={cell - 0.9}
-                      rx={0.6}
-                      fill="transparent"
-                      stroke={color}
-                      strokeWidth={0.55}
-                      strokeOpacity={Math.min(1, o + 0.2)}
-                      onPointerMove={onMove}
-                    />
-                  ) : (
-                    <rect key={i} x={x + 0.1} y={y + 0.1} width={cell - 0.2} height={cell - 0.2} rx={0.6} fill={color} fillOpacity={o} onPointerMove={onMove} />
-                  );
-                })}
-              </g>
+              <rect
+                key={i}
+                x={x + 0.1}
+                y={y + 0.1}
+                width={cell - 0.2}
+                height={cell - 0.2}
+                rx={0.6}
+                fill={color}
+                fillOpacity={0.18 + 0.72 * Math.pow(v / max, 0.7)}
+                onPointerMove={(e) => tip.show(e, `${v} ${props.what} here (${pct(v, total)}% of shown ${props.what})`)}
+              />
             );
           })}
         </svg>
@@ -287,26 +221,22 @@ function Heatmap(props: { map: string; minimap?: string; size: number; layers: L
   );
 }
 
-function TimingChart(props: { counts: number[]; binS: number; color: string; plantMedian?: number; total: number; before?: number }) {
-  const { counts, binS, color, plantMedian, total, before } = props;
+function TimingChart(props: { counts: number[]; binS: number; color: string; plantMedian?: number; total: number }) {
+  const { counts, binS, color, plantMedian, total } = props;
   const tip = useTooltip();
   const W = 460;
   const H = 240;
-  const hasBefore = before !== undefined;
-  const beforeW = hasBefore ? 44 : 0; // one "Before" bar left of 0 s, set apart by a gap
-  const pad = { l: 36 + beforeW, r: 12, t: 16, b: 30 };
+  const pad = { l: 36, r: 12, t: 16, b: 30 };
   const iw = W - pad.l - pad.r;
   const ih = H - pad.t - pad.b;
   const span = counts.length * binS;
-  const max = Math.max(1, ...counts, before ?? 0);
-  // Larger steps only for the combined view, whose "Before" bar can be far higher than the others.
-  const step = max <= 10 ? 2 : max <= 50 ? 10 : max <= 100 ? 20 : !hasBefore || max <= 250 ? 50 : max <= 500 ? 100 : 250;
+  const max = Math.max(1, ...counts);
+  const step = max <= 10 ? 2 : max <= 50 ? 10 : max <= 100 ? 20 : 50;
   const top = Math.ceil(max / step) * step;
   const yTicks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
   const bw = Math.min(24, iw / counts.length - 2);
   const x = (s: number) => pad.l + (iw * s) / span;
   const y = (v: number) => pad.t + ih - (ih * v) / top;
-  const axisL = 36;
 
   return (
     <figure className="timing">
@@ -314,29 +244,12 @@ function TimingChart(props: { counts: number[]; binS: number; color: string; pla
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Histogram of cast times in the round" onPointerLeave={tip.hide}>
         {yTicks.map((t) => (
           <g key={t}>
-            <line className="gridline" x1={axisL} x2={W - pad.r} y1={y(t)} y2={y(t)} />
-            <text className="tick" x={axisL - 6} y={y(t) + 4} textAnchor="end">
+            <line className="gridline" x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} />
+            <text className="tick" x={pad.l - 6} y={y(t) + 4} textAnchor="end">
               {t}
             </text>
           </g>
         ))}
-        {hasBefore ? (
-          <g onPointerMove={(e) => tip.show(e, `Before the round: ${before} set-up casts (${pct(before, total)}%)`)}>
-            <rect x={axisL} y={pad.t} width={beforeW - 12} height={ih} fill="transparent" />
-            {before > 0 ? (
-              <path
-                d={roundedTop(axisL + (beforeW - 12 - bw) / 2, y(before), bw, y(0) - y(before), Math.min(4, y(0) - y(before)))}
-                fill="transparent"
-                stroke={color}
-                strokeWidth={1.5}
-              />
-            ) : null}
-            <line className="axis" x1={axisL} x2={axisL + beforeW - 12} y1={y(0)} y2={y(0)} />
-            <text className="tick" x={axisL + (beforeW - 12) / 2} y={H - 10} textAnchor="middle">
-              Before
-            </text>
-          </g>
-        ) : null}
         {counts.map((v, i) => {
           const cx = x(i * binS) + (iw / counts.length - bw) / 2;
           const h = Math.max(0, y(0) - y(v));

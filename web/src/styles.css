@@ -187,13 +187,6 @@ input[type="search"] {
 .tendency__games { white-space: nowrap; }
 
 /* Utility tab: set-ups before the round. */
-.legend--toggles button {
-  background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; cursor: pointer;
-  color: var(--text-2); font: inherit;
-}
-.legend--toggles button.on { color: var(--text); border-color: var(--border); }
-.legend--toggles button:not(.on) i { opacity: 0.3; }
-.swatch--outline { background: transparent; border: 1.5px solid; box-sizing: border-box; }
 .tendency--setup { grid-template-columns: 1fr 96px 100px; }
 @media (max-width: 700px) { .tendency--setup { grid-template-columns: 1fr auto; } }
 .table caption { text-align: left; padding: 14px 0 6px; }

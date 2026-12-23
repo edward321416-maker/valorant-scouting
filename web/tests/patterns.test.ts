@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MIN_GAMES, gamesLabel, isThin, setupSpots, splitByGames, strongestReads, utilityVersion } from "../src/patterns.ts";
+import { MIN_GAMES, gamesLabel, isThin, setupSpots, splitByGames, strongestReads } from "../src/patterns.ts";
 import type { SetupUtilityEntry, Tendency } from "../src/types.ts";
 // @ts-expect-error: plain JavaScript module without type declarations
 import { MIN_PATTERN_GAMES } from "../../pipeline/snapshot_patterns.mjs";
@@ -40,10 +40,4 @@ test("set-up spots: one line per place, most rounds first, at most 8", () => {
   assert.deepEqual(spots.map((s) => [s.area, s.n, s.of]), [["C Site", 20, 30], ["B Main", 18, 24], ["B Site", 2, 24]]);
   const lots = Array.from({ length: 5 }, (_, i) => e(`p${i}`, "Trapwire", [["A", 9], ["B", 8]], 20));
   assert.equal(setupSpots(lots).length, 8);
-});
-
-test("utility version from the URL", () => {
-  assert.equal(utilityVersion(""), "switch");
-  assert.equal(utilityVersion("?utility=together"), "together");
-  assert.equal(utilityVersion("?utility=nonsense"), "switch");
 });
