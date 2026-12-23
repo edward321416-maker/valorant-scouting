@@ -12,7 +12,10 @@ import type { MouseEvent } from "react";
 export const NAV_EVENT = "prep:navigate";
 type Kept = { y: number; inner: number };
 
-/** The scrolling part of a step (the grid of opponents or maps, or the page itself on a phone). */
+/**
+ * The scrolling part of a step on a PC: the grid of opponents or maps, the map's panel (its list, or the open habit),
+ * the sheet or After the match. Only one is on the page at a time; on a phone the page itself scrolls.
+ */
 const inner = () => document.querySelector<HTMLElement>("[data-scroll]");
 const heading = () => document.querySelector<HTMLElement>("[data-step-heading]");
 const here = (): Kept => ({ y: window.scrollY, inner: inner()?.scrollTop ?? 0 });

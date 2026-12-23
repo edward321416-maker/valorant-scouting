@@ -352,7 +352,7 @@ function Prep({ d, series, route, lineup }: { d: PrepData; series: string; route
       </header>
 
       {view === "after" ? (
-        <div className="after-wrap">
+        <div className="after-wrap" data-scroll>
           <AfterMatch d={d} />
         </div>
       ) : view === "sheet" ? (
@@ -506,12 +506,15 @@ function SaveNotice({ notes }: { notes: NotesState }) {
 function NoMaps({ d }: { d: PrepData }) {
   const { us, them } = d.prep.teams;
   const s = d.prep.as_of.scope;
+  // A move to this page ends here too: its position and focus (./nav.ts). It never changes entry while it is shown.
+  const [entry] = useState(entryNow);
+  useLayoutEffect(() => stepShown(entry));
   return (
     <div className="prep">
       <PrepBar />
       <header className="hd">
         <div className="hd__title">
-          <h1>
+          <h1 tabIndex={-1} data-step-heading>
             {us.name} <span className="muted">vs</span> {them.name} <span className="hd__stage">{stageLabel(d)}</span>
           </h1>
           <p>
@@ -575,12 +578,20 @@ function useLoad<T>(load: () => Promise<T>): { data: T | null; state: ReactNode 
   const [attempt, setAttempt] = useState(1);
   // Which answer goes on the page (see loadState.ts): kept in a ref so a late answer reads the newest state.
   const tries = useRef<Attempts>({ current: 1, shown: 0, hasData: false });
+  // Is the page still there? Its own effect, so "Try again" (a new attempt) does not silence an older one: only leaving
+  // the page does. Set again on mount, so StrictMode's second mount works too.
+  const mounted = useRef(true);
   useEffect(() => {
-    let alive = true;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
     setSlow(false);
     const timer = window.setTimeout(() => setSlow(true), SLOW_MS);
     const answer = (ok: boolean, apply: () => void) => {
-      if (!alive || !keepAnswer(tries.current, attempt, ok)) return;
+      if (!mounted.current || !keepAnswer(tries.current, attempt, ok)) return;
       tries.current.shown = attempt;
       tries.current.hasData = ok;
       apply();
@@ -594,10 +605,7 @@ function useLoad<T>(load: () => Promise<T>): { data: T | null; state: ReactNode 
       (e: unknown) => answer(false, () => setErr(e instanceof Error ? e.message : String(e))),
     );
     // Only the timer stops: an earlier attempt's late data is still used if nothing newer has answered.
-    return () => {
-      window.clearTimeout(timer);
-      alive = false;
-    };
+    return () => window.clearTimeout(timer);
   }, [attempt]);
   const retry = () => {
     // Counted at once, so an older error that lands before the new attempt starts is already dropped.

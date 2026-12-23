@@ -7,7 +7,9 @@
 //  - step 2 scrolled, a map, then Sheet (After the match, a player's page), Back: step 2 where it was, focus on its heading
 //  - step 2, map A, All maps, map B, history.go(-2): map A where it was with the focus on its heading, and a view switch
 //    afterwards does not move the page
-//  - step 2 with the Sheet open, "Match prep", Back: the Sheet again, with the focus on its heading
+//  - the Sheet, After the match or a map's panel scrolled (on a PC they scroll on their own), "Match prep", Back:
+//    the same view where it was, with the focus on its heading
+//  - "Try again" while the first answer is 9.5 s late (and the second never comes): the maps show
 //  - "Match prep" twice on step 1 adds no entry
 // Prints the problems; an empty list is a pass. `notes` lists cases that had nothing to scroll (a step that fits the
 // window), where the position part says little.
@@ -105,6 +107,30 @@ async (page) => {
     cases++;
     if (after !== before) problems.push(`${w}x${h}: "Match prep" twice on step 1: history ${before} -> ${after}`);
 
+    // "Try again" while the first answer is late: the first requests answer after 9.5 s, the later ones never. The
+    // late data of the first attempt is still used, so the maps show. One match is enough.
+    await run(`${w}x${h} ${matches[0]} late first answer, Try again`, async () => {
+      const seen = new Set();
+      await page.route(`**/prep-data/${matches[0]}/*`, async (r) => {
+        const f = r.request().url();
+        if (seen.has(f)) return; // never answers
+        seen.add(f);
+        await new Promise((x) => setTimeout(x, 9500));
+        await r.continue();
+      });
+      try {
+        await page.goto(`${PREP_BASE}/prep.html?match=${matches[0]}`);
+        await page.waitForTimeout(8000);
+        const again = page.getByRole("button", { name: "Try again" });
+        await again.waitFor({ timeout: 2000 });
+        await again.evaluate((el) => el.click());
+        await page.waitForSelector(".maps__grid", { timeout: 6000 });
+        cases++;
+      } finally {
+        await page.unroute(`**/prep-data/${matches[0]}/*`);
+      }
+    });
+
     for (const series of matches) {
       const at = `${w}x${h} ${series}`;
       for (const late of [false, true])
@@ -122,6 +148,12 @@ async (page) => {
 
       await open(`?match=${series}`);
       const maps = await mapNames();
+      // The map with the most habits: its panel is the likeliest to scroll.
+      const busiest = await page.$$eval(".mapc", (cs) =>
+        cs
+          .map((c) => ({ name: c.querySelector(".mapc__name").textContent.trim(), n: parseInt(c.querySelector(".mapc__habits").textContent, 10) || 0 }))
+          .sort((a, b) => b.n - a.n)[0].name,
+      );
 
       // Back and Forward between step 2 and a map.
       await run(`${at} step 2 <-> map`, async () => {
@@ -176,16 +208,20 @@ async (page) => {
           if (f.onHeading) problems.push(`${at} after go(-2), Sheet and Maps: the focus jumped to the heading`);
         });
 
-      // Step 2 with the Sheet, "Match prep", Back.
-      await run(`${at} Sheet -> Match prep -> Back`, async () => {
-        await open(`?match=${series}`);
-        await view("Sheet");
-        await settle();
-        const ps = await scroll(200);
-        await click(".appbar a", "Match prep", ".opps");
-        await back(".paper");
-        await expect(`${at} step 2 Sheet -> Match prep -> Back`, ps, "vs");
-      });
+      // The Sheet, After the match and a map's panel scroll on their own on a PC: "Match prep", Back finds them where
+      // they were, with the focus on their heading.
+      for (const v of ["Sheet", "After the match", "panel"])
+        await run(`${at} ${v} -> Match prep -> Back`, async () => {
+          await open(`?match=${series}`);
+          if (v === "panel") await click(".mapc", busiest, ".strip");
+          else await view(v);
+          await settle();
+          const p = await scroll(200);
+          scrolled(`${at} ${v}`, p);
+          await click(".appbar a", "Match prep", ".opps");
+          await back(v === "Sheet" ? ".paper" : v === "panel" ? ".strip" : ".after");
+          await expect(`${at} ${v} -> Match prep -> Back`, p, v === "Sheet" ? "vs" : v === "panel" ? busiest : "What happened");
+        });
     }
   }
   return { matches: matches.length, cases, problems, notes };

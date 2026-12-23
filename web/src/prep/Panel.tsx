@@ -112,7 +112,7 @@ export function Panel(p: PanelProps) {
     <HabitRow key={habitId(h)} h={h} assets={p.assets} notes={p.notes} hover={p.hoverId === habitId(h)} setHover={p.setHover} onOpen={() => p.setOpen(habitId(h))} />
   );
   return (
-    <aside className="panel" aria-label="Habits">
+    <aside className="panel" aria-label="Habits" data-scroll>
       <section className="why">
         <h2>
           {title(p.m.map)} <span className={`cls cls--${mapTag(p.m, p.d).cls}`}>{mapTag(p.m, p.d).label}</span>
@@ -158,7 +158,7 @@ function Detail(p: PanelProps & { h: Habit }) {
   const ab = abilityIconOf(p.assets, h.agent, h.ability.name);
   return (
     <aside className="panel panel--detail" aria-label="Habit evidence">
-      <div className="dt__scroll">
+      <div className="dt__scroll" data-scroll>
         <button className="linklike dt__back" onClick={() => p.setOpen(null)}>
           ← All habits <span className="muted">(Esc)</span>
         </button>

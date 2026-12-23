@@ -108,3 +108,29 @@ test("unknown pool: nothing suggested, no verdicts; no habit had a chance: no ta
   assert.deepEqual(table(s), ["none", "", "none", "", "none", "–", ""]);
   assert.deepEqual(s.habits, { heading: "Habits: none of the 11 had a chance in this match", table: false, noChance: "A habit has a chance when its map is played and the player is on its agent and side." });
 });
+
+test("three picks: a later pick of ours is not a miss", () => {
+  const p = prep({ pick_order: at("bind", "haven", "lotus") }, { bind: "pick", haven: "pick", lotus: "pick" });
+  const s = afterMatch(p, veto("bind", "sunset", "haven", "lotus", "icebox", "ascent", "corrode", ["haven", "lotus", "corrode"]), rows(1, 1, 0));
+  assert.deepEqual([s.pick.suggested, s.pick.verdict], ["Bind, else Haven", "in our picks"]);
+  const second = afterMatch(p, veto("bind", "sunset", "lotus", "haven", "icebox", "ascent", "corrode", ["lotus", "haven", "corrode"]), rows(1, 1, 0));
+  assert.equal(second.pick.verdict, "our second choice");
+});
+
+test("no maps in the outcome: practice is not recorded and has no verdict", () => {
+  const p = prep({ pick_order: at("bind"), practice_order: at("lotus") }, { bind: "pick", lotus: "practice" });
+  const s = afterMatch(p, { veto: { format: "best-of-3", actions: [] }, maps: [] }, rows(0, 0, 3));
+  assert.deepEqual([s.practice.suggested, s.practice.happened, s.practice.verdict], ["Lotus", "not recorded", ""]);
+});
+
+test("the opponent's first ban is named only when the record starts from the first step", () => {
+  const p = prep({ pick_order: at("bind") }, { bind: "pick" });
+  const full = veto("lotus", "icebox", "haven", "bind", "sunset", "ascent", "corrode", ["haven", "bind", "corrode"]);
+  assert.equal(afterMatch(p, full, []).firstThemBan, "lotus");
+  // Partial: the first steps only.
+  assert.equal(afterMatch(p, { ...full, veto: { ...full.veto, actions: full.veto.actions.slice(0, 3) } }, []).firstThemBan, "lotus");
+  // Unexpected: starts with a pick.
+  const odd = { ...full, veto: { ...full.veto, actions: [full.veto.actions[2], ...full.veto.actions.slice(0, 2)] } };
+  assert.equal(afterMatch(p, odd, []).status, "unexpected");
+  assert.equal(afterMatch(p, odd, []).firstThemBan, null);
+});

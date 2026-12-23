@@ -25,6 +25,8 @@ export interface AfterSummary {
   complete: boolean;
   ourPicks: string[];
   ourBans: string[];
+  /** The opponent's first ban, only when the record starts from the first step (complete or partial); else null. */
+  firstThemBan: string | null;
   pick: { suggested: string; verdict: string };
   bans: { suggested: string; verdict: string };
   practice: { suggested: string; happened: string; verdict: string };
@@ -55,7 +57,17 @@ export function afterMatch(prep: AfterPrep, outcome: AfterOutcome, rows: readonl
   const first = picks[0] ?? line?.take ?? null;
   const second = picks[0] ? (line?.take ?? null) : null;
   const pickSuggested = picks[0] ? (second ? `${title(picks[0])}, else ${title(second)}` : title(picks[0])) : first ? `No pick map; ${title(first)} if one is needed` : "none";
-  const pickVerdict = !complete || !first ? "" : ourPicks.includes(first) ? "✓ same" : second && ourPicks.includes(second) ? "our second choice" : "✗ differed";
+  // A later map of our pick list (three or more picks) is still one of ours.
+  const pickVerdict =
+    !complete || !first
+      ? ""
+      : ourPicks.includes(first)
+        ? "✓ same"
+        : second && ourPicks.includes(second)
+          ? "our second choice"
+          : picks.slice(2).some((m) => ourPicks.includes(m))
+            ? "in our picks"
+            : "✗ differed";
 
   const inList = ourBans.filter((b) => bans.includes(b)).length;
   const banVerdict =
@@ -68,13 +80,16 @@ export function afterMatch(prep: AfterPrep, outcome: AfterOutcome, rows: readonl
           : "✗ differed";
 
   const practisedPlayed = practice.filter((m) => played.includes(m));
-  const practiceRow = practice.length
-    ? {
+  // Without the maps played, nothing can be said about practice either.
+  const practiceRow = !practice.length
+    ? { suggested: "none", happened: "–", verdict: "" }
+    : !played.length
+      ? { suggested: names(practice), happened: "not recorded", verdict: "" }
+      : {
         suggested: names(practice),
         happened: practisedPlayed.length ? `${names(practisedPlayed)} played` : "none played",
         verdict: practisedPlayed.length === practice.length ? "✓ all played" : `${practisedPlayed.length} of ${practice.length} played`,
-      }
-    : { suggested: "none", happened: "–", verdict: "" };
+      };
 
   const cands = rows.filter((r) => r.list === "candidates");
   const chance = cands.filter((r) => r.result === "appeared");
@@ -98,6 +113,7 @@ export function afterMatch(prep: AfterPrep, outcome: AfterOutcome, rows: readonl
     complete,
     ourPicks,
     ourBans,
+    firstThemBan: complete || status === "partial" ? (acts.find((a) => a.action === "ban" && a.team_id !== null && a.team_id !== usId)?.map ?? null) : null,
     pick: { suggested: pickSuggested, verdict: pickVerdict },
     bans: { suggested: bans.length ? names(bans) : "none", verdict: banVerdict },
     practice: practiceRow,

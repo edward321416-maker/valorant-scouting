@@ -62,3 +62,7 @@ test("the tag of every map's page is its card's: known pool, unknown pool, two p
   assert.deepEqual(overflow.map((x) => [x.map, x.tag]), [["haven", "Practice 1"], ["sunset", "Practice 2"], ["ascent", "Practice 3"], ["lotus", "Ban 1"], ["bind", "Ban 2"]]);
   assert.equal(planItem(preps[0], "split"), null);
 });
+
+test("no pick line when the map to fall back on is the pick itself", () => {
+  assert.equal(pickLine(base({ pick_order: [{ map: "bind" }], fallback_pick: { map: "bind" } })), null);
+});

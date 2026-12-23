@@ -45,7 +45,7 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
   const example = s.blocks.some((b) => b.entries.some((e) => notes.isExample(e.id)));
 
   return (
-    <div className="sheet-wrap">
+    <div className="sheet-wrap" data-scroll>
       <div className="sheet-tools">
         <button type="button" className="primary" onClick={() => window.print()}>
           Print

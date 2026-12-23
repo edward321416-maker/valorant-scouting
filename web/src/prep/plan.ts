@@ -48,13 +48,14 @@ export const planItem = (prep: PlanPrep, map: string): PlanItem | null => planOr
 /**
  * The line about the pick: "If Bind is banned, take Haven." With two or more picks the map to take is the second
  * pick; with one, orders.fallback_pick. "No map stands out. If you need one, take X." when the plan has no pick (X is
- * fallback_pick, when there is one). Null with an unknown pool or a pick with nothing to fall back on.
+ * fallback_pick, when there is one). Null with an unknown pool, or a pick with nothing else to fall back on (no
+ * fallback, or the fallback is the pick itself).
  */
 export function pickLine(prep: PickPrep): { pick: string | null; take: string | null } | null {
   if (prep.pool.status !== "known") return null;
   const picks = mapGroups(prep).find((g) => g.group === "pick")?.maps ?? [];
   const pick = picks[0] ?? null;
   const take = picks[1] ?? prep.orders.fallback_pick?.map ?? null;
-  if (pick && !take) return null;
+  if (pick && (!take || take === pick)) return null;
   return { pick, take };
 }

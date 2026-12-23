@@ -5,7 +5,7 @@ import { title } from "../data";
 import { WINDOW_SETUP, winName, winOf, type Win } from "./windows";
 import { groupOfMap } from "./groups";
 import { planItem } from "./plan";
-import { ratesWords, shownGap } from "./rates";
+import { compareWords } from "./rates";
 import { readMatchScenes, type MatchScenes } from "./scenes";
 import { readMatchStarts, type MatchStarts } from "./starts";
 import { LoadError } from "./loadState";
@@ -269,15 +269,17 @@ export function classWhy(m: PrepMap, d: PrepData): string {
   const them = d.prep.teams.them.name;
   const cfg = d.prep.config;
   const group = groupOfMap(d.prep, m.map);
-  // The gap in words is the difference of the two percentages shown next to it (./rates.ts).
-  const g = shownGap(m.us.round_rate, m.them.round_rate, m.gap);
-  const rates = ratesWords(us, m.us.round_rate, them, m.them.round_rate);
+  // The gap in words is the difference of the two percentages shown next to it; a rate that is not known is said in
+  // words (./rates.ts). "Less than a point" only on a pick or ban map; elsewhere equal rates are "close".
+  const firm = group === "pick" || group === "ban";
+  const words = (lean: "ahead" | "behind" | "close" | "none", then?: string) =>
+    compareWords(us, m.us.round_rate, them, m.them.round_rate, lean, { firm, then, exact: m.gap });
   const thin = `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
-  const compare = m.class === "hold" ? thin : m.class === "pick" ? `${rates}: ${us} is ahead by ${g} points.` : m.class === "ban" ? `${rates}: ${us} is behind by ${g} points.` : `${rates}: the two teams are close.`;
+  const compare = m.class === "hold" ? thin : words(m.class === "pick" ? "ahead" : m.class === "ban" ? "behind" : "close");
   if (group === "no_recommendation") return compare;
   if (group === "our_usual_bans") {
     const v = m.veto_this_stage.us;
-    return `${us} banned this map in ${v.banned} of its ${v.vetoes_seen} vetoes this stage, so it is not suggested. ${rates}.`;
+    return `${us} banned this map in ${v.banned} of its ${v.vetoes_seen} vetoes this stage, so it is not suggested. ${words("none")}`;
   }
   if (group === "practice") {
     const item = d.prep.orders.practice_order.find((x) => x.map === m.map) as (OrderItem & { reasons?: Reason[] }) | undefined;
@@ -288,9 +290,9 @@ export function classWhy(m: PrepMap, d: PrepData): string {
     const over = item?.reasons?.find((r) => r.code === "ban_beyond_first_two");
     if (m.class === "ban" && (item?.bucket === "ban_overflow" || over)) {
       const rank = typeof over?.ban_rank === "number" ? over.ban_rank : d.prep.orders.ban_order.findIndex((x) => x.map === m.map) + 1;
-      return `${rates}: ${us} is behind by ${g} points. It is ${rank > 0 ? `${ordinal(rank)} on the ban list` : "on the ban list"} and a team bans two maps, so practice it too.`;
+      return `${words("behind")} It is ${rank > 0 ? `${ordinal(rank)} on the ban list` : "on the ban list"} and a team bans two maps, so practice it too.`;
     }
-    if (m.class === "practice") return `${rates}: the two teams are close, so it is worth practicing.`;
+    if (m.class === "practice") return words("close", ", so it is worth practicing");
   }
   return compare;
 }

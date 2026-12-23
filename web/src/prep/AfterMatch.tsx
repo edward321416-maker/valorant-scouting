@@ -13,7 +13,7 @@ export function AfterMatch({ d }: { d: PrepData }) {
   const acts = outcome.veto.actions;
   const sum = afterMatch(prep, outcome, remOutcome.rows);
   const { ourPicks, ourBans, vetoKnown, complete, status } = sum;
-  const firstThemBan = acts.find((a) => a.action === "ban" && a.team_id !== null && a.team_id !== usId)?.map;
+  const firstThemBan = sum.firstThemBan;
   const score = (m: (typeof outcome.maps)[number]) => (m.team1_id === usId ? [m.team1_score, m.team2_score] : [m.team2_score, m.team1_score]);
   const pickedBy = (map: string) => {
     if (!vetoKnown) return "";
