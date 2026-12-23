@@ -6,6 +6,7 @@ import { SETUP_LABEL, WINDOW_LABELS, WINDOW_SETUP, windowLabel } from "./windows
 import { groupOfMap } from "./groups";
 import { readMatchScenes, type MatchScenes } from "./scenes";
 import { readMatchStarts, type MatchStarts } from "./starts";
+import { LoadError } from "./loadState";
 
 export interface TeamSide {
   maps: number;
@@ -146,9 +147,18 @@ export interface PrepData {
 }
 
 async function getJson<T>(name: string): Promise<T> {
-  const res = await fetch(`/prep-data/${name}`);
-  if (!res.ok) throw new Error(`${res.status}: ${name}. Start the page with PREP_DATA_DIR set to the as-of folder.`);
-  return res.json() as Promise<T>;
+  let res: Response;
+  try {
+    res = await fetch(`/prep-data/${name}`);
+  } catch {
+    throw new LoadError(name, null, "network");
+  }
+  if (!res.ok) throw new LoadError(name, res.status, "status");
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new LoadError(name, res.status, "unreadable");
+  }
 }
 
 /** Optional files: without them the page works as before. Read later against the match they are for. */

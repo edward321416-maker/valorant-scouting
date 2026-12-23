@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles.css";
 import "./prep.css";
@@ -9,6 +9,7 @@ import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
 import { C9_PLAYERS, WINDOW_SETUP, habitId, isSetup, stageLabel, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
 import { LinkPage } from "./LinkPage";
+import { SLOW_MS, keepAnswer, loadView, type Attempts } from "./loadState";
 import { hashChangeNeedsReload } from "./link";
 import { useNotes, type NotesState } from "./notes";
 import { Panel } from "./Panel";
@@ -524,11 +525,51 @@ function Root() {
 function CoachRoot() {
   const [d, setD] = useState<PrepData | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [attempt, setAttempt] = useState(1);
+  // Which answer goes on the page (see loadState.ts): kept in a ref so a late answer reads the newest state.
+  const tries = useRef<Attempts>({ current: 1, shown: 0, hasData: false });
   useEffect(() => {
-    loadPrep().then(setD, (e: Error) => setErr(e.message));
-  }, []);
-  if (err) return <p className="ft">Could not load data: {err}</p>;
-  if (!d) return <p className="ft">Loading…</p>;
+    setSlow(false);
+    const timer = window.setTimeout(() => setSlow(true), SLOW_MS);
+    const answer = (ok: boolean, apply: () => void) => {
+      if (!keepAnswer(tries.current, attempt, ok)) return;
+      tries.current.shown = attempt;
+      tries.current.hasData = ok;
+      apply();
+    };
+    loadPrep().then(
+      (data) =>
+        answer(true, () => {
+          setErr(null);
+          setD(data);
+        }),
+      (e: unknown) => answer(false, () => setErr(e instanceof Error ? e.message : String(e))),
+    );
+    // Only the timer stops: an earlier attempt's late data is still used if nothing newer has answered.
+    return () => window.clearTimeout(timer);
+  }, [attempt]);
+  const retry = () => {
+    // Counted at once, so an older error that lands before the new attempt starts is already dropped.
+    const next = tries.current.current + 1;
+    tries.current.current = next;
+    setErr(null);
+    setAttempt(next);
+  };
+  if (!d) {
+    const v = loadView({ error: err, slow, dev: import.meta.env.DEV });
+    return (
+      <div key={v.role} className="nomaps" role={v.role}>
+        <p>{v.text}</p>
+        {v.detail ? <p className="muted small">{v.detail}</p> : null}
+        {v.retry ? (
+          <button type="button" className="ghost ghost--inline" onClick={retry}>
+            Try again
+          </button>
+        ) : null}
+      </div>
+    );
+  }
   if (d.prep.maps.length === 0) return <NoMaps d={d} />;
   return <Prep d={d} />;
 }
