@@ -1,0 +1,134 @@
+// Reminder candidates for one team, from matches played before an as-of cutoff. Pure: no file or network access.
+// Pre-match information only: the match's own outcome never enters here (see outcome.mjs, a separate step).
+//
+// A candidate is a setup (agent, map, side, ability, area, time window) that a player of the team's LAST lineup repeats,
+// on a map of the current pool. The default filter lives in DEFAULT_FILTER, one object that is easy to change.
+// The league rate is information next to a candidate, never a filter (the backtest showed it does not predict a return).
+import { WINDOWS } from "./aggregate.mjs";
+import { DEFAULT_FILTER, KIND_ORDER, OTHERS, kindOf } from "./candidate_config.mjs";
+import { SETUP_LABEL, SETUP_WINDOW } from "./setup_rules.mjs";
+import { History, lastLineupAndPool } from "./backtest_setups.mjs";
+
+export const SCHEMA_VERSION = 1;
+export const KIND = "reminder_candidates";
+export { DEFAULT_FILTER, KIND_ORDER, OTHERS, kindOf };
+const SPOT_MEANING = "where the player stood when casting (the caster position on the minimap), not where the ability landed";
+const EPS = 1e-9;
+
+/**
+ * @param {object} p
+ * @param {string} p.teamId
+ * @param {{id:string, event:string, vetoes?:string[], games:object[]}[]} p.series games carry players with `detail` (see aggregateGame)
+ * @param {object} p.asOf the asof.json block of the data folder (required)
+ * @param {Record<string,string>} p.names player id -> name
+ * @param {(agent:string, slot:string, key:string)=>string} p.abilityName
+ * @param {(map:string, x:number, y:number)=>[number,number]|null} p.toUV game units -> minimap ratio
+ * @param {typeof DEFAULT_FILTER} [p.filter]
+ */
+export function buildCandidates({ teamId, series, asOf, names, abilityName, toUV, filter = DEFAULT_FILTER }) {
+  if (!asOf || typeof asOf.cutoff_utc !== "string" || Number.isNaN(Date.parse(asOf.cutoff_utc))) throw new Error("buildCandidates needs an as_of block with a cutoff_utc");
+  const cutoff = Date.parse(asOf.cutoff_utc);
+  const head = { schema_version: SCHEMA_VERSION, kind: KIND, team_id: teamId, as_of: asOf, filter, context: null, candidates: [], near_misses: [] };
+
+  // Only games that started before the cutoff; a series is kept with those games.
+  const known = [];
+  for (const s of series) {
+    const games = s.games.filter((g) => Date.parse(g.started_at) < cutoff);
+    if (!games.length) continue;
+    const starts = games.map((g) => Date.parse(g.started_at));
+    known.push({ ...s, games, startMs: Math.min(...starts), endMs: Math.max(...starts) }); // endMs orders matches only
+  }
+  if (!known.length) return head;
+  const history = new History();
+  for (const s of [...known].sort((a, b) => a.endMs - b.endMs)) history.add(s);
+  const stage = known.reduce((a, s) => (s.endMs > a.endMs ? s : a)).event;
+  const ctx = lastLineupAndPool(history, teamId, stage);
+  if (!ctx) return head;
+  head.context = { last_series_id: ctx.lastSeriesId, last_lineup: [...ctx.lineup].sort(), pool_maps: [...ctx.pool].sort(), stage };
+
+  // Evidence index: every earlier game in which a player showed a setup.
+  const seen = new Map(); // "player|agent|map|side|combo" -> entries
+  for (const s of known) {
+    for (const g of s.games) {
+      for (const p of g.players) {
+        for (const [combo, d] of Object.entries(p.detail ?? {})) {
+          const k = `${p.player_id}|${p.agent}|${g.map}|${p.side}|${combo}`;
+          if (!seen.has(k)) seen.set(k, []);
+          const opp = Object.entries(g.teams ?? {}).find(([id]) => id !== p.team_id);
+          seen.get(k).push({ at: g.started_at, game_id: g.game_id, series_id: s.id, opponent: opp?.[1] ?? null, opponent_id: opp?.[0] ?? null, game_number: g.game_number ?? null, rounds: [...d.rounds].sort((a, b) => a - b), eligible_rounds: p.elig, casts: d.casts ?? [], map: g.map });
+        }
+      }
+    }
+  }
+
+  const rows = [];
+  for (const player of ctx.lineup) {
+    for (const pk of history.byPlayer.get(player) ?? []) {
+      const [, agent, map, side] = pk.split("|");
+      if (!ctx.pool.has(map)) continue;
+      const h = history.player.get(pk);
+      if (h.elig < filter.minEligible) continue;
+      for (const [combo, c] of h.combos) {
+        const rate = c.n / h.elig;
+        const games = c.games.size;
+        const fails = [];
+        if (rate < filter.minRate - EPS) fails.push("rate");
+        if (games < filter.minGames) fails.push("games");
+        const near = fails.length === 1 && rate >= filter.minRate - filter.nearMiss.rateSlack - EPS && games >= filter.minGames - filter.nearMiss.gamesSlack;
+        if (fails.length && !near) continue;
+        const parts = combo.split("|");
+        const w = Number(parts.at(-1));
+        const [key, slot] = parts;
+        const area = parts.slice(2, -1).join("|");
+        const ams = `${agent}|${map}|${side}`;
+        const o = history.others(teamId, player, ams, combo, OTHERS);
+        const others = { value: { games: o.games, used: o.used, share: o.games ? o.used / o.games : null, min_rounds: OTHERS.minElig, used_from_share: OTHERS.usedShare }, kind: kindOf(o.games ? o.used / o.games : null, o.games) };
+        const ev = (seen.get(`${player}|${agent}|${map}|${side}|${combo}`) ?? []).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.game_id < b.game_id ? -1 : 1));
+        rows.push({
+          fails,
+          row: {
+            player: { id: player, name: names[player] ?? null },
+            agent, map, side,
+            ability: { key, slot, name: abilityName(agent, slot, key) },
+            area,
+            window: windowOf(w),
+            rounds_seen: c.n,
+            eligible_rounds: h.elig,
+            rate,
+            games,
+            first_seen: ev[0]?.at ?? null,
+            last_seen: ev.at(-1)?.at ?? null,
+            league: history.league(teamId, player, `${agent}|${map}|${side}`, combo),
+            others: others.value,
+            kind: others.kind,
+            evidence: ev.map((e) => ({ date: e.at, game_id: e.game_id, series_id: e.series_id, opponent: e.opponent, game_number: e.game_number, rounds: e.rounds, eligible_rounds: e.eligible_rounds })),
+            spot: spot(ev, toUV),
+          },
+        });
+      }
+    }
+  }
+  const order = (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.rate - a.rate || b.games - a.games || b.eligible_rounds - a.eligible_rounds || (a.player.id < b.player.id ? -1 : a.player.id > b.player.id ? 1 : 0) || (`${a.map}${a.agent}${a.side}${a.ability.key}${a.area}${a.window.index}` < `${b.map}${b.agent}${b.side}${b.ability.key}${b.area}${b.window.index}` ? -1 : 1);
+  head.candidates = rows.filter((r) => !r.fails.length).map((r) => r.row).sort(order);
+  head.near_misses = rows.filter((r) => r.fails.length).map((r) => ({ ...r.row, fails: r.fails })).sort(order);
+  return head;
+}
+
+function windowOf(w) {
+  if (w === SETUP_WINDOW) return { index: w, label: SETUP_LABEL, from_s: null, to_s: 0 };
+  return { index: w, label: `${WINDOWS[w][0]}-${WINDOWS[w][1]} s after the barrier drops`, from_s: WINDOWS[w][0], to_s: WINDOWS[w][1] };
+}
+
+/** Mean caster position of this setup's casts and its spread (root mean square distance from the mean), in minimap ratio units. */
+function spot(ev, toUV) {
+  const pts = [];
+  for (const e of ev) for (const [x, y] of e.casts) {
+    const uv = toUV(e.map, x, y);
+    if (uv && Number.isFinite(uv[0]) && Number.isFinite(uv[1])) pts.push(uv);
+  }
+  if (!pts.length) return null;
+  const u = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+  const v = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const spread = Math.sqrt(pts.reduce((a, p) => a + (p[0] - u) ** 2 + (p[1] - v) ** 2, 0) / pts.length);
+  return { u, v, spread, casts: pts.length, meaning: SPOT_MEANING };
+}
