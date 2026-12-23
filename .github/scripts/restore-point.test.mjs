@@ -114,6 +114,8 @@ test('vercel addresses are removed in every form', () => {
   assert.equal(removeAddresses('open demo.vercel.app.'), `open ${note}.`);
   assert.equal(removeAddresses('[the demo](https://demo.vercel.app/a)'), `the demo ${note}`);
   assert.equal(removeAddresses('<https://Demo.Vercel.App>'), note);
+  assert.equal(removeAddresses('github.com/vercel/app stays'), 'github.com/vercel/app stays');
+  assert.equal(cleanTitle('Ship to demo.vercel.app (#9)'), `Ship to ${note}`);
 });
 
 test('copied text does not notify anyone: @names become code', () => {
@@ -121,8 +123,6 @@ test('copied text does not notify anyone: @names become code', () => {
   assert.equal(quietMentions('- (@a, @b-c.)'), '- (`a`, `b-c`.)');
   assert.equal(cleanSection('Thanks @some-one!\nCloses #1'), 'Thanks `some-one`!');
   for (const same of ['`@some-one`', '`npm i @x`', '@types/node', 'me@example.com', '```css\n@media print {}\n```']) assert.equal(quietMentions(same), same);
-  assert.equal(removeAddresses('github.com/vercel/app stays'), 'github.com/vercel/app stays');
-  assert.equal(cleanTitle('Ship to demo.vercel.app (#9)'), `Ship to ${note}`);
 });
 
 test('dates are shown in Korea time', () => {
