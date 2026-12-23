@@ -2,7 +2,7 @@
 // Invented numbers only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstGroup, groupsOf, readMatchStarts, spikeCounts, spikeWords, startGroupOf, type StartT } from "../src/prep/starts.ts";
+import { firstGroup, groupsOf, readMatchStarts, roundsWithoutStart, spikeCounts, spikeWords, startGroupOf, stepsBack, type StartT } from "../src/prep/starts.ts";
 import { lettersClearOf, overlaps, placeSiteTags, siteBox, type Box } from "../src/prep/layout.ts";
 
 const st = (round: number, near: number | null, spike?: StartT["spike"]): StartT => ({
@@ -19,6 +19,8 @@ test("attack groups: alone, with 1-2, with the team; empty ones are left out", (
     ["3", "With the team", [2, 4]],
   ]);
   assert.equal(g[2].words, "with the team");
+  assert.equal(g[1].words, "with 1–2 others");
+  assert.equal(g[1].label, "With 1–2");
   assert.deepEqual(groupsOf(attackA, [st(1, 0), st(2, 0)]).map((x) => x.key), ["0"]);
   assert.deepEqual(groupsOf(attackA, []), []);
 });
@@ -125,4 +127,18 @@ test("a site letter under the open marker moves just beside it; the others stay"
   assert.equal(out[0].moved, true);
   assert.ok(!overlaps(siteBox(out[0], size), marker));
   assert.ok(Math.hypot(out[0].u - 0.5, out[0].v - 0.5) * size < 40);
+});
+
+test("rounds without a start entry are counted and never step back", () => {
+  // invented: the evidence has 6 rounds, the file has entries for 4 of them, one of those without a near count
+  const evidence = [{ series_id: "s", game_number: 1, rounds: [1, 2, 3] }, { series_id: "s", game_number: 2, rounds: [7, 8, 9] }];
+  const starts = [st(1, 0), st(2, 4), st(3, 4), { ...st(7, null), game: 2 }];
+  const g = groupsOf(attackA, starts);
+  assert.equal(roundsWithoutStart(evidence, g), 3); // rounds 8 and 9 have no entry, round 7 has no near count
+  assert.equal(stepsBack(g, "3", "s", 1, 1), true); // alone, while "with the team" is selected
+  assert.equal(stepsBack(g, "3", "s", 1, 2), false);
+  assert.equal(stepsBack(g, "3", "s", 2, 8), false); // no entry: not dimmed
+  assert.equal(stepsBack(g, "3", "s", 2, 7), false);
+  assert.equal(stepsBack(groupsOf(attackA, [st(1, 0)]), "0", "s", 1, 1), false); // one group: nothing to step back from
+  assert.equal(roundsWithoutStart(evidence.slice(0, 1), groupsOf(attackA, [st(1, 0), st(2, 4), st(3, 4)])), 0);
 });

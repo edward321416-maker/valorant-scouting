@@ -35,7 +35,7 @@ export const areaLetter = (area: string): string | null => /^([ABC]) /.exec(area
 function bandOf(side: "attack" | "defense", letter: string, near: number): Omit<StartGroup, "rounds"> {
   if (side === "attack") {
     if (near === 0) return { key: "0", label: `Alone at ${letter}`, words: `alone at ${letter}`, min: 0 };
-    if (near <= 2) return { key: "1", label: "With 1–2", words: "with 1–2", min: 1 };
+    if (near <= 2) return { key: "1", label: "With 1–2", words: "with 1–2 others", min: 1 };
     return { key: "3", label: "With the team", words: "with the team", min: 3 };
   }
   if (near === 0) return { key: "0", label: `Alone at ${letter}`, words: `alone at ${letter}`, min: 0 };
@@ -68,6 +68,19 @@ export function firstGroup(groups: readonly StartGroup[]): string | null {
 
 export function startGroupOf(groups: readonly StartGroup[], series: string, game: number, round: number): StartGroup | null {
   return groups.find((g) => g.rounds.some((s) => s.series === series && s.game === game && s.round === round)) ?? null;
+}
+
+/** Evidence rounds that are in no group (no start entry, or no near count): said on the card, never dimmed. */
+export function roundsWithoutStart(evidence: readonly { rounds: readonly number[] }[], groups: readonly StartGroup[]): number {
+  const all = evidence.reduce((a, e) => a + e.rounds.length, 0);
+  return Math.max(0, all - groups.reduce((a, g) => a + g.rounds.length, 0));
+}
+
+/** Does this round step back in the table? Only when there is a choice of groups and the round is in another one. */
+export function stepsBack(groups: readonly StartGroup[], sel: string, series: string, game: number, round: number): boolean {
+  if (groups.length < 2) return false;
+  const g = startGroupOf(groups, series, game, round);
+  return g !== null && g.key !== sel;
 }
 
 /** "C 5 · A 2 · B 1 · none 3": sites biggest first, then the plants with no known site, then the rounds without a plant. */

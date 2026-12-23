@@ -16,7 +16,7 @@ import { MAX_LINE } from "./link";
 import { MAX_PER_PLAYER_MAP, drillOrNull, sameScene, type NoteScene } from "../reminders/approval";
 import { watchTime, type Scene } from "./scenes";
 import { sceneWords } from "./SceneViewer";
-import { areaLetter, spikeWords, type StartGroup } from "./starts";
+import { areaLetter, spikeWords, stepsBack, type StartGroup } from "./starts";
 
 /** Who else was at the habit's site when its rounds started. Absent when the page has no round starts for this habit. */
 export interface TeamUi {
@@ -27,6 +27,8 @@ export interface TeamUi {
   /** The group a round is in, or null when the round has no start. */
   of: (series: string, game: number, round: number) => StartGroup | null;
   attack: boolean;
+  /** Evidence rounds in no group: no start entry for them. */
+  missing: number;
 }
 
 /** What the habit panel needs to offer the recordings. Absent when the page has no scene file. */
@@ -289,6 +291,7 @@ function Team({ h, t }: { h: Habit; t: TeamUi }) {
             {g.words[0].toUpperCase() + g.words.slice(1)} in all {n(g.rounds.length)}
           </p>
         )}
+        {t.missing ? <p className="team__miss small muted">{n(t.missing)} without positions.</p> : null}
         {spike ? (
           <p className="team__spike">
             Spike after:{" "}
@@ -316,7 +319,7 @@ function Rounds({ h, e, ui, team }: { h: Habit; e: Habit["evidence"][number]; ui
         const s = all.find((x) => x.series === e.series_id && x.game === e.game_number && x.round === n);
         const at = s?.clip ? playable.indexOf(s) : -1;
         const g = team?.of(e.series_id, e.game_number, n) ?? null;
-        const out = team && team.groups.length > 1 && g?.key !== team.sel ? " rd--out" : "";
+        const out = team && stepsBack(team.groups, team.sel, e.series_id, e.game_number, n) ? " rd--out" : "";
         const with_ = g?.words ? `, ${g.words}` : "";
         if (at < 0) {
           const why = !s ? "This round was not found in the match data" : "No recording of this match yet";

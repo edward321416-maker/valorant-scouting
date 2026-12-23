@@ -24,7 +24,7 @@ import { BUILT_IN_RECORDINGS } from "./recordings";
 import { SceneViewer, matchOf, noteSceneOf, shortDay } from "./SceneViewer";
 import { loadRecordings, recordingsKey, saveRecordings, sceneAt, scenesOf, type Recording } from "./scenes";
 import type { ScenesUi, TeamUi } from "./Panel";
-import { firstGroup, groupsOf, spikeCounts, startGroupOf, type StartT } from "./starts";
+import { firstGroup, groupsOf, roundsWithoutStart, spikeCounts, startGroupOf, type StartT } from "./starts";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
 // `scene`: the round the example line points the player to (picked where the broadcast shows the habit).
@@ -255,7 +255,7 @@ function Prep({ d }: { d: PrepData }) {
     if (!first) return null;
     const id = habitId(open);
     const sel = teamPick?.id === id && groups.some((g) => g.key === teamPick.key) ? teamPick.key : first;
-    return { groups, sel, pick: (key) => setTeamPick({ id, key }), of: (s, g, r) => startGroupOf(groups, s, g, r), attack: open.side === "attack" };
+    return { groups, sel, pick: (key) => setTeamPick({ id, key }), of: (s, g, r) => startGroupOf(groups, s, g, r), attack: open.side === "attack", missing: roundsWithoutStart(open.evidence, groups) };
   })();
   const teamGroup = team ? (team.groups.find((g) => g.key === team.sel) ?? null) : null;
   const letters = (assets?.maps[map]?.sites ?? []).map((s) => s.letter);
