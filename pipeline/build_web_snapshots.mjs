@@ -309,7 +309,10 @@ async function main() {
   const seriesById = new Map(series.map((s) => [s.series_id, s]));
   const games = readCsv(join(dir, "meta", "games.csv")).filter((g) => g.title === "val" && g.session_valid === "True");
   const gameById = new Map(games.map((g) => [g.game_id, g]));
-  const rosters = readCsv(join(dir, "meta", "rosters.csv")).filter((r) => r.title === "val" && gameById.has(r.game_id));
+  // Players marked "inactive" did not play the game (no agent): left out, so a lineup has its five players.
+  const rosters = readCsv(join(dir, "meta", "rosters.csv")).filter(
+    (r) => r.title === "val" && gameById.has(r.game_id) && r.participation_status !== "inactive",
+  );
   const teamRows = readCsv(join(dir, "meta", "teams.csv")).filter((t) => t.title === "val");
   console.log(`${games.length} valid games, ${rosters.length} roster rows, ${teamRows.length} teams`);
 
