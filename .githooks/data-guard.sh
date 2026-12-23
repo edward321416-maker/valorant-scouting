@@ -39,7 +39,7 @@ rules() {
     '\.(pkl|pickle|npy|npz|h5|hdf5)$' 'binary dump or cache: it may contain data built from GRID data' \
     '(^|/)meta/.*\.csv$' 'copy of the starter repo meta/ tables (teams, players, games ...), which are licensed data' \
     '(^|/)(val|lol)/series\.csv$' 'copy of the starter repo series index, which is licensed data' \
-    '(^|/)(match_prep|match_outcome|match_scenes|reminder_candidates|reminder_outcome|own_habits)\.json$' 'a data file of the match prep page: it is built from GRID data for one match and stays outside the repository'
+    '(^|/)(match_prep|match_outcome|match_scenes|match_starts|reminder_candidates|reminder_outcome|own_habits)\.json$' 'a data file of the match prep page: it is built from GRID data for one match and stays outside the repository'
 }
 
 # Reads diff --raw lines on stdin and prints "<blob id> <path>" for each one.

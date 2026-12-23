@@ -75,7 +75,7 @@ rm -rf meta
 
 mkdir -p web/public/data/teams && echo '{"made_up":1}' >web/public/data/teams/9.json && git add web/public/data/teams/9.json
 if git commit -q -m "a team snapshot" 2>/dev/null; then pass "pre-commit allows a team snapshot in web/public/data/teams"; else fail "a team snapshot was blocked"; fi
-for f in match_prep match_outcome match_scenes reminder_candidates reminder_outcome own_habits; do
+for f in match_prep match_outcome match_scenes match_starts reminder_candidates reminder_outcome own_habits; do
   mkdir -p prep && echo '{"made_up":1}' >"prep/$f.json" && git add "prep/$f.json"
   expect_block "pre-commit blocks the prep page's $f.json" "prep/$f.json"
   rm -rf prep

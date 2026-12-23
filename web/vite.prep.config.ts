@@ -1,6 +1,6 @@
 // Dev-only config for the match-prep screen drafts (prep.html).
 // The as-of snapshot lives OUTSIDE the repo. It is served from PREP_DATA_DIR at /prep-data/<file>.json
-// and never copied into the repo or web/public/data. Only five known file names are served (match_scenes.json is optional).
+// and never copied into the repo or web/public/data. Only six known file names are served (match_scenes.json and match_starts.json are optional).
 //
 //   PREP_DATA_DIR=D:/Temp/c9-asof-run/2843069 npx vite --config vite.prep.config.ts
 import { defineConfig, type Plugin } from "vite";
@@ -8,7 +8,7 @@ import react from "@vitejs/plugin-react";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const FILES = new Set(["match_prep.json", "reminder_candidates.json", "match_outcome.json", "reminder_outcome.json", "match_scenes.json"]);
+const FILES = new Set(["match_prep.json", "reminder_candidates.json", "match_outcome.json", "reminder_outcome.json", "match_scenes.json", "match_starts.json"]);
 
 function prepData(): Plugin {
   return {
