@@ -22,7 +22,6 @@ import {
   planPoints,
   releaseBody,
   releaseTitle,
-
 } from './restore-point-lib.mjs';
 
 const MAX = 64 * 1024 * 1024;

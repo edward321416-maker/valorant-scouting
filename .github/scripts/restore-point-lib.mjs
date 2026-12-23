@@ -66,6 +66,13 @@ export function removeAddresses(text) {
     .replace(new RegExp(VERCEL, 'gi'), ADDRESS_NOTE);
 }
 
+// "@name" would notify that person again: shows the name as code instead. Code and scoped packages (@types/node) stay as they are.
+export function quietMentions(text) {
+  return text.replace(/```[\s\S]*?```|`[^`\n]*`|(^|[^\w`/@])@([A-Za-z\d](?:[A-Za-z\d-]*[A-Za-z\d])?)(?![\w/-])/gm, (all, before, name) =>
+    name ? `${before}\`${name}\`` : all,
+  );
+}
+
 const FENCE = /^\s*(```|~~~)/;
 
 // Returns the body of a `## <heading>` section (up to the next level-1 or level-2 heading),
@@ -105,13 +112,13 @@ export function demoteHeadings(text) {
 const CLOSES_LINE = /^\s*(?:[-*]\s+)?(?:closes|fixes|resolves)\s*#\d*(?:\s*,?\s*(?:and\s+)?(?:(?:closes|fixes|resolves)\s*)?#\d+)*\s*\.?\s*$/i;
 const TRAILER_LINE = /^\s*🤖\s*Generated with \[Claude Code\]/;
 
-// Cleans a PR section: comments, `Closes #…` lines, tool trailers, addresses, extra blank lines.
+// Cleans a PR section: comments, `Closes #…` lines, tool trailers, addresses, @mentions, extra blank lines.
 export function cleanSection(text) {
   const kept = stripHtmlComments(text ?? '')
     .split('\n')
     .filter((line) => !CLOSES_LINE.test(line) && !TRAILER_LINE.test(line))
     .map((line) => line.replace(/\s+$/, ''));
-  return removeAddresses(kept.join('\n'))
+  return quietMentions(removeAddresses(kept.join('\n')))
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
