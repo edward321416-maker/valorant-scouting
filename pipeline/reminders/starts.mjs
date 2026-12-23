@@ -5,8 +5,10 @@
 // seriesStateDelta). RoundStartReader takes the parsed envelopes of ONE series feed and keeps only the wanted rounds;
 // buildStarts turns them into match_starts.json. The spike is the round's first completed plant until the next round
 // starts, so a plant after the round was already won (the defenders all dead) counts too: it still shows where the
-// attack went (4 of the 76 attack rounds with a plant in the Cloud9 vs NRG match, 2843069). Nothing missing is guessed: a round without all four positions gives
-// no entry, a plant without a position is "?". Positions leave this module only as minimap [u, v] ratios.
+// attack went (4 of the 76 attack rounds with a plant in the Cloud9 vs NRG match, 2843069). GRID's take-backs count:
+// `round-!ended-freezetime` drops that round (a new attempt counts again) and `player-!completed-plantBomb` drops the plant.
+// Nothing missing is guessed: a round without all four positions gives no entry, a plant without a position is "?".
+// Positions leave this module only as minimap [u, v] ratios.
 import { nearestCallout } from "./aggregate.mjs";
 import { habitKey } from "./scenes.mjs";
 
@@ -55,7 +57,7 @@ export function freezeEndTeams(e, gameId) {
  * Reads the parsed envelopes of one series feed in order. `wanted`: "gameId:round" keys. A restarted round replaces the
  * earlier attempt (as readSeries does); the plant is the first `player-completed-plantBomb` after the round's barrier
  * drop and before the next round starts (a plant after the last defender died, when the round is already won, still
- * shows where the attack went). result(): Map "game:round" -> {teams, plant: null | {x, y} (null coordinates: no position)}.
+ * shows where the attack went). A `round-!ended-freezetime` removes the round, a `player-!completed-plantBomb` its plant. result(): Map "game:round" -> {teams, plant: null | {x, y} (null coordinates: no position)}.
  */
 export class RoundStartReader {
   constructor(wanted) {
@@ -76,8 +78,15 @@ export class RoundStartReader {
         if (!this.wanted.has(key)) continue;
         this.rounds.set(key, { teams: freezeEndTeams(e, this.game), plant: null });
         this.open = key;
+      } else if (e.type === "round-!ended-freezetime" && this.game) {
+        // the round was taken back (a restarted map): its entry goes; if it is played again, that attempt counts
+        this.rounds.delete(`${this.game}:${e.actor?.state?.sequenceNumber}`);
+        this.open = null;
       } else if (e.type === "round-started-freezetime") {
         this.open = null;
+      } else if (e.type === "player-!completed-plantBomb" && this.open) {
+        const r = this.rounds.get(this.open);
+        if (r) r.plant = null; // taken back: a later real plant counts
       } else if (e.type === "player-completed-plantBomb" && this.open) {
         const r = this.rounds.get(this.open);
         if (r.plant) continue;

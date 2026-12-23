@@ -31,6 +31,8 @@ const freezeEnd = (n, games, { delta = null, full = true } = {}) => ({
 const started = (g) => ({ type: "game-started-round", actor: { type: "game", id: g } });
 const plant = (x, y) => ({ type: "player-completed-plantBomb", actor: { type: "player", id: "p9", state: { teamId: "T1", game: x === null ? {} : { position: { x, y } } } } });
 const won = (g, n) => ({ type: "team-won-round", actor: { id: "T1" }, target: { state: { sequenceNumber: n } }, seriesStateDelta: { games: [{ id: g }] } });
+const undoRound = (n) => ({ type: "round-!ended-freezetime", actor: { type: "round", id: `round-${n}`, state: { sequenceNumber: n } } });
+const undoPlant = () => ({ type: "player-!completed-plantBomb", actor: { type: "player", id: "p9", state: { teamId: "T1" } } });
 const nextRound = () => ({ type: "round-started-freezetime", actor: { type: "round", id: "r" } });
 const env = (...events) => ({ events });
 
@@ -149,4 +151,24 @@ test("defence habits have no spike; an area without a letter has near null; the 
   const nomap = buildStarts({ candidates: [habit({ map: "nowhere", ...one })], rounds, callouts, toUV, targetSeriesId: "T" });
   assert.deepEqual(Object.values(nomap.starts.habits)[0], []);
   assert.equal(nomap.stats.noPositions, 1);
+});
+
+test("take-backs: a cancelled round goes (a replayed one counts), a cancelled plant goes (a later real one counts)", () => {
+  const st = (n, x = 0) => freezeEnd(n, [gameState("g1", [team("T1", "attacker", nrgAtA.map((p) => ({ ...p, position: { x: p.position.x + x, y: p.position.y } }))), team("T2", "defender", other)])]);
+  const r = new RoundStartReader(new Set(["g1:1", "g1:2", "g1:3", "g1:4"]));
+  r.push(env(started("g1"), st(1), plant(0, 300), undoRound(1))); // round 1 cancelled, never played again
+  r.push(env(st(2), plant(990, 290), undoRound(2), nextRound(), st(2, 5), plant(0, 300))); // round 2 played again
+  r.push(env(nextRound(), st(3), plant(0, 300), undoPlant(), plant(990, 290))); // cancelled plant at A, real one at C
+  r.push(env(nextRound(), st(4), plant(0, 300), undoPlant()));
+  const out = r.result();
+  assert.equal(out.has("g1:1"), false);
+  assert.deepEqual(out.get("g1:2").plant, { x: 0, y: 300 });
+  assert.equal(out.get("g1:2").teams[0].players[1].x, 15); // the second attempt's positions
+  assert.deepEqual(out.get("g1:3").plant, { x: 990, y: 290 });
+  assert.equal(out.get("g1:4").plant, null);
+  // a take-back of a round that is not open does not touch the open one
+  const o = new RoundStartReader(new Set(["g1:5", "g1:6"]));
+  o.push(env(started("g1"), st(5), nextRound(), st(6), undoRound(5), plant(0, 300)));
+  assert.equal(o.result().has("g1:5"), false);
+  assert.equal(o.result().get("g1:6").plant, null); // the round take-back closed the open round
 });

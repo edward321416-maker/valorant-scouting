@@ -19,7 +19,7 @@ import { loadMeta } from "./reminders/meta.mjs";
 import { RoundStartReader, buildStarts } from "./reminders/starts.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NEEDLES = ["game-started-round", "round-started-freezetime", "round-ended-freezetime", "player-completed-plantBomb"].map((t) => `"type":"${t}"`);
+const NEEDLES = ["game-started-round", "round-started-freezetime", "round-ended-freezetime", "round-!ended-freezetime", "player-completed-plantBomb", "player-!completed-plantBomb"].map((t) => `"type":"${t}"`);
 
 const folder = (raw) => {
   const p = isAbsolute(raw) ? raw : resolve(REPO_ROOT, raw);
