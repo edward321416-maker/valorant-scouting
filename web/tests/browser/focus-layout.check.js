@@ -1,5 +1,6 @@
 // Layout check for an open habit on the match-prep map (run in a browser, not by `npm test`: it needs the page with
-// real data). For every habit of the match and every screen size it opens ?habit=<id>, then measures what is drawn:
+// real data). For every habit of every match in matches.json and every screen size it opens ?match=<series>&habit=<id>
+// (several pages side by side), then measures what is drawn:
 // the spike tags, the site letters and the open marker must not cover each other and must stay inside the map's frame.
 // Prints the problems; an empty list is a pass.
 //
@@ -9,19 +10,26 @@
 async (page) => {
   const PREP_BASE = globalThis.PREP_BASE ?? "http://localhost:5173";
   const SIZES = [[1440, 900], [1280, 720], [1206, 929]];
+  const PAGES = 6;
   await page.goto(`${PREP_BASE}/prep.html`);
   const habits = await page.evaluate(async () => {
-    const c = await (await fetch("/prep-data/reminder_candidates.json")).json();
+    const list = await (await fetch("/prep-data/matches.json")).json();
     const key = (h) => [h.player.id, h.map, h.side, h.ability.key, h.area, h.window.index].join("|");
-    return c.candidates.map(key);
+    const out = [];
+    for (const m of list) {
+      const c = await (await fetch(`/prep-data/${m.series}/reminder_candidates.json`)).json();
+      for (const h of c.candidates) out.push({ series: m.series, id: key(h) });
+    }
+    return out;
   });
   const problems = [];
   let checked = 0;
   let withStarts = 0;
-  for (const [w, h] of SIZES) {
-    await page.setViewportSize({ width: w, height: h });
-    for (const id of habits) {
-      await page.goto(`${PREP_BASE}/prep.html?habit=${encodeURIComponent(id)}`);
+  const jobs = SIZES.flatMap(([w, h]) => habits.map((x) => ({ w, h, ...x })));
+  const one = async (page, { w, h, series, id }) => {
+    {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`${PREP_BASE}/prep.html?match=${series}&habit=${encodeURIComponent(id)}`);
       await page.waitForSelector(".mv__frame .mk", { timeout: 10000 });
       await page.waitForFunction(() => document.querySelectorAll(".mv__site").length > 0, null, { timeout: 10000 }).catch(() => {});
       const r = await page.evaluate(() => {
@@ -44,8 +52,8 @@ async (page) => {
         return { frame, tags, sites, marks, labels, focus: document.querySelectorAll(".mate").length };
       });
       checked++;
-      const where = `${w}x${h} ${id}`;
-      if (!r.focus) continue; // no round starts for this habit: the page is as before
+      const where = `${w}x${h} ${series} ${id}`;
+      if (!r.focus) return; // no round starts for this habit: the page is as before
       withStarts++;
       if (r.marks.length !== 1) problems.push(`${where}: ${r.marks.length} markers, want only the open one`);
       if (r.labels) problems.push(`${where}: ${r.labels} labels still shown`);
@@ -62,6 +70,13 @@ async (page) => {
           if (over(all[i].b, all[j].b)) problems.push(`${where}: ${all[i].name} covers ${all[j].name}`);
         }
     }
-  }
+  };
+  const pages = [page, ...(await Promise.all(Array.from({ length: PAGES - 1 }, () => page.context().newPage())))];
+  await Promise.all(
+    pages.map(async (p) => {
+      for (let job = jobs.shift(); job; job = jobs.shift()) await one(p, job);
+    }),
+  );
+  await Promise.all(pages.slice(1).map((p) => p.close()));
   return { checked, withStarts, problems };
 }

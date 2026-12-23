@@ -11,6 +11,9 @@ export interface Callout {
 }
 export interface MapGeo {
   minimap: string | null;
+  /** The loading-screen picture (1920x1080) and the wide strip (456x100). */
+  splash: string | null;
+  strip: string | null;
   callouts: Callout[];
   sites: { letter: string; u: number; v: number }[];
 }
@@ -23,6 +26,8 @@ export interface PrepAssets {
 interface ApiMap {
   displayName: string;
   displayIcon: string | null;
+  splash: string | null;
+  listViewIcon: string | null;
   xMultiplier: number;
   yMultiplier: number;
   xScalarToAdd: number;
@@ -54,7 +59,7 @@ async function load(): Promise<PrepAssets> {
         v: c.location.x * m.yMultiplier + m.yScalarToAdd,
       }));
       const sites = callouts.filter((c) => c.region === "Site" && /^[A-C]$/.test(c.superRegion)).map((c) => ({ letter: c.superRegion, u: c.u, v: c.v }));
-      out.maps[m.displayName.toLowerCase()] = { minimap: m.displayIcon, callouts, sites };
+      out.maps[m.displayName.toLowerCase()] = { minimap: m.displayIcon, splash: m.splash, strip: m.listViewIcon, callouts, sites };
     }
     for (const a of agents.data) {
       const key = a.displayName.toLowerCase();

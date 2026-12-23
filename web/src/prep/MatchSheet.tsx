@@ -5,15 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { title } from "../data";
 import type { Side } from "../types";
 import type { PrepAssets } from "./assets";
-import type { MapGroup } from "./groups";
 import type { PrepData } from "./model";
 import { C9_PLAYERS, abilityName, mapName, pctOf, ptDate, ptDateTime, stageLabel } from "./model";
 import type { NotesState } from "./notes";
+import { groupLabel } from "./plan";
 import { CARDS_PER_ROW, buildSheet, leftOutWords, placeLetters, type SheetBlock, type SheetCard, type SheetEntry } from "./sheet";
 import { windowLabel } from "./windows";
-
-const GROUP_LABEL = (g: MapGroup, us: string): string =>
-  ({ pick: "Pick", practice: "Practice", ban: "Ban", our_usual_bans: `${us} usually bans`, hold: "Not enough data", no_recommendation: "Not enough data" })[g];
 
 export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesState; assets: PrepAssets | null }) {
   const us = d.prep.teams.us.name;
@@ -39,7 +36,7 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
   const groupOf = (map: string) => {
     for (const g of all.groups) {
       const c = g.cards.find((x) => x.map === map);
-      if (c) return `${GROUP_LABEL(g.group, us)}${c.rank ? ` ${c.rank}` : ""}`;
+      if (c) return `${groupLabel(g.group, us)}${c.rank ? ` ${c.rank}` : ""}`;
     }
     return "";
   };
@@ -48,7 +45,7 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
   const example = s.blocks.some((b) => b.entries.some((e) => notes.isExample(e.id)));
 
   return (
-    <div className="sheet-wrap">
+    <div className="sheet-wrap" data-scroll>
       <div className="sheet-tools">
         <button type="button" className="primary" onClick={() => window.print()}>
           Print
@@ -73,7 +70,7 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
 
       <article className="paper" aria-label="Match sheet as it prints">
         <header className="ps__head">
-          <h1>
+          <h1 tabIndex={-1} data-step-heading>
             {us} vs {them}
           </h1>
           <p>
@@ -88,7 +85,7 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
         <section className={wrapCards ? "ps__maps ps__maps--rows" : "ps__maps"} aria-label="Maps">
           {all.groups.map((g) => (
             <div key={g.group} className="ps__group" style={{ flexGrow: g.cards.length }}>
-              <h2>{GROUP_LABEL(g.group, us)}</h2>
+              <h2>{groupLabel(g.group, us)}</h2>
               <div className="ps__cards" style={{ gridTemplateColumns: `repeat(${wrapCards ? CARDS_PER_ROW : g.cards.length}, minmax(0, 1fr))` }}>
                 {g.cards.map((c) => (
                   <Card key={c.map} c={c} us={us} them={them} />
@@ -99,7 +96,7 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
         </section>
 
         {all.withLines.length === 0 ? (
-          <p className="ps__note">No approved lines yet. Approve a line for a Cloud9 player in Preparation, and it appears here under its map and side.</p>
+          <p className="ps__note">No approved lines yet. In Maps, open a habit on a map and approve a line for a Cloud9 player; it appears here under its map and side.</p>
         ) : s.blocks.length === 0 ? (
           <p className="ps__note">No map is chosen. Tick the maps that will be played under “Maps on the sheet”.</p>
         ) : null}

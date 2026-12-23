@@ -62,3 +62,21 @@ test("switching side also switches the time when only the other time has habits"
   assert.equal(landOnSide(xs, "haven", "defense", "early"), "early"); // nothing on either time: keep it
   assert.equal(landOnSide([...xs, h("lotus", "defense", 0, "common")], "lotus", "defense", "early"), "early"); // a common habit counts
 });
+
+test("a later time window is a time of its own: it can be where a map starts, and where a side switch lands", () => {
+  const xs = [h("bind", "defense", 1), h("bind", "attack", 4, "common")];
+  assert.deepEqual(bestSideTime(xs, "bind"), { side: "defense", win: "20-40" });
+  assert.equal(landOnSide(xs, "bind", "defense", "setup"), "20-40");
+  assert.deepEqual(landOnMap(xs, "bind", "attack", "early"), { side: "attack", win: "setup" });
+  assert.deepEqual(startOf({ map: "bind", side: "defense", win: "20-40", habit: null }, xs, ["bind"], "bind"), { map: "bind", side: "defense", win: "20-40", habit: null });
+});
+
+test("a time the match does not offer is not kept: the map opens on its best side and time", () => {
+  const xs = [h("lotus", "attack", 0), h("lotus", "defense", 0), h("lotus", "defense", 0), h("haven", "attack", 4)];
+  // No habit of the match is 20 to 40 seconds in, so the switch does not offer it.
+  assert.deepEqual(startOf({ map: "lotus", side: "attack", win: "20-40", habit: null }, xs, MAPS, "lotus"), { map: "lotus", side: "defense", win: "early", habit: null });
+  assert.deepEqual(startOf({ map: "lotus", side: "attack", win: "60-100", habit: null }, xs, MAPS, "lotus"), { map: "lotus", side: "defense", win: "early", habit: null });
+  // One that is offered stays, even where this map has nothing then.
+  const later = [...xs, h("haven", "attack", 1)];
+  assert.deepEqual(startOf({ map: "lotus", side: "attack", win: "20-40", habit: null }, later, MAPS, "lotus"), { map: "lotus", side: "attack", win: "20-40", habit: null });
+});

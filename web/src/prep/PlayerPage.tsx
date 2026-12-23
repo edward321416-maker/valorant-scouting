@@ -41,7 +41,7 @@ export function PlayerSheet(p: {
   return (
     <main className="pp">
       <div className="pp__top">{p.top}</div>
-      <h1 className="pp__name">
+      <h1 className="pp__name" tabIndex={-1} data-step-heading>
         {player} {map ? <span className="muted">on {mapName(map)}</span> : null}
       </h1>
       {maps.length > 1 ? (

@@ -2,11 +2,15 @@
 // Every number on the page comes from the files; none is written here (thresholds come from each file's config).
 import type { Side } from "../types";
 import { title } from "../data";
-import { SETUP_LABEL, WINDOW_LABELS, WINDOW_SETUP, windowLabel } from "./windows";
+import { WINDOW_SETUP, winName, winOf, type Win } from "./windows";
 import { groupOfMap } from "./groups";
+import { planItem } from "./plan";
+import { compareWords } from "./rates";
 import { readMatchScenes, type MatchScenes } from "./scenes";
 import { readMatchStarts, type MatchStarts } from "./starts";
 import { LoadError } from "./loadState";
+import { cleanNames } from "./names";
+export { otherTeamWords, teamName } from "./names";
 
 export interface TeamSide {
   maps: number;
@@ -86,6 +90,8 @@ export interface Evidence {
   game_number: number;
   rounds: number[];
   eligible_rounds: number;
+  /** Only on a game the player played for another team than the one scouted (a transfer). */
+  team?: { id: string; name: string | null };
 }
 export type Kind = "own" | "mixed" | "unknown" | "common";
 export interface Habit {
@@ -147,7 +153,7 @@ export interface PrepData {
 }
 
 /** Next to the page, like the team app's data (data.ts). */
-const fileUrl = (name: string) => `${import.meta.env.BASE_URL}prep-data/${name}`;
+export const fileUrl = (name: string) => `${import.meta.env.BASE_URL}prep-data/${name}`;
 
 async function getJson<T>(name: string): Promise<T> {
   let res: Response;
@@ -174,32 +180,31 @@ async function getOptional(name: string): Promise<unknown> {
   }
 }
 
-export async function loadPrep(): Promise<PrepData> {
+/** One match's files (`series` is its folder), with the team names cleaned once (see cleanNames). */
+export async function loadPrep(series: string): Promise<PrepData> {
   const [prep, cands, outcome, remOutcome, scenes, starts] = await Promise.all([
-    getJson<MatchPrep>("match_prep.json"),
-    getJson<Candidates>("reminder_candidates.json"),
-    getJson<MatchOutcome>("match_outcome.json"),
-    getJson<{ rows: OutcomeRow[] }>("reminder_outcome.json"),
-    getOptional("match_scenes.json"),
-    getOptional("match_starts.json"),
+    getJson<MatchPrep>(`${series}/match_prep.json`),
+    getJson<Candidates>(`${series}/reminder_candidates.json`),
+    getJson<MatchOutcome>(`${series}/match_outcome.json`),
+    getJson<{ rows: OutcomeRow[] }>(`${series}/reminder_outcome.json`),
+    getOptional(`${series}/match_scenes.json`),
+    getOptional(`${series}/match_starts.json`),
   ]);
   const target = prep.as_of.target_series_id;
-  return { prep, cands, outcome, remOutcome, scenes: readMatchScenes(scenes, target), starts: readMatchStarts(starts, target) };
+  return cleanNames({ prep, cands, outcome, remOutcome, scenes: readMatchScenes(scenes, target), starts: readMatchStarts(starts, target) });
 }
 
 // ---------- words ----------
 
 export const C9_PLAYERS = ["OXY", "v1c", "Xeppaa", "neT", "mitch"] as const;
 
-export const CLASS_LABEL: Record<MapClass, string> = { pick: "Pick", ban: "Ban", practice: "Practice", hold: "Not enough data" };
-
-/** The map's group on the page, with the label its tag shows. A map Cloud9 usually bans is never called pick or practice. */
+/** The map's tag, the same words and color as its card (planOrder): "Pick 2", "Practice 1", "No plan". */
 export function mapTag(m: PrepMap, d: PrepData): { cls: string; label: string } {
-  if (groupOfMap(d.prep, m.map) === "our_usual_bans") return { cls: "usual", label: `${d.prep.teams.us.name} usually bans` };
-  return { cls: m.class, label: CLASS_LABEL[m.class] };
+  const it = planItem(d.prep, m.map);
+  return it ? { cls: it.cls, label: it.tag } : { cls: "hold", label: "" };
 }
 
-export const pctOf = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
+export { pctOf } from "./rates";
 export const mapName = (m: string) => title(m);
 
 /** "ALARMBOT" -> "Alarmbot", "TURRET" -> "Turret"; names with a slash (ZERO/POINT) stay as they are. */
@@ -207,8 +212,6 @@ export function abilityName(n: string): string {
   if (n.includes("/") || n !== n.toUpperCase()) return n;
   return n.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 }
-/** "MIBR (1)" -> "MIBR": the number only tells same-named teams apart in the data. */
-export const teamName = (n: string) => n.replace(/\s*\(\d+\)$/, "");
 
 const PT = "America/Los_Angeles";
 /** "Aug 1, 2025" in Pacific Time. */
@@ -222,20 +225,12 @@ export function ptDateTime(iso: string): string {
 
 export const isThin = (m: PrepMap) => m.tags.includes("thin_evidence");
 
-/** "VCT Americas - Stage 2 2025"; only the stage ("Kickoff") when the opponent has no earlier series. */
-export const stageLabel = (d: PrepData) => d.cands.context?.stage ?? d.prep.pool.stage;
+/** "VCT Americas - Stage 2 2025": the match's own league, stage and season (not the stage the opponent last played in). */
+export const stageLabel = (d: PrepData) => `${d.prep.as_of.scope.leagues.join(", ")} - ${d.prep.pool.stage} ${d.prep.as_of.scope.season}`;
 
-export { WINDOW_SETUP };
+export { WINDOW_SETUP, winOf, type Win };
 export const isSetup = (h: { window: { index: number } }) => h.window.index === WINDOW_SETUP;
-export type Win = "setup" | "early";
-export const winOf = (h: { window: { index: number } }): Win => (isSetup(h) ? "setup" : "early");
-
-/** "First 20 seconds": the name of the timed window the early habits are in (index 0 in this data). */
-export function earlyLabel(d: PrepData): string {
-  const i = d.cands.candidates.find((h) => !isSetup(h))?.window.index ?? 0;
-  return windowLabel(i) ?? WINDOW_LABELS[0];
-}
-export const winLabel = (w: Win, d: PrepData) => (w === "setup" ? SETUP_LABEL : earlyLabel(d));
+export const winLabel = (w: Win) => winName(w);
 
 export { habitId, howOften } from "./noteSync";
 
@@ -262,37 +257,55 @@ export function habitsFor(d: PrepData, map: string, side: Side, win: Win): Habit
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.rate - a.rate || b.games - a.games);
 }
 
-/** One sentence: why this map is in its group. Thresholds come from the file's config. */
+const ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
+const ordinal = (n: number) => ORDINAL[n - 1] ?? `number ${n}`;
+
+/**
+ * One sentence: why this map is in its group (the group of its tag). Thresholds come from the file's config. With an
+ * unknown pool there is no plan, so it only compares the two teams and gives no advice.
+ */
 export function classWhy(m: PrepMap, d: PrepData): string {
   const us = d.prep.teams.us.name;
   const them = d.prep.teams.them.name;
   const cfg = d.prep.config;
-  if (groupOfMap(d.prep, m.map) === "our_usual_bans") {
-    const v = m.veto_this_stage.us;
-    return `${us} banned this map in ${v.banned} of its ${v.vetoes_seen} vetoes this stage, so it is not suggested. ${us} won ${pctOf(m.us.round_rate)} of rounds here, ${them} ${pctOf(m.them.round_rate)}.`;
-  }
+  const group = groupOfMap(d.prep, m.map);
+  // The gap in words is the difference of the two percentages shown next to it; a rate that is not known is said in
+  // words (./rates.ts). "Less than a point" only on a pick or ban map; elsewhere equal rates are "close".
+  const firm = group === "pick" || group === "ban";
+  const words = (lean: "ahead" | "behind" | "close" | "none", then?: string) =>
+    compareWords(us, m.us.round_rate, them, m.them.round_rate, lean, { firm, then, exact: m.gap });
   const thin = `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
-  if (m.class === "hold" && groupOfMap(d.prep, m.map) === "practice" && d.prep.orders.practice_order.find((x) => x.map === m.map)?.bucket === "hold_opponent_picked") {
-    const v = m.veto_this_stage.them;
-    return `In Practice because ${them} picked it in ${v.picked} of its ${v.vetoes_seen} ${v.vetoes_seen === 1 ? "veto" : "vetoes"} this stage. ${thin}`;
+  const compare = m.class === "hold" ? thin : words(m.class === "pick" ? "ahead" : m.class === "ban" ? "behind" : "close");
+  if (group === "no_recommendation") return compare;
+  if (group === "our_usual_bans") {
+    const v = m.veto_this_stage.us;
+    return `${us} banned this map in ${v.banned} of its ${v.vetoes_seen} vetoes this stage, so it is not suggested. ${words("none")}`;
   }
-  if (m.class === "hold") {
-    return `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
+  if (group === "practice") {
+    const item = d.prep.orders.practice_order.find((x) => x.map === m.map) as (OrderItem & { reasons?: Reason[] }) | undefined;
+    if (item?.bucket === "hold_opponent_picked") {
+      const v = m.veto_this_stage.them;
+      return `In Practice because ${them} picked it in ${v.picked} of its ${v.vetoes_seen} ${v.vetoes_seen === 1 ? "veto" : "vetoes"} this stage. ${thin}`;
+    }
+    const over = item?.reasons?.find((r) => r.code === "ban_beyond_first_two");
+    if (m.class === "ban" && (item?.bucket === "ban_overflow" || over)) {
+      const rank = typeof over?.ban_rank === "number" ? over.ban_rank : d.prep.orders.ban_order.findIndex((x) => x.map === m.map) + 1;
+      return `${words("behind")} It is ${rank > 0 ? `${ordinal(rank)} on the ban list` : "on the ban list"} and a team bans two maps, so practice it too.`;
+    }
+    if (m.class === "practice") return words("close", ", so it is worth practicing");
   }
-  const g = Math.round(Math.abs(m.gap ?? 0) * 100);
-  const rates = `${us} won ${pctOf(m.us.round_rate)} of rounds here, ${them} ${pctOf(m.them.round_rate)}`;
-  if (m.class === "pick") return `${rates}: ${us} is ahead by ${g} points.`;
-  if (m.class === "ban") return `${rates}: ${us} is behind by ${g} points.`;
-  return `${rates}: the two teams are close, so it is worth practicing.`;
+  return compare;
 }
 
 /** Extra notes on how sure the group is. */
 export function classCaveats(m: PrepMap, d: PrepData): string[] {
   const cfg = d.prep.config;
   const out: string[] = [];
+  const group = groupOfMap(d.prep, m.map);
   if (isThin(m)) out.push(`Thin evidence: ${d.prep.teams.us.name} ${m.us.maps} and ${d.prep.teams.them.name} ${m.them.maps} maps here.`);
-  // A map Cloud9 usually bans is not suggested, so how close it is to another group does not matter.
-  if (m.fragile && groupOfMap(d.prep, m.map) !== "our_usual_bans") out.push(`One more ${cfg.fragile_sim_win_rounds}–${cfg.fragile_sim_loss_rounds} map would move it to another group.`);
+  // A map Cloud9 usually bans is not suggested, and an unknown pool has no groups, so how close it is to another group
+  // does not matter there.
+  if (m.fragile && group !== "our_usual_bans" && group !== "no_recommendation") out.push(`One more ${cfg.fragile_sim_win_rounds}–${cfg.fragile_sim_loss_rounds} map would move it to another group.`);
   return out;
 }
 

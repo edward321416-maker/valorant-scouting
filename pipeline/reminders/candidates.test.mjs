@@ -73,6 +73,18 @@ test("evidence lists every earlier game with date, opponent, game number, round 
   assert.equal(ev[1].series_id, "s1");
 });
 
+test("an evidence game the player played for another team names that team; games for the scouted team do not", () => {
+  // p1 moved from U to T: the first game was for U.
+  const series = [
+    ser("s0", 0, [pl("p1", "U", [1, 2, 3, 4, 5, 6]), pl("v1", "V", [1])], { games: [game("s0-g1", 0, [pl("p1", "U", [1, 2, 3, 4, 5, 6]), pl("v1", "V", [1])], { teams: { U: "Team U", V: "Team V" } })] }),
+    ...[1, 2].map((d) => ser(`s${d}`, d, [pl("p1", "T", [1, 2, 3, 4, 5, 6]), pl("u1", "U", [1]), pl("v1", "V", [1, 2])])),
+  ];
+  const ev = run(series).candidates[0].evidence;
+  assert.deepEqual(ev[0].team, { id: "U", name: "Team U" });
+  assert.equal("team" in ev[1], false);
+  assert.equal("team" in ev[2], false);
+});
+
 test("the spot is the average caster position of this setup only, labelled as where the player stood", () => {
   const mk = (d) => {
     const p = pl("p1", "T", [1, 2]);
