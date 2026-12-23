@@ -49,7 +49,7 @@ export interface SetupUtilityEntry {
   ability: string;
   slot: string;
   side: Side;
-  n_casts: number; // kept casts: no movement, a single device only where it stood last in each round
+  n_casts: number; // kept casts: abilities in the set-up table (docs/data-contract.md); a single device only where it stood last in each round
   n_rounds: number; // rounds with at least one kept cast
   of_rounds: number; // rounds the player played that agent on that side (with a start event)
   top_area: string;
