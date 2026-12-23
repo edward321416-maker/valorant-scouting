@@ -35,10 +35,28 @@ button, select { font: inherit; color: inherit; }
 
 .app { max-width: 1240px; margin: 0 auto; padding: 0 24px 40px; }
 
-.topbar {
-  display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
-  padding: 14px 0; border-bottom: 1px solid var(--border);
+/* The bar on top of every coach screen, the same in the team app and in match prep (components/TopBar.tsx):
+   full width, one height and one left edge, so nothing moves when you change screens. */
+.appbar {
+  display: flex; align-items: center; gap: 8px 20px; height: 44px; padding: 0 18px; flex: none;
+  border-bottom: 1px solid var(--border); background: var(--page); min-width: 0;
 }
+.appbar__nav { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.appbar .brand { margin-right: 14px; white-space: nowrap; color: var(--text); text-decoration: none; }
+.appbar__link { color: var(--text-2); text-decoration: none; font-size: 14px; padding: 4px 10px; border-radius: 6px; white-space: nowrap; }
+.appbar__link:hover { color: var(--text); }
+.appbar__link[aria-current="page"] { color: var(--text); background: var(--surface-2); }
+.appbar__end { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.appbar__end .badge { margin-left: 0; white-space: nowrap; }
+@media (max-width: 700px) {
+  .appbar { padding: 0 14px; }
+  .appbar .brand { margin-right: 6px; }
+  /* Phone: brand and the two links on the first row, the picker on the next. */
+  .appbar--tools { height: auto; flex-wrap: wrap; padding: 6px 14px 8px; }
+  .appbar--tools .appbar__nav { height: 32px; }
+  .appbar--tools .appbar__end { margin-left: 0; flex: 1 0 100%; flex-wrap: wrap; }
+}
+@media print { .appbar { display: none !important; } }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.02em; }
 .brand__mark { width: 14px; height: 14px; background: var(--brand); transform: rotate(45deg); border-radius: 2px; }
 .team-picker { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
@@ -193,3 +211,33 @@ input[type="search"] {
 /* Keep long player names inside the card on narrow screens. */
 .filters label { max-width: 100%; min-width: 0; }
 .filters label select { min-width: 0; max-width: 100%; flex: 1 1 auto; }
+
+/* The way into match prep (components/MatchPrepCard.tsx). */
+.next-match {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px 28px; flex-wrap: wrap;
+  margin-top: 24px; border-left: 3px solid var(--brand);
+}
+.next-match__text { flex: 1 1 320px; min-width: 0; }
+.next-match__text p { margin: 2px 0 0; }
+.next-match h2 { font-size: 20px; }
+.next-match--slim { margin: 8px 0 16px; padding: 10px 16px; }
+.cta {
+  background: var(--text); color: var(--page); font-weight: 600; text-decoration: none; border-radius: 8px;
+  padding: 8px 16px; white-space: nowrap;
+}
+.cta:hover { background: #fff; }
+.cta:focus-visible, .appbar a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Phones and tablets: nothing wider than the screen. The picker fits its row, wide tables scroll inside their card,
+   agent pictures stay on one line. */
+.team-picker { min-width: 0; max-width: 100%; }
+.team-picker select { min-width: 0; max-width: 100%; flex: 1 1 auto; }
+.table .agents { flex-wrap: nowrap; }
+.table td:has(> .agents) { white-space: nowrap; }
+@media (max-width: 900px) {
+  .card:has(.table) { overflow-x: auto; }
+}
+@media (max-width: 700px) {
+  .app { padding: 0 14px 32px; }
+  .team-picker { flex: 1 1 auto; }
+}

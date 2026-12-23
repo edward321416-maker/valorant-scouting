@@ -146,10 +146,13 @@ export interface PrepData {
   starts: MatchStarts | null;
 }
 
+/** Next to the page, like the team app's data (data.ts). */
+const fileUrl = (name: string) => `${import.meta.env.BASE_URL}prep-data/${name}`;
+
 async function getJson<T>(name: string): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/prep-data/${name}`);
+    res = await fetch(fileUrl(name));
   } catch {
     throw new LoadError(name, null, "network");
   }
@@ -164,7 +167,7 @@ async function getJson<T>(name: string): Promise<T> {
 /** Optional files: without them the page works as before. Read later against the match they are for. */
 async function getOptional(name: string): Promise<unknown> {
   try {
-    const res = await fetch(`/prep-data/${name}`);
+    const res = await fetch(fileUrl(name));
     return res.ok ? await res.json() : null;
   } catch {
     return null;

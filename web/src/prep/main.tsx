@@ -25,6 +25,7 @@ import { BUILT_IN_RECORDINGS } from "./recordings";
 import { SceneViewer, matchOf, noteSceneOf, shortDay } from "./SceneViewer";
 import { loadRecordings, recordingsKey, saveRecordings, sceneAt, scenesOf, type Recording } from "./scenes";
 import type { ScenesUi, TeamUi } from "./Panel";
+import { TopBar } from "../components/TopBar";
 import { firstGroup, groupsOf, roundsWithoutStart, spikeCounts, startGroupOf, type StartT } from "./starts";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
@@ -181,7 +182,8 @@ function Prep({ d }: { d: PrepData }) {
     setOpenId(null);
   };
 
-  useEffect(() => {
+  /** The address of what is on screen, with the example notes or with the coach's own. */
+  const addressOf = (example: boolean) => {
     const p = new URLSearchParams();
     if (map !== first) p.set("map", map);
     if (side !== "attack") p.set("side", side);
@@ -189,8 +191,11 @@ function Prep({ d }: { d: PrepData }) {
     if (openId) p.set("habit", openId);
     if (player) p.set("player", player);
     if (view !== "prep") p.set("view", view);
-    if (url.example) p.set("example", "1");
-    window.history.replaceState(null, "", `?${p.toString()}`);
+    if (example) p.set("example", "1");
+    return `?${p.toString()}`;
+  };
+  useEffect(() => {
+    window.history.replaceState(null, "", addressOf(url.example));
   }, [map, side, win, openId, player, view, first, url.example]);
 
   useEffect(() => {
@@ -279,14 +284,15 @@ function Prep({ d }: { d: PrepData }) {
 
   return (
     <div className="prep">
+      <PrepBar onPrep={() => setView("prep")} />
       <header className="hd">
-        <a className="hd__brand" href="/" aria-label="Opponent Scout: all teams">
-          <span className="brand__mark" aria-hidden />
-        </a>
         <div className="hd__title">
           <h1>
             {d.prep.teams.us.name} <span className="muted">vs</span> {them} <span className="hd__stage">{stageLabel(d)}</span>
-            {notes.save.mode === "example" ? <span className="hd__stage notice">· Example: notes are not saved</span> : null}
+            <span className="hd__stage notice">
+              · {url.example ? "Example: notes are not saved · " : null}
+              <a href={addressOf(!url.example)}>{url.example ? "Write your own" : "See the example"}</a>
+            </span>
           </h1>
           <p>
             <b>Only matches finished before this one</b> <span className="muted">(before {ptDateTime(d.prep.as_of.cutoff_utc)} PT)</span> ·{" "}
@@ -468,10 +474,8 @@ function NoMaps({ d }: { d: PrepData }) {
   const s = d.prep.as_of.scope;
   return (
     <div className="prep">
+      <PrepBar />
       <header className="hd">
-        <a className="hd__brand" href="/" aria-label="Opponent Scout: all teams">
-          <span className="brand__mark" aria-hidden />
-        </a>
         <div className="hd__title">
           <h1>
             {us.name} <span className="muted">vs</span> {them.name} <span className="hd__stage">{stageLabel(d)}</span>
@@ -488,6 +492,12 @@ function NoMaps({ d }: { d: PrepData }) {
       <Footer />
     </div>
   );
+}
+
+/** The app's bar, first row of every coach screen here (not on a player's page). Match prep is always shown on this page. */
+function PrepBar({ onPrep }: { onPrep?: () => void }) {
+  const example = new URLSearchParams(window.location.search).get("example") === "1";
+  return <TopBar current="prep" prepHref={`${import.meta.env.BASE_URL}prep.html${example ? "?example=1" : ""}`} onPrep={onPrep} />;
 }
 
 function Footer() {
@@ -559,14 +569,17 @@ function CoachRoot() {
   if (!d) {
     const v = loadView({ error: err, slow, dev: import.meta.env.DEV });
     return (
-      <div key={v.role} className="nomaps" role={v.role}>
-        <p>{v.text}</p>
-        {v.detail ? <p className="muted small">{v.detail}</p> : null}
-        {v.retry ? (
-          <button type="button" className="ghost ghost--inline" onClick={retry}>
-            Try again
-          </button>
-        ) : null}
+      <div className="prep-state">
+        <PrepBar />
+        <div key={v.role} className="nomaps" role={v.role}>
+          <p>{v.text}</p>
+          {v.detail ? <p className="muted small">{v.detail}</p> : null}
+          {v.retry ? (
+            <button type="button" className="ghost ghost--inline" onClick={retry}>
+              Try again
+            </button>
+          ) : null}
+        </div>
       </div>
     );
   }
