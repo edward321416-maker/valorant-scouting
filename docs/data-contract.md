@@ -108,10 +108,20 @@ The set-up table (`SETUP_MAX_OUT` in `pipeline/reminders/setup_rules.mjs`, the o
 
 | Out at once | Rule | Abilities (normalized keys) |
 |---|---|---|
-| 1 | only the last cast of the round before the barrier drop counts: a repeat moves the one device | `turret`, `alarmbot`, `spycam`, `trademark`, `rendezvous`, `barrier-mesh`, `shear`, `chokehold`, `interceptor`, `toxic-screen`, `poison-cloud`, `gatecrash`, `barrier-orb` |
+| 1 | only the last cast of the round before the barrier drop counts: a repeat moves the one device | `turret`, `alarmbot`, `spycam`, `trademark`, `shear`, `chokehold`, `interceptor`, `toxic-screen`, `poison-cloud`, `gatecrash` |
 | 2 | every cast counts, a place once per round | `trapwire`, `cyber-cage`, `nanoswarm`, `sonic-sensor`, `razorvine`, `crosscut` |
 
-`build_web_snapshots.mjs` checks the table against how each ability is used after the barrier drop, over all series (`setupTableProblems()`): it stops when an entry with 1 has two casts within 12 s in 10% or more of its rounds, or an entry with 2 never has. Entries with fewer than 200 rounds of data are not judged (in the current data `chokehold` 118, `crosscut` 139 and `interceptor` 172 rounds).
+`build_web_snapshots.mjs` checks the table over all series before it writes anything, and stops with the names of the abilities when the data contradicts it. Rounds are counted per game, round and player; abilities with fewer than 200 rounds of data are not judged.
+
+- **How many at once** (`setupTableProblems()`, casts after the barrier drop): an entry with 1 must not have two casts within 12 s in 10% or more of its rounds; an entry with 2 must have such a pair at least once. Not judged in the current data: `chokehold` (118 rounds), `crosscut` (139), `interceptor` (172).
+- **Cast before the round** (`setupShareProblems()`, casts before and after the barrier drop): every table entry must be cast before the drop in at least a third of the rounds in which it is recorded (in the current data 37.7% for `poison-cloud` up to 97.6% for `trapwire` and `toxic-screen`), and no ability outside the table may reach a third, except `stars` (placed from anywhere, 92.3%) and `high-gear` (movement, 55.5%), which are named with their reason in `SETUP_SHARE_EXCEPTIONS`. The highest other ability is `headhunter` (a gun, 23.9%).
+
+What the data cannot count as a set-up:
+
+- Abilities recorded when they are triggered, not when they are placed: Vyse's Arc Rose (none of its 21,250 casts, in 13,662 rounds, is before the barrier drop; in a broadcast the recorded second is the moment the rose opens) and Chamber's Rendezvous (recorded when he teleports: 9.2% of its rounds before the drop; of 6,643 rounds with a Trademark set before the drop, 4,313 have a Rendezvous event only after it).
+- Yoru's Fakeout can be sent at once or left as a marker, and the data does not say which.
+- Astra's stars are placed from anywhere on the map, so the caster's spot says nothing; they are left out of every window.
+- Barrier Mesh and Barrier Orb are round utility: their few casts before the drop (6.2% and 4.0% of their rounds) look like any other buy-phase cast.
 
 Tendency rules:
 
@@ -154,4 +164,5 @@ Copy this block for each file.
 |---|---|---|
 | 2026-12-21 | Proposed `index.json` and `teams/<team_id>.json` (schema 2) | |
 | 2026-12-23 | Team files schema 3: `maps[].setup_utility[]`, `tendencies[].n_games` / `of_games`, patterns beyond the 12 seen in 3 or more games. Only additions: readers of schema 2 are unaffected. `index.json` stays schema 2 | #16 |
-| 2026-12-23 | Set-up table replaces the movement and single-device lists (Shear, Poison Cloud and Barrier Mesh are single devices, Razorvine has two); `locateCast()` fix; inactive roster rows left out of lineups and players | #16 |
+| 2026-12-23 | Set-up table replaces the movement and single-device lists (Shear and Poison Cloud are single devices, Razorvine has two); `locateCast()` fix; inactive roster rows left out of lineups and players | #16 |
+| 2026-12-23 | Rendezvous, Barrier Mesh and Barrier Orb leave the set-up table; second check on the share of rounds cast before the barrier drop | #16 |
