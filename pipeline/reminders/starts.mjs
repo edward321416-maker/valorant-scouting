@@ -3,7 +3,9 @@
 //
 // The `round-ended-freezetime` event carries the game state with every player's position (seriesState, else
 // seriesStateDelta). RoundStartReader takes the parsed envelopes of ONE series feed and keeps only the wanted rounds;
-// buildStarts turns them into match_starts.json. Nothing missing is guessed: a round without all four positions gives
+// buildStarts turns them into match_starts.json. The spike is the round's first completed plant until the next round
+// starts, so a plant after the round was already won (the defenders all dead) counts too: it still shows where the
+// attack went (4 of the 76 attack rounds with a plant in the Cloud9 vs NRG match, 2843069). Nothing missing is guessed: a round without all four positions gives
 // no entry, a plant without a position is "?". Positions leave this module only as minimap [u, v] ratios.
 import { nearestCallout } from "./aggregate.mjs";
 import { habitKey } from "./scenes.mjs";
