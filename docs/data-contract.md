@@ -63,7 +63,7 @@ events (Masters Toronto, Game Changers Championship) count only for teams that p
 ### `teams/<team_id>.json`
 
 - **Purpose:** everything the overview and per-map screens show for one opponent.
-- **Size estimate:** 20–520 KB per team (mostly heatmap cells); about 18 MB for all 160 teams.
+- **Size estimate:** 20–530 KB per team (mostly heatmap cells); about 21 MB for all 160 teams.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -79,7 +79,8 @@ events (Masters Toronto, Game Changers Championship) count only for teams that p
 | `maps[].plants` | `{n_attack_rounds, n_plants, sites{a,b,c}, plant_time_s{p25,median,p75}}` | where and when they plant; site = nearest A/B/C callout (valorant-api.com) to the planter; seconds after barriers drop |
 | `maps[].players[]` | `{player_id, name, agents[{agent, n_games}]}` | who played what on this map |
 | `maps[].utility[]` | see below | one row per player × agent × ability × side, with at least 5 casts |
-| `maps[].tendencies[]` | `{id, kind, side, text, n, of, player_name?, agent?}` | repeated patterns, `n` out of `of`, strongest first (up to 12); rules below |
+| `maps[].setup_utility[]` | see below | schema 3: utility set up before the round, one row per player × agent × ability × side with at least 5 kept casts |
+| `maps[].tendencies[]` | `{id, kind, side, text, n, of, n_games, of_games, player_name?, agent?}` | repeated patterns, `n` out of `of`, strongest first (12, plus the ones the cap cut that were seen in 3 or more games); rules below |
 
 A `utility[]` row:
 
@@ -91,6 +92,37 @@ A `utility[]` row:
 | `grid.size`, `grid.cells[]` | integer, `[index, count][]` | sparse `size × size` row-major counts of the **caster's position** in minimap-ratio space `[0,1]` (transform in [grid-data.md](research/grid-data.md#positions-and-minimap-transform)); row 0 is the top of the minimap; empty cells are left out |
 | `timing.bin_s`, `timing.counts[]` | integer | casts per time bin, seconds after barriers drop; 20 bins of 5 s cover 0–100 s |
 
+A `setup_utility[]` row (schema 3). Set-up casts are the supplement's casts (same filters as `utility[]`) from the round's own start event (`round-started-freezetime`) to its barrier drop; which round a cast belongs to is decided by `locateCast()` in `pipeline/reminders/io.mjs` (a cast at or after the next round's start event belongs to the next round, also when the current round has no winner; a start event after the barrier drop counts as missing), and the kept casts by `keptSetupCasts()` in `pipeline/reminders/setup_rules.mjs`, from the set-up table below:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `player_id`, `player_name`, `agent`, `ability`, `slot`, `side` | string | as in `utility[]` |
+| `n_casts` | integer | kept casts: only abilities in the set-up table; an ability a player can have out once only its last cast before the barrier drop in each round, one with two out at once all casts |
+| `n_rounds` | integer | rounds with at least one kept cast |
+| `of_rounds` | integer | rounds the player played that agent on that side, without rounds whose start event is missing (the script prints how many; 0 in the current data) |
+| `top_area` | string | the first of `areas` |
+| `areas[]` | `[callout, rounds][]` | up to 5 callouts nearest the caster, a place counted once per round, most rounds first |
+| `grid` | as in `utility[]` | kept casts by caster position |
+
+The set-up table (`SETUP_MAX_OUT` in `pipeline/reminders/setup_rules.mjs`, the only place it is defined): a set-up is utility that stays where it was put until the round starts. The number is how many of it a player can have out at once. Every other ability (guns such as Headhunter, dashes such as Lightspeed, throws such as Shock Bolt or Prowler that are gone when the round starts) is left out of the setup window; the timed windows and `utility[]` do not use the table. Astra's stars are left out of every window.
+
+| Out at once | Rule | Abilities (normalized keys) |
+|---|---|---|
+| 1 | only the last cast of the round before the barrier drop counts: a repeat moves the one device | `turret`, `alarmbot`, `spycam`, `trademark`, `shear`, `chokehold`, `interceptor`, `toxic-screen`, `poison-cloud`, `gatecrash` |
+| 2 | every cast counts, a place once per round | `trapwire`, `cyber-cage`, `nanoswarm`, `sonic-sensor`, `razorvine`, `crosscut` |
+
+`build_web_snapshots.mjs` checks the table over all series before it writes anything, and stops with the names of the abilities when the data contradicts it. Rounds are counted per game, round and player; abilities with fewer than 200 rounds of data are not judged.
+
+- **How many at once** (`setupTableProblems()`, casts after the barrier drop): an entry with 1 must not have two casts within 12 s in 10% or more of its rounds; an entry with 2 must have such a pair at least once. Not judged in the current data: `chokehold` (118 rounds), `crosscut` (139), `interceptor` (172).
+- **Cast before the round** (`setupShareProblems()`, casts before and after the barrier drop): every table entry must be cast before the drop in at least a third of the rounds in which it is recorded (in the current data 37.7% for `poison-cloud` up to 97.6% for `trapwire` and `toxic-screen`), and no ability outside the table may reach a third, except `stars` (placed from anywhere, 92.3%) and `high-gear` (movement, 55.5%), which are named with their reason in `SETUP_SHARE_EXCEPTIONS`. The highest other ability is `headhunter` (a gun, 23.9%).
+
+What the data cannot count as a set-up:
+
+- Abilities recorded when they are triggered, not when they are placed: Vyse's Arc Rose (none of its 21,250 casts, in 13,662 rounds, is before the barrier drop; in a broadcast the recorded second is the moment the rose opens) and Chamber's Rendezvous (recorded when he teleports: 9.2% of its rounds before the drop; of 6,643 rounds with a Trademark set before the drop, 4,313 have a Rendezvous event only after it).
+- Yoru's Fakeout can be sent at once or left as a marker, and the data does not say which.
+- Astra's stars are placed from anywhere on the map, so the caster's spot says nothing; they are left out of every window.
+- Barrier Mesh and Barrier Orb are round utility: their few casts before the drop (6.2% and 4.0% of their rounds) look like any other buy-phase cast.
+
 Tendency rules:
 
 | `kind` | `n` / `of` | Shown when |
@@ -99,6 +131,9 @@ Tendency rules:
 | `site` | plants on the most used site / all plants | ≥ 8 plants |
 | `pistol` | attack-pistol plants on the most used site / attack-pistol plants | ≥ 3 plants |
 | `comp` | games with the most played lineup / games on the map | ≥ 3 games |
+
+Every pattern also has `n_games`, the games in which it happened at least once, and `of_games`, the games in which it could have: `utility` games with an eligible round of that player, agent and side; `site` and `pistol` games with such a plant; `comp` games on the map.
+The first 12 patterns are the same as in schema 2, in the same order with the same ids. Patterns the cap cut that were seen in 3 or more games follow them, in the same order, with the next ids. The app shows patterns seen in fewer than 3 games after the others, under their own heading.
 
 Open questions for #3: whether to count post-plant time separately, and the thresholds above.
 
@@ -128,3 +163,6 @@ Copy this block for each file.
 | Date | Change | PR |
 |---|---|---|
 | 2026-12-21 | Proposed `index.json` and `teams/<team_id>.json` (schema 2) | |
+| 2026-12-23 | Team files schema 3: `maps[].setup_utility[]`, `tendencies[].n_games` / `of_games`, patterns beyond the 12 seen in 3 or more games. Only additions: readers of schema 2 are unaffected. `index.json` stays schema 2 | issue #16 |
+| 2026-12-23 | Set-up table replaces the movement and single-device lists (Shear and Poison Cloud are single devices, Razorvine has two); `locateCast()` fix; inactive roster rows left out of lineups and players | issue #16 |
+| 2026-12-23 | Rendezvous, Barrier Mesh and Barrier Orb leave the set-up table; second check on the share of rounds cast before the barrier drop | issue #16 |

@@ -18,9 +18,9 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { WINDOWS, nearestCallout, normalizeKey } from "./aggregate.mjs";
 import { readCsv, readSeries } from "./io.mjs";
 import { OTHERS, kindOf } from "./candidate_config.mjs";
-import { MOVEMENT_KEYS, NO_PLACE_KEYS, SETUP_WINDOW, SINGLE_DEVICE_KEYS } from "./setup_rules.mjs";
+import { NO_PLACE_KEYS, SETUP_WINDOW, keptSetupCasts } from "./setup_rules.mjs";
 
-const CACHE_VERSION = 4; // bump when aggregateGame changes (2: setup window, 3: cast counts, 4: no Astra stars)
+const CACHE_VERSION = 6; // bump when aggregateGame changes (2: setup window, 3: cast counts, 4: no Astra stars, 5: the set-up table SETUP_MAX_OUT, 6: without rendezvous, barrier-mesh, barrier-orb)
 const SIDE = { attacker: "attack", defender: "defense" };
 export const END_BUFFER_MS = 75 * 60 * 1000; // a series is "over" this long after its last game started
 export const LOOSEST = { rate: 0.3, games: 2, elig: 8 }; // loosest candidate; every grid cell is a subset
@@ -80,18 +80,7 @@ export function aggregateGame(game, rounds, casts, roster, callouts, { detail: w
     }
   }
   // Setup window: casts before the barrier dropped. No movement; a single device only where it stood last; several charges: once per area and round.
-  const lastDevice = new Map(); // "player|round|key" -> the cast that stood last
-  const setupUsable = [];
-  for (const c of setupCasts) {
-    const [gid, n, pid, ability, , , , rel] = c;
-    const key = normalizeKey(ability);
-    if (gid !== game.game_id || !who.has(pid) || MOVEMENT_KEYS.has(key) || NO_PLACE_KEYS.has(key)) continue;
-    if (SINGLE_DEVICE_KEYS.has(key)) {
-      const k = `${pid}|${n}|${key}`;
-      if (!lastDevice.has(k) || c[7] > lastDevice.get(k)[7]) lastDevice.set(k, c);
-    } else setupUsable.push(c);
-  }
-  setupUsable.push(...lastDevice.values());
+  const setupUsable = keptSetupCasts(setupCasts, ([gid, , pid]) => gid === game.game_id && who.has(pid));
   for (const c of setupUsable) {
     const [, n, pid, ability, slot, x, y] = c;
     const side = sideOf.get(`${who.get(pid).team}|${n}`);

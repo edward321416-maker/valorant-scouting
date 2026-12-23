@@ -1,7 +1,7 @@
 // Run: node --test pipeline/reminders/io.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstOfEachGame, locateCast } from "./io.mjs";
+import { firstOfEachGame, locateCast, roundStart } from "./io.mjs";
 
 const S = 1000;
 // round 1: starts at 0, barrier drops at 30 s, won at 90 s; round 2: starts at 100, barrier drops at 130, won at 200; round 3 has no winner.
@@ -59,4 +59,21 @@ test("a repeated game_id row counts once and is reported", () => {
   assert.equal(r.games[0].map, "lotus"); // the first row wins
   assert.equal(r.repeated, 2);
   assert.deepEqual(firstOfEachGame([]), { games: [], repeated: 0 });
+});
+
+test("a round without a winner: casts at or after the next round's start event belong to the next round's setup", () => {
+  const open = [{ n: 1, fs: 0, fe: 30 * S, we: null }, { n: 2, fs: 100 * S, fe: 130 * S, we: 200 * S }];
+  assert.deepEqual(locateCast(open, 99 * S), { n: 1, rel: 69, setup: false }); // before the next start: still round 1
+  assert.deepEqual(locateCast(open, 100 * S), { n: 2, rel: -30, setup: true }); // exactly at the start event
+  assert.deepEqual(locateCast(open, 120 * S), { n: 2, rel: -10, setup: true });
+  assert.deepEqual(locateCast(open, 140 * S), { n: 2, rel: 10, setup: false });
+});
+
+test("a start event after the barrier drop (restarted round) counts as missing", () => {
+  assert.equal(roundStart(50, 40), null);
+  assert.equal(roundStart(40, 40), 40);
+  assert.equal(roundStart(null, 40), null);
+  const restarted = [{ n: 1, fs: 0, fe: 30 * S, we: 90 * S }, { n: 2, fs: 140 * S, fe: 130 * S, we: 200 * S }];
+  assert.equal(locateCast(restarted, 120 * S), null, "no setup window without a valid start");
+  assert.equal(locateCast(restarted, 95 * S), null, "nor a between-rounds cast");
 });

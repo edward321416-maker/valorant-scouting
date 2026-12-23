@@ -41,6 +41,22 @@ export interface UtilityEntry {
   timing: { bin_s: number; counts: number[] }; // seconds since barriers dropped
 }
 
+// Utility set up before the round: casts from the round's start event to the barrier drop (schema 3).
+export interface SetupUtilityEntry {
+  player_id: string;
+  player_name: string;
+  agent: string;
+  ability: string;
+  slot: string;
+  side: Side;
+  n_casts: number; // kept casts: abilities in the set-up table (docs/data-contract.md); a single device only where it stood last in each round
+  n_rounds: number; // rounds with at least one kept cast
+  of_rounds: number; // rounds the player played that agent on that side (with a start event)
+  top_area: string;
+  areas: [string, number][]; // up to 5 [callout, rounds], a place counted once per round, most rounds first
+  grid: { size: number; cells: [number, number][] }; // as in UtilityEntry
+}
+
 export interface Tendency {
   id: string;
   kind: "utility" | "site" | "pistol" | "comp";
@@ -50,6 +66,8 @@ export interface Tendency {
   of: number;
   player_name?: string;
   agent?: string;
+  n_games?: number; // schema 3: games in which it happened at least once
+  of_games?: number; // schema 3: games in which it could have
 }
 
 export interface MapReport {
@@ -67,6 +85,7 @@ export interface MapReport {
   };
   players: { player_id: string; name: string; agents: { agent: string; n_games: number }[] }[];
   utility: UtilityEntry[];
+  setup_utility?: SetupUtilityEntry[]; // schema 3; missing in older snapshots
   tendencies: Tendency[];
 }
 

@@ -3,6 +3,7 @@ import type { GameAssets } from "../data";
 import { pct, title } from "../data";
 import { AgentChip } from "./Agent";
 import { TendencyList } from "./MapSections";
+import { MIN_GAMES, strongestReads } from "../patterns";
 import { useTooltip } from "./Tooltip";
 
 function Rate({ n, of }: { n: number; of: number }) {
@@ -25,11 +26,7 @@ export function Overview({
 }) {
   const tip = useTooltip();
   const maxGames = Math.max(...team.maps.map((m) => m.n_games));
-  const reads = team.maps
-    .flatMap((m) => m.tendencies.map((t) => ({ ...t, text: `${title(m.map)}: ${t.text}` })))
-    .filter((t) => t.of >= 8)
-    .sort((a, b) => b.n / b.of - a.n / a.of)
-    .slice(0, 6);
+  const reads = strongestReads(team.maps.flatMap((m) => m.tendencies.map((t) => ({ ...t, text: `${title(m.map)}: ${t.text}` }))));
 
   return (
     <div className="stack">
@@ -95,7 +92,10 @@ export function Overview({
       <section className="card">
         <header className="card__head">
           <h2>Strongest reads</h2>
-          <p className="muted">The most consistent habits across all maps (at least 8 eligible rounds or games).</p>
+          <p className="muted">
+            The most consistent habits across all maps (at least 8 eligible rounds or games), those seen in {MIN_GAMES} or more
+            games first.
+          </p>
         </header>
         <TendencyList items={reads} />
       </section>

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { createZstdDecompress } from "node:zlib";
 
-export const CACHE_VERSION = 4; // 2: adds vetoes. 3-4: adds setup casts (from the round's start event to the barrier drop), the start of each round, and a count of casts between rounds
+export const CACHE_VERSION = 5; // 2: adds vetoes. 3-4: adds setup casts (from the round's start event to the barrier drop), the start of each round, and a count of casts between rounds. 5: a cast at or after the next round's start belongs to that round; a start after the barrier drop counts as missing
 const MAX_ROUND_S = 150; // same cut-off as the v2 snapshots
 
 export async function* lines(path) {
@@ -62,11 +62,16 @@ export function readCsv(path) {
 
 const WANTED = ["game-started-round", "round-started-freezetime", "round-ended-freezetime", "team-won-round", "team-banned-map", "team-picked-map", "series-picked-map"].map((t) => `"type":"${t}"`);
 
+/** A round's start event time, or null when it is missing or comes after the barrier drop (restarted rounds). */
+export const roundStart = (fs, fe) => (fs != null && fs <= fe ? fs : null);
+
 /**
  * Which round a cast belongs to, and when. `rounds` of ONE game, sorted by barrier drop (`fe`), with `fs` (round start event),
  * `we` (round won) and `n`. Times in ms.
- *  - After the barrier drops and before the round is won: that round, `rel` seconds after the drop (the original rule, at most 150 s).
+ *  - After the barrier drops and before the round is won: that round, `rel` seconds after the drop (the original rule, at most 150 s),
+ *    unless the next round has already started (a round without a winner): then the next round's setup.
  *  - From a round's own start event to its barrier drop: that round's setup, `rel` negative, no fixed length.
+ *    A start event after the barrier drop (a restarted round) counts as missing (roundStart()).
  *  - After a round was won and before the next round started: belongs to neither round, `{between: true}` (counted by the caller).
  *  - Anything else (before the first round started, a missing start or winner): null. Nothing is guessed.
  * @returns {{n:number, rel:number, setup:boolean}|{between:true, last:boolean}|null}
@@ -82,13 +87,16 @@ export function locateCast(rounds, t) {
       lo = mid + 1;
     } else hi = mid - 1;
   }
+  const next = rounds[idx + 1];
+  const nextStart = next ? roundStart(next.fs, next.fe) : null;
   if (idx >= 0) {
     const rel = (t - rounds[idx].fe) / 1000;
-    if (rel <= MAX_ROUND_S && !(rounds[idx].we && t > rounds[idx].we)) return { n: rounds[idx].n, rel: Math.round(rel * 10) / 10, setup: false };
+    if (rel <= MAX_ROUND_S && !(rounds[idx].we && t > rounds[idx].we) && !(nextStart != null && t >= nextStart)) {
+      return { n: rounds[idx].n, rel: Math.round(rel * 10) / 10, setup: false };
+    }
   }
-  const next = rounds[idx + 1];
-  if (next && next.fs != null && t >= next.fs && t < next.fe) return { n: next.n, rel: Math.round(((t - next.fe) / 1000) * 10) / 10, setup: true };
-  if (idx >= 0 && rounds[idx].we && t > rounds[idx].we && (!next || (next.fs != null && t < next.fs))) return { between: true, last: !next };
+  if (nextStart != null && t >= nextStart && t < next.fe) return { n: next.n, rel: Math.round(((t - next.fe) / 1000) * 10) / 10, setup: true };
+  if (idx >= 0 && rounds[idx].we && t > rounds[idx].we && (!next || (nextStart != null && t < nextStart))) return { between: true, last: !next };
   return null;
 }
 
@@ -124,7 +132,7 @@ export async function readSeries({ dir, seriesId, feed, supplement }) {
       }
     }
   }
-  for (const [k, r] of rounds) r.fs = starts.get(k) ?? null;
+  for (const [k, r] of rounds) r.fs = roundStart(starts.get(k) ?? null, r.fe);
   const byGame = new Map();
   for (const r of rounds.values()) {
     if (!byGame.has(r.g)) byGame.set(r.g, []);

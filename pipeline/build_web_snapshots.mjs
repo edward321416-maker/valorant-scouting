@@ -2,6 +2,7 @@
 //
 //   node pipeline/build_web_snapshots.mjs            # uses STL_DATA_DIR or ../stl-hackathon-2026-grid-starter
 //   node pipeline/build_web_snapshots.mjs --fresh    # ignore pipeline/cache/ and re-read every feed
+//   node pipeline/build_web_snapshots.mjs --meta-dir <folder with maps.json, agents.json>   # no network (or VALORANT_API_DIR)
 //
 // Needs Node 24+ (zlib zstd). Feeds and supplements are streamed line by line, never written out
 // decompressed. Per-series intermediate results (round list and ability casts) are cached in
@@ -16,11 +17,14 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { createZstdDecompress } from "node:zlib";
+import { locateCast, roundStart } from "./reminders/io.mjs";
+import { setupShareProblems, setupTableProblems } from "./reminders/setup_rules.mjs";
+import { capTendencies, compGames, eligibleRounds, plantGames, setupUtilityRows, utilityGames } from "./snapshot_patterns.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(REPO_ROOT, "pipeline", "cache", "series");
 const OUT = join(REPO_ROOT, "web", "public", "data");
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 4; // 3: adds each round's start event (`fs`) and the setup casts before the barrier drop. 4: locateCast() gives casts after the next round's start to that round; a start after the barrier drop is missing
 
 const GRID = 24; // heatmap cells per side in minimap-ratio space
 const BIN_S = 5; // timing histogram bin width (s)
@@ -48,6 +52,7 @@ async function* lines(path) {
 
 const WANTED = [
   "game-started-round",
+  "round-started-freezetime",
   "round-ended-freezetime",
   "team-won-round",
   "player-completed-plantBomb",
@@ -55,6 +60,7 @@ const WANTED = [
 
 async function readSeries({ dir, seriesId, feed, supplement }) {
   const rounds = new Map(); // "<game>:<n>" -> round
+  const starts = new Map(); // "<game>:<n>" -> time the round started (buy phase begins), as in reminders/io.mjs
   let currentGame = null;
   let lastKey = null;
 
@@ -65,6 +71,9 @@ async function readSeries({ dir, seriesId, feed, supplement }) {
     for (const e of env.events) {
       if (e.type === "game-started-round") {
         currentGame = e.actor.id;
+      } else if (e.type === "round-started-freezetime" && currentGame) {
+        const st = e.actor?.state ?? e.target?.state;
+        if (st?.sequenceNumber != null) starts.set(`${currentGame}:${st.sequenceNumber}`, t);
       } else if (e.type === "round-ended-freezetime" && currentGame) {
         const st = e.actor.state;
         const sides = {};
@@ -88,6 +97,7 @@ async function readSeries({ dir, seriesId, feed, supplement }) {
     }
   }
 
+  for (const [k, r] of rounds) r.fs = roundStart(starts.get(k) ?? null, r.fe);
   const byGame = new Map();
   for (const r of rounds.values()) {
     if (!byGame.has(r.g)) byGame.set(r.g, []);
@@ -96,33 +106,23 @@ async function readSeries({ dir, seriesId, feed, supplement }) {
   for (const list of byGame.values()) list.sort((a, b) => a.fe - b.fe);
 
   // casts: [game, round, player, ability, slot, x, y, seconds after barriers drop]
+  // setup: same tuple, from the round's own start event to its barrier drop (seconds negative); locateCast() in
+  // reminders/io.mjs decides which. `casts` are the same as before setup casts were kept.
   const casts = [];
+  const setup = [];
   if (supplement && existsSync(join(dir, supplement))) {
     for await (const line of lines(join(dir, supplement))) {
       const c = JSON.parse(line);
       if (!c.in_grid || !c.ability || c.quality === "gap_exceeded" || !c.interpolated?.position) continue;
       const list = byGame.get(c.game_id);
       if (!list) continue;
-      const t = Date.parse(c.occurred_at);
-      let lo = 0;
-      let hi = list.length - 1;
-      let idx = -1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (list[mid].fe <= t) {
-          idx = mid;
-          lo = mid + 1;
-        } else hi = mid - 1;
-      }
-      if (idx < 0) continue;
-      const rel = (t - list[idx].fe) / 1000;
-      // Drop casts after the round was decided (end of round and the next buy phase).
-      if (rel > MAX_ROUND_S || (list[idx].we && t > list[idx].we)) continue;
+      const hit = locateCast(list, Date.parse(c.occurred_at));
+      if (!hit || hit.between) continue;
       const pos = c.interpolated.position;
-      casts.push([c.game_id, list[idx].n, c.player_id, c.ability, c.slot, Math.round(pos.x), Math.round(pos.y), Math.round(rel * 10) / 10]);
+      (hit.setup ? setup : casts).push([c.game_id, hit.n, c.player_id, c.ability, c.slot, Math.round(pos.x), Math.round(pos.y), hit.rel]);
     }
   }
-  return { v: CACHE_VERSION, seriesId, rounds: [...rounds.values()], casts };
+  return { v: CACHE_VERSION, seriesId, rounds: [...rounds.values()], casts, setup };
 }
 
 if (!isMainThread) {
@@ -209,12 +209,16 @@ async function runWorkers(jobs) {
   return failures;
 }
 
-// Static game metadata (callouts, minimap transform, ability names) from valorant-api.com.
-async function loadGameMeta() {
-  const [maps, agents] = await Promise.all([
-    fetch("https://valorant-api.com/v1/maps").then((r) => r.json()),
-    fetch("https://valorant-api.com/v1/agents?isPlayableCharacter=true").then((r) => r.json()),
-  ]);
+// Static game metadata (callouts, minimap transform, ability names) from valorant-api.com: read from a saved copy
+// (a folder with maps.json and agents.json, as returned by /v1/maps and /v1/agents?isPlayableCharacter=true) when
+// --meta-dir or VALORANT_API_DIR is set, fetched only when neither is.
+async function loadGameMeta(metaDir) {
+  const [maps, agents] = metaDir
+    ? [JSON.parse(readFileSync(join(metaDir, "maps.json"), "utf8")), JSON.parse(readFileSync(join(metaDir, "agents.json"), "utf8"))]
+    : await Promise.all([
+        fetch("https://valorant-api.com/v1/maps").then((r) => r.json()),
+        fetch("https://valorant-api.com/v1/agents?isPlayableCharacter=true").then((r) => r.json()),
+      ]);
   const mapMeta = {};
   for (const m of maps.data) {
     if (!m.callouts || m.xMultiplier == null) continue;
@@ -232,6 +236,7 @@ async function loadGameMeta() {
   const abilityName = {};
   const role = {};
   for (const a of agents.data) {
+    if (a.isPlayableCharacter === false) continue;
     const key = a.displayName.toLowerCase();
     role[key] = a.role?.displayName ?? "";
     for (const ab of a.abilities) if (SLOT[ab.slot]) abilityName[`${key}|${SLOT[ab.slot]}`] = ab.displayName;
@@ -296,13 +301,18 @@ const WINDOWS = [
 async function main() {
   const dir = dataDir();
   const fresh = process.argv.includes("--fresh");
+  const metaArg = process.argv.indexOf("--meta-dir");
+  const metaDir = (metaArg >= 0 ? process.argv[metaArg + 1] : null) || process.env.VALORANT_API_DIR || null;
   console.log(`GRID data: ${dir}`);
 
   const series = readCsv(join(dir, "val", "series.csv"));
   const seriesById = new Map(series.map((s) => [s.series_id, s]));
   const games = readCsv(join(dir, "meta", "games.csv")).filter((g) => g.title === "val" && g.session_valid === "True");
   const gameById = new Map(games.map((g) => [g.game_id, g]));
-  const rosters = readCsv(join(dir, "meta", "rosters.csv")).filter((r) => r.title === "val" && gameById.has(r.game_id));
+  // Players marked "inactive" did not play the game (no agent): left out, so a lineup has its five players.
+  const rosters = readCsv(join(dir, "meta", "rosters.csv")).filter(
+    (r) => r.title === "val" && gameById.has(r.game_id) && r.participation_status !== "inactive",
+  );
   const teamRows = readCsv(join(dir, "meta", "teams.csv")).filter((t) => t.title === "val");
   console.log(`${games.length} valid games, ${rosters.length} roster rows, ${teamRows.length} teams`);
 
@@ -333,6 +343,9 @@ async function main() {
 
   const rounds = new Map(); // game -> rounds[]
   const castsByGame = new Map(); // game -> casts[]
+  const setupByGame = new Map(); // game -> setup casts[]
+  const allCasts = []; // every cast after the barrier drop, all series: checks the set-up table
+  const allSetup = []; // every cast before the barrier drop, all series, before any rule
   for (const id of seriesIds) {
     const p = join(CACHE, `${id}.json`);
     if (!existsSync(p)) continue;
@@ -342,15 +355,33 @@ async function main() {
       if (!rounds.has(r.g)) rounds.set(r.g, []);
       rounds.get(r.g).push(r);
     }
+    for (const c of s.casts) allCasts.push(c);
+    for (const c of s.setup) allSetup.push(c);
     for (const c of s.casts) {
       if (!gameById.has(c[0])) continue;
       if (!castsByGame.has(c[0])) castsByGame.set(c[0], []);
       castsByGame.get(c[0]).push(c);
     }
+    for (const c of s.setup) {
+      if (!gameById.has(c[0])) continue;
+      if (!setupByGame.has(c[0])) setupByGame.set(c[0], []);
+      setupByGame.get(c[0]).push(c);
+    }
   }
 
+  // The set-up table (reminders/setup_rules.mjs) must agree with how the abilities are used after the barrier drop.
+  const check = setupTableProblems(allCasts);
+  console.log(`Set-up table check (${allCasts.length} casts): ${Object.entries(check.stats).map(([k, v]) => `${k} ${v.max}: ${v.pairs}/${v.rounds}`).join(", ")}`);
+  if (check.problems.length) throw new Error(`The data contradicts the set-up table for: ${check.problems.join(", ")} (see setup_rules.mjs)`);
+  const share = setupShareProblems(allSetup, allCasts);
+  const pctOf = (v) => `${Math.round(v.share * 1000) / 10}% of ${v.rounds}`;
+  const shares = Object.entries(share.stats).sort((a, b) => b[1].share - a[1].share);
+  console.log(`Before the barrier drop, table: ${shares.filter(([, v]) => v.inTable).map(([k, v]) => `${k} ${pctOf(v)}`).join(", ")}`);
+  console.log(`Before the barrier drop, highest outside the table: ${shares.filter(([, v]) => !v.inTable).slice(0, 6).map(([k, v]) => `${k} ${pctOf(v)}`).join(", ")}`);
+  if (share.problems.length) throw new Error(`The share of rounds cast before the barrier drop contradicts the set-up table for: ${share.problems.join(", ")} (see setup_rules.mjs)`);
+
   // 2. Static metadata.
-  const { mapMeta, abilityName, role } = await loadGameMeta();
+  const { mapMeta, abilityName, role } = await loadGameMeta(metaDir);
   const sortComp = (agents) =>
     [...agents].sort((a, b) => (ROLE_ORDER[role[a]] ?? 9) - (ROLE_ORDER[role[b]] ?? 9) || a.localeCompare(b));
 
@@ -377,6 +408,7 @@ async function main() {
   await mkdir(join(OUT, "teams"), { recursive: true });
   const index = [];
   let totalBytes = 0;
+  let missingStart = 0; // team rounds (with a side) whose start event is missing: left out of setup_utility of_rounds
 
   for (const team of teamRows) {
     const tg = teamGames.get(team.team_id);
@@ -405,11 +437,13 @@ async function main() {
 
       // Compositions.
       const compCount = new Map();
+      const lineups = []; // {game, key}: games with five players
       for (const g of mg) {
         const players = teamPlayers.get(`${g.game_id}|${team.team_id}`) ?? [];
         if (players.length !== 5) continue;
         const agents = sortComp(players.map((p) => p.character_name.toLowerCase()));
         const k = agents.join(",");
+        lineups.push({ game: g.game_id, key: k });
         const c = compCount.get(k) ?? { agents, n_games: 0, n_wins: 0, last: "" };
         c.n_games++;
         if (g.winner_team_id === team.team_id) c.n_wins++;
@@ -427,6 +461,8 @@ async function main() {
       const sites = {};
       const plantTimes = [];
       const pistolSites = {};
+      const plantList = []; // {game, site}
+      const pistolPlantList = [];
       let nAttack = 0;
       let nPlants = 0;
       const roundSide = new Map(); // "<game>:<n>" -> side of this team
@@ -452,7 +488,11 @@ async function main() {
                 sites[s] = (sites[s] ?? 0) + 1;
                 nPlants++;
                 plantTimes.push(r.p.t);
-                if (r.n === 1 || r.n === 13) pistolSites[s] = (pistolSites[s] ?? 0) + 1;
+                plantList.push({ game: g.game_id, site: s });
+                if (r.n === 1 || r.n === 13) {
+                  pistolSites[s] = (pistolSites[s] ?? 0) + 1;
+                  pistolPlantList.push({ game: g.game_id, site: s });
+                }
               }
             }
           }
@@ -479,18 +519,16 @@ async function main() {
         }))
         .sort((a, b) => b.agents.reduce((s, x) => s + x.n_games, 0) - a.agents.reduce((s, x) => s + x.n_games, 0));
 
-      // Rounds each player played on each agent and side (denominator for utility habits).
-      const eligible = new Map(); // "<player>|<agent>|<side>" -> rounds
-      for (const g of mg) {
-        for (const p of teamPlayers.get(`${g.game_id}|${team.team_id}`) ?? []) {
-          for (const r of rounds.get(g.game_id) ?? []) {
-            const side = roundSide.get(`${g.game_id}:${r.n}`);
-            if (!side) continue;
-            const k = `${p.player_id}|${p.character_name.toLowerCase()}|${side}`;
-            eligible.set(k, (eligible.get(k) ?? 0) + 1);
-          }
-        }
-      }
+      // Rounds each player played on each agent and side (denominator for utility habits), and in which games;
+      // `ofRounds` leaves out rounds without a start event (denominator for setup_utility).
+      const elig = eligibleRounds(
+        mg,
+        (gid) => rounds.get(gid) ?? [],
+        (gid) => teamPlayers.get(`${gid}|${team.team_id}`) ?? [],
+        roundSide,
+      );
+      const eligible = elig.rounds;
+      missingStart += elig.missingStart;
 
       // Utility.
       const util = new Map();
@@ -573,10 +611,31 @@ async function main() {
             text: `${u.player_name} (${cap(u.agent)}) uses ${u.ability} from ${area} ${WINDOWS[w][2]}`,
             n: bestRounds.size,
             of,
+            ...utilityGames(bestRounds, elig.games.get(`${u.player_id}|${u.agent}|${u.side}`)),
           });
         }
       }
       utility.sort((a, b) => b.n_casts - a.n_casts);
+
+      // Utility set up before the round: casts from the round's start event to the barrier drop.
+      const setup_utility = meta
+        ? setupUtilityRows({
+            casts: mg.flatMap((g) => setupByGame.get(g.game_id) ?? []),
+            team: team.team_id,
+            who: playerInGame,
+            sideOf: roundSide,
+            ofRounds: elig.ofRounds,
+            place: (x, y) => nearest(meta.callouts, x, y)?.name ?? "?",
+            cell: (x, y) => {
+              const [rx, ry] = meta.toRatio(x, y);
+              const gx = Math.floor(rx * GRID);
+              const gy = Math.floor(ry * GRID);
+              return gx >= 0 && gy >= 0 && gx < GRID && gy < GRID ? gy * GRID + gx : -1;
+            },
+            abilityName: (agent, slot, ability) => abilityName[`${agent}|${slot}`] ?? titleCase(ability.replace(/-/g, " ")),
+            gridSize: GRID,
+          })
+        : [];
 
       const siteEntries = Object.entries(sites).sort((a, b) => b[1] - a[1]);
       if (siteEntries.length && nPlants >= 8) {
@@ -586,6 +645,7 @@ async function main() {
           text: `Plants ${siteEntries[0][0].toUpperCase()} site`,
           n: siteEntries[0][1],
           of: nPlants,
+          ...plantGames(plantList, siteEntries[0][0]),
         });
       }
       const pistolEntries = Object.entries(pistolSites).sort((a, b) => b[1] - a[1]);
@@ -597,6 +657,7 @@ async function main() {
           text: `Attack pistol: plants ${pistolEntries[0][0].toUpperCase()} site`,
           n: pistolEntries[0][1],
           of: nPistolPlants,
+          ...plantGames(pistolPlantList, pistolEntries[0][0]),
         });
       }
       if (comps.length && mg.length >= 3) {
@@ -606,6 +667,7 @@ async function main() {
           text: `Locks ${comps[0].agents.map(cap).join(", ")}`,
           n: comps[0].n_games,
           of: mg.length,
+          ...compGames(lineups, comps[0].agents.join(","), mg.length),
         });
       }
       tendencies.sort((a, b) => b.n / b.of - a.n / a.of || b.of - a.of);
@@ -626,7 +688,8 @@ async function main() {
         },
         players,
         utility,
-        tendencies: tendencies.slice(0, 12).map((t, i) => ({ id: `${mapName}-${i + 1}`, ...t })),
+        setup_utility,
+        tendencies: capTendencies(tendencies, mapName),
       });
     }
     maps.sort((a, b) => b.n_games - a.n_games);
@@ -634,7 +697,7 @@ async function main() {
     const dates = tg.map((g) => g.started_at).sort();
     const patches = [...new Set(tg.map((g) => g.patch))].sort((a, b) => parseFloat(a) - parseFloat(b));
     const report = {
-      schema_version: 2,
+      schema_version: 3,
       is_example: false,
       team_id: team.team_id,
       name: team.name,
@@ -680,6 +743,7 @@ async function main() {
       1,
     ) + "\n",
   );
+  console.log(`${missingStart} team rounds have no start event: left out of setup_utility of_rounds`);
   console.log(`Wrote ${index.length} team reports, ${Math.round(totalBytes / 1024)} KB in total, to ${OUT}`);
 }
 

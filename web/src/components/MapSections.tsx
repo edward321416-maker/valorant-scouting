@@ -1,6 +1,7 @@
 import type { MapReport, Tendency } from "../types";
 import type { GameAssets } from "../data";
 import { pct } from "../data";
+import { MIN_GAMES, gamesLabel, splitByGames } from "../patterns";
 import { AgentChip } from "./Agent";
 import { useTooltip } from "./Tooltip";
 
@@ -116,21 +117,42 @@ export function SitePlan({ m }: { m: MapReport }) {
 
 export function TendencyList({ items }: { items: Tendency[] }) {
   if (items.length === 0) return <p className="muted">No pattern repeats often enough to call out.</p>;
+  const { solid, thin } = splitByGames(items);
+  return (
+    <>
+      {solid.length ? <TendencyItems items={solid} /> : null}
+      {thin.length ? (
+        <div className="tendencies-thin">
+          <h3 className="tendencies__group">Seen in fewer than {MIN_GAMES} games</h3>
+          <TendencyItems items={thin} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function TendencyItems({ items }: { items: Tendency[] }) {
   return (
     <ul className="tendencies">
-      {items.map((t) => (
-        <li key={t.id} className="tendency">
-          <span className={`side-tag side-tag--${t.side}`}>{t.side === "both" ? "Both sides" : t.side === "attack" ? "Attack" : "Defense"}</span>
-          <span className="tendency__text">{t.text}</span>
-          <span className="tendency__count">
-            <strong>{pct(t.n, t.of)}%</strong>
-            <span className="muted"> {t.n}/{t.of}</span>
-          </span>
-          <span className="meter" aria-hidden>
-            <span style={{ width: `${pct(t.n, t.of)}%` }} />
-          </span>
-        </li>
-      ))}
+      {items.map((t) => {
+        const games = gamesLabel(t);
+        return (
+          <li key={t.id} className="tendency">
+            <span className={`side-tag side-tag--${t.side}`}>{t.side === "both" ? "Both sides" : t.side === "attack" ? "Attack" : "Defense"}</span>
+            <span className="tendency__text">
+              {t.text}
+              {games ? <span className="tendency__games muted small"> · {games}</span> : null}
+            </span>
+            <span className="tendency__count">
+              <strong>{pct(t.n, t.of)}%</strong>
+              <span className="muted"> {t.n}/{t.of}</span>
+            </span>
+            <span className="meter" aria-hidden>
+              <span style={{ width: `${pct(t.n, t.of)}%` }} />
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
