@@ -30,7 +30,8 @@ import { firstGroup, groupsOf, roundsWithoutStart, spikeCounts, startGroupOf, ty
 // `scene`: the round the example line points the player to (picked where the broadcast shows the habit).
 const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; drill?: string; scene?: { opponent: string; round: number } }[] = [
   {
-    match: (h) => h.map === "lotus" && h.player.name === "skuba" && h.ability.key === "snake-bite",
+    // "11 of 15": only while the habit still has those 15 rounds, so a rebuild with other numbers drops the line
+    match: (h) => h.map === "lotus" && h.player.name === "skuba" && h.ability.key === "snake-bite" && h.rounds_seen === 15,
     text: "Defending A: skuba's early Snake Bite from A Lobby comes alone 11 of 15 times. Don't call for help on it.",
     player: "Xeppaa",
     scene: { opponent: "Leviatán", round: 20 },
