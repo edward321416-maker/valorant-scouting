@@ -366,7 +366,7 @@ function Approval({ d, h, notes, scene, setScene }: { d: PrepData; h: Habit; not
         <span className="small muted">
           One line for the player{notes.isExample(id) && !dirty ? <span className="ex">Example text</span> : null}
         </span>
-        <textarea rows={2} value={text} maxLength={MAX_LINE} placeholder="What to expect, and what to do about it" onChange={(e) => change(() => setText(e.target.value))} />
+        <textarea rows={text.length > 80 ? 3 : 2} value={text} maxLength={MAX_LINE} placeholder="What to expect, and what to do about it" onChange={(e) => change(() => setText(e.target.value))} />
       </label>
       <label className="ap__field">
         <span className="small muted">
