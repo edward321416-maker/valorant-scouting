@@ -197,3 +197,6 @@ input[type="search"] {
 .tendency--setup { grid-template-columns: 1fr 96px 100px; }
 @media (max-width: 700px) { .tendency--setup { grid-template-columns: 1fr auto; } }
 .table caption { text-align: left; padding: 14px 0 6px; }
+/* Keep long player names inside the card on narrow screens. */
+.filters label { max-width: 100%; min-width: 0; }
+.filters label select { min-width: 0; max-width: 100%; flex: 1 1 auto; }

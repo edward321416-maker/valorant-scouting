@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PointerEvent as RPointerEvent } from "react";
 import type { MapReport, SetupUtilityEntry, Side, UtilityEntry } from "../types";
 import type { GameAssets } from "../data";
@@ -55,8 +55,13 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
   const abilityCasts = new Map<string, number>();
   for (const u of [...byPlayer, ...setupByPlayer]) abilityCasts.set(abilityKey(u), (abilityCasts.get(abilityKey(u)) ?? 0) + u.n_casts);
   const abilities = [...abilityCasts.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
-  const selected = ability === "all" ? byPlayer : byPlayer.filter((u) => abilityKey(u) === ability);
-  const setupSelected = ability === "all" ? setupByPlayer : setupByPlayer.filter((u) => abilityKey(u) === ability);
+  // An ability that is not in the list for this side and player (e.g. after switching side) falls back to all abilities.
+  const activeAbility = ability !== "all" && abilities.includes(ability) ? ability : "all";
+  useEffect(() => {
+    if (activeAbility !== ability) setAbility(activeAbility);
+  }, [activeAbility, ability]);
+  const selected = activeAbility === "all" ? byPlayer : byPlayer.filter((u) => abilityKey(u) === activeAbility);
+  const setupSelected = activeAbility === "all" ? setupByPlayer : setupByPlayer.filter((u) => abilityKey(u) === activeAbility);
   const agg = sum(selected);
   const setup = sumSetup(setupSelected, agg.size);
   const color = SIDE_COLOR[side];
@@ -116,7 +121,7 @@ export function UtilityPanel({ m, assets }: { m: MapReport; assets: GameAssets |
         </label>
         <label>
           Ability
-          <select value={ability} onChange={(e) => setAbility(e.target.value)}>
+          <select value={activeAbility} onChange={(e) => setAbility(e.target.value)}>
             <option value="all">All abilities</option>
             {abilities.map((k) => {
               const [agent, name] = k.split("|");
