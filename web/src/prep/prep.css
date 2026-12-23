@@ -31,7 +31,9 @@ body { overflow: hidden; }
 .ghost--inline { margin-left: 0; font-size: 13px; padding: 5px 10px; }
 
 /* ---------- page frame: one screen, columns scroll inside ---------- */
-.prep { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+/* Rows: the app's bar, this page's header, the columns, the footer. */
+.prep { height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+.prep-state { min-height: 100vh; }
 .grid {
   display: grid; grid-template-columns: 300px minmax(0, 1fr) 400px; gap: 16px; padding: 10px 18px 8px; min-height: 0;
 }
@@ -42,7 +44,6 @@ body { overflow: hidden; }
 .hd {
   display: flex; align-items: center; gap: 16px; padding: 8px 18px; border-bottom: 1px solid var(--border); min-width: 0;
 }
-.hd__brand { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
 .hd__title { flex: 1; min-width: 0; }
 .hd__title h1 { font-size: 19px; line-height: 1.2; white-space: nowrap; }
 .hd__stage { font-size: 13px; font-weight: 400; color: var(--text-2); margin-left: 8px; }

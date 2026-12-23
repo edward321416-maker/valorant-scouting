@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { TeamIndex, TeamReport } from "./types";
-import { loadIndex, loadTeam, title, useGameAssets } from "./data";
+import { loadIndex, loadTeam, title, useGameAssets, useMatchLink } from "./data";
+import { prepHref, sideOf } from "./matchLink";
+import { TopBar } from "./components/TopBar";
+import { NextMatchCard, TeamMatchCard } from "./components/MatchPrepCard";
 import { Overview } from "./components/Overview";
 import { CompList, SitePlan, StatTiles, TendencyList } from "./components/MapSections";
 import { UtilityPanel } from "./components/UtilityPanel";
@@ -25,6 +28,7 @@ export default function App() {
   const [team, setTeam] = useState<TeamReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const assets = useGameAssets();
+  const link = useMatchLink();
 
   useEffect(() => {
     loadIndex()
@@ -64,13 +68,11 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
+  const side = link && team ? sideOf(link, team.team_id) : null;
+
   return (
-    <div className="app">
-      <header className="topbar">
-        <button className="brand" onClick={() => openTeam(null)} title="All teams">
-          <span className="brand__mark" aria-hidden />
-          Opponent Scout
-        </button>
+    <>
+      <TopBar current="teams" prepHref={link ? prepHref(link, null, import.meta.env.BASE_URL) : null} onTeams={() => openTeam(null)}>
         {index ? (
           <label className="team-picker">
             Opponent
@@ -95,8 +97,8 @@ export default function App() {
             Example data, not real results
           </span>
         ) : null}
-      </header>
-
+      </TopBar>
+    <div className="app">
       {error ? <p className="error">Could not load data: {error}</p> : null}
 
       {team ? (
@@ -115,6 +117,8 @@ export default function App() {
               {team.patches.join(", ")}
             </p>
           </section>
+
+          {link && side ? <TeamMatchCard link={link} team={side} map={mapReport ? mapReport.map : null} /> : null}
 
           <nav className="tabs" aria-label="Maps">
             <button className={map === null ? "tab on" : "tab"} onClick={() => setMap(null)}>
@@ -149,6 +153,7 @@ export default function App() {
         </main>
       ) : !teamId && index ? (
         <main>
+          {link ? <NextMatchCard link={link} /> : null}
           <TeamDirectory index={index} onOpen={openTeam} />
         </main>
       ) : error ? null : (
@@ -165,5 +170,6 @@ export default function App() {
         Games, Inc.
       </footer>
     </div>
+    </>
   );
 }
