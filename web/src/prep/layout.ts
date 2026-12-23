@@ -96,7 +96,7 @@ export const siteBox = (s: { u: number; v: number }, size: number): Box => ({ x:
  * farther away; always inside the frame and never over a site letter, a `fixed` box (the open marker) or another tag.
  * `forced` only when no free spot existed (the page's layout check reports it; it should never happen).
  */
-export function placeSiteTags(size: number, sites: { letter: string; u: number; v: number }[], fixed: Box[], w: number, h: number, pad = 2, gap = 2) {
+export function placeSiteTags(size: number, sites: { letter: string; u: number; v: number }[], fixed: Box[], w: number, h: number, pad = 2, gap = 4) {
   const letters = sites.map((s) => siteBox(s, size));
   const placed: { letter: string; box: Box; forced: boolean }[] = [];
   for (const s of sites) {
@@ -127,4 +127,32 @@ export function placeSiteTags(size: number, sites: { letter: string; u: number; 
     placed.push(box ? { letter: s.letter, box, forced: false } : { letter: s.letter, box: { x: Math.min(Math.max(pad, cx - w / 2), size - pad - w), y: Math.min(Math.max(pad, cy + 16), size - pad - h), w, h }, forced: true });
   }
   return placed;
+}
+
+/**
+ * Site letters clear of the `fixed` boxes (the open marker): a letter under a marker moves just beside it, the nearest
+ * free spot inside the frame. Letters that cover nothing stay where they are. `moved` says which ones moved.
+ */
+export function lettersClearOf<S extends { letter: string; u: number; v: number }>(size: number, sites: S[], fixed: Box[], pad = 2, gap = 3): (S & { moved: boolean })[] {
+  const out: (S & { moved: boolean })[] = [];
+  for (const s of sites) {
+    const free = (u: number, v: number) => {
+      const b = siteBox({ u, v }, size);
+      return b.x >= pad && b.y >= pad && b.x + b.w <= size - pad && b.y + b.h <= size - pad && !fixed.some((f) => overlaps(b, f, gap)) && !out.some((o) => overlaps(b, siteBox(o, size), gap));
+    };
+    if (free(s.u, s.v)) {
+      out.push({ ...s, moved: false });
+      continue;
+    }
+    let best: { u: number; v: number; d: number } | null = null;
+    for (let d = 4; d <= 120 && !best; d += 4)
+      for (let k = 0; k < 16; k++) {
+        const a = (k * Math.PI) / 8;
+        const u = s.u + (Math.cos(a) * d) / size;
+        const v = s.v + (Math.sin(a) * d) / size;
+        if (free(u, v) && (!best || d < best.d)) best = { u, v, d };
+      }
+    out.push(best ? { ...s, u: best.u, v: best.v, moved: true } : { ...s, moved: false });
+  }
+  return out;
 }

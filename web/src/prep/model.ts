@@ -5,6 +5,7 @@ import { title } from "../data";
 import { SETUP_LABEL, WINDOW_LABELS, WINDOW_SETUP, windowLabel } from "./windows";
 import { groupOfMap } from "./groups";
 import { readMatchScenes, type MatchScenes } from "./scenes";
+import { readMatchStarts, type MatchStarts } from "./starts";
 
 export interface TeamSide {
   maps: number;
@@ -140,6 +141,8 @@ export interface PrepData {
   remOutcome: { rows: OutcomeRow[] };
   /** Where the evidence rounds are in the recordings (match_scenes.json). Null when the page has no such file. */
   scenes: MatchScenes | null;
+  /** Where the teammates stood when each evidence round started (match_starts.json). Null when the page has no such file. */
+  starts: MatchStarts | null;
 }
 
 async function getJson<T>(name: string): Promise<T> {
@@ -148,10 +151,10 @@ async function getJson<T>(name: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-/** Optional: without the file the page works as before, with no recordings. Read later against the match it is for. */
-async function getScenes(): Promise<unknown> {
+/** Optional files: without them the page works as before. Read later against the match they are for. */
+async function getOptional(name: string): Promise<unknown> {
   try {
-    const res = await fetch("/prep-data/match_scenes.json");
+    const res = await fetch(`/prep-data/${name}`);
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -159,14 +162,16 @@ async function getScenes(): Promise<unknown> {
 }
 
 export async function loadPrep(): Promise<PrepData> {
-  const [prep, cands, outcome, remOutcome, scenes] = await Promise.all([
+  const [prep, cands, outcome, remOutcome, scenes, starts] = await Promise.all([
     getJson<MatchPrep>("match_prep.json"),
     getJson<Candidates>("reminder_candidates.json"),
     getJson<MatchOutcome>("match_outcome.json"),
     getJson<{ rows: OutcomeRow[] }>("reminder_outcome.json"),
-    getScenes(),
+    getOptional("match_scenes.json"),
+    getOptional("match_starts.json"),
   ]);
-  return { prep, cands, outcome, remOutcome, scenes: readMatchScenes(scenes, prep.as_of.target_series_id) };
+  const target = prep.as_of.target_series_id;
+  return { prep, cands, outcome, remOutcome, scenes: readMatchScenes(scenes, target), starts: readMatchStarts(starts, target) };
 }
 
 // ---------- words ----------

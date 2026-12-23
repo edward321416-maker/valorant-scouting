@@ -23,7 +23,8 @@ import { AddRecording } from "./AddRecording";
 import { BUILT_IN_RECORDINGS } from "./recordings";
 import { SceneViewer, matchOf, noteSceneOf, shortDay } from "./SceneViewer";
 import { loadRecordings, recordingsKey, saveRecordings, sceneAt, scenesOf, type Recording } from "./scenes";
-import type { ScenesUi } from "./Panel";
+import type { ScenesUi, TeamUi } from "./Panel";
+import { firstGroup, groupsOf, spikeCounts, startGroupOf, type StartT } from "./starts";
 
 // Example coach lines, loaded only with ?example=1 so the player's page can be shown. Marked "Example text" on screen.
 // `scene`: the round the example line points the player to (picked where the broadcast shows the habit).
@@ -156,6 +157,7 @@ function Prep({ d }: { d: PrepData }) {
   const [player, setPlayer] = useState<string | null>(url.player);
   const [view, setView] = useState<View>(url.view);
   const [viewer, setViewer] = useState<Viewer>(null);
+  const [teamPick, setTeamPick] = useState<{ id: string; key: string } | null>(null);
   // The viewer belongs to the open habit: another habit, no habit or another view closes it.
   useEffect(() => {
     if (!openId || (viewer?.kind === "watch" && viewer.id !== openId)) setViewer(null);
@@ -243,6 +245,24 @@ function Prep({ d }: { d: PrepData }) {
         choose,
       }
     : null;
+  // Was the team there? The open habit's round starts, only for rounds of its own evidence; no file, no entry: as before.
+  const startsOf = (h: Habit): StartT[] =>
+    (d.starts?.habits[habitId(h)] ?? []).filter((s) => h.evidence.some((e) => e.series_id === s.series && e.game_number === s.game && e.rounds.includes(s.round)));
+  const team: TeamUi | null = (() => {
+    if (!open) return null;
+    const groups = groupsOf(open, startsOf(open));
+    const first = firstGroup(groups);
+    if (!first) return null;
+    const id = habitId(open);
+    const sel = teamPick?.id === id && groups.some((g) => g.key === teamPick.key) ? teamPick.key : first;
+    return { groups, sel, pick: (key) => setTeamPick({ id, key }), of: (s, g, r) => startGroupOf(groups, s, g, r), attack: open.side === "attack" };
+  })();
+  const teamGroup = team ? (team.groups.find((g) => g.key === team.sel) ?? null) : null;
+  const letters = (assets?.maps[map]?.sites ?? []).map((s) => s.letter);
+  const focus =
+    open && team && teamGroup
+      ? { id: habitId(open), dots: teamGroup.rounds.flatMap((s) => s.mates), spikes: team.attack ? spikeCounts(teamGroup.rounds, letters) : null }
+      : null;
   const addFor = viewer?.kind === "add" && sc && open ? viewer.series : null;
   const addMatch = addFor && open ? matchOf(open, { series: addFor, game: sc!.series[addFor]?.maps[0]?.game ?? 1 }) : null;
 
@@ -343,6 +363,7 @@ function Prep({ d }: { d: PrepData }) {
                 onClose={() => setViewer(null)}
                 chosen={chosen(viewer.id)}
                 onUse={(s) => choose(open, s)}
+                groupWords={team ? (s) => team.of(s.series, s.game, s.round)?.words || null : undefined}
               />
             ) : addFor && sc ? (
               <AddRecording
@@ -368,14 +389,21 @@ function Prep({ d }: { d: PrepData }) {
               onOpen={openHabit}
               approvedFor={approvedFor}
               empty={emptyWhy}
+              focus={focus}
             />
             )}
             {(viewer?.kind === "watch" && open && ui) || (addFor && sc) ? null : (
             <p className="caption">
-              <span>
-                <i className="key key--own" /> Their own <i className="key key--mixed" /> Partly theirs <i className="key key--unknown" /> Can't compare{" "}
-                <i className="key key--common" /> Common
-              </span>
+              {focus && teamGroup ? (
+                <span>
+                  <i className="key key--mate" /> The other four when the round started, {teamGroup.rounds.length} {teamGroup.rounds.length === 1 ? "round" : "rounds"}
+                </span>
+              ) : (
+                <span>
+                  <i className="key key--own" /> Their own <i className="key key--mixed" /> Partly theirs <i className="key key--unknown" /> Can't compare{" "}
+                  <i className="key key--common" /> Common
+                </span>
+              )}
               <b>Where the player stood, not where the ability landed.</b>
             </p>
             )}
@@ -396,6 +424,7 @@ function Prep({ d }: { d: PrepData }) {
             assets={assets}
             emptyWhy={emptyWhy}
             scenes={ui}
+            team={team}
           />
         </div>
       )}

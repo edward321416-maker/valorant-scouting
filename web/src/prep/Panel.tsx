@@ -1,6 +1,6 @@
 // Right panel: one thing at a time. The habits of the chosen side and time, or one open habit with its evidence
 // and the coach's note (the note sits at the bottom of the panel, so Approve is always in view).
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { title } from "../data";
 import type { PrepAssets } from "./assets";
 import { abilityIconOf } from "./assets";
@@ -16,6 +16,18 @@ import { MAX_LINE } from "./link";
 import { MAX_PER_PLAYER_MAP, drillOrNull, sameScene, type NoteScene } from "../reminders/approval";
 import { watchTime, type Scene } from "./scenes";
 import { sceneWords } from "./SceneViewer";
+import { areaLetter, spikeWords, type StartGroup } from "./starts";
+
+/** Who else was at the habit's site when its rounds started. Absent when the page has no round starts for this habit. */
+export interface TeamUi {
+  groups: StartGroup[];
+  /** Key of the selected group. */
+  sel: string;
+  pick: (key: string) => void;
+  /** The group a round is in, or null when the round has no start. */
+  of: (series: string, game: number, round: number) => StartGroup | null;
+  attack: boolean;
+}
 
 /** What the habit panel needs to offer the recordings. Absent when the page has no scene file. */
 export interface ScenesUi {
@@ -86,6 +98,7 @@ export interface PanelProps {
   assets: PrepAssets | null;
   emptyWhy: string | null;
   scenes: ScenesUi | null;
+  team: TeamUi | null;
 }
 
 export function Panel(p: PanelProps) {
@@ -173,6 +186,7 @@ function Detail(p: PanelProps & { h: Habit }) {
               <span className={`kind kind--${h.kind}`}>{KIND_LABEL[h.kind]}</span> {kindWords(h)}
             </dd>
           </div>
+          {p.team ? <Team h={h} t={p.team} /> : null}
         </dl>
         <h3 className="panel__h">Find it in the recordings</h3>
         <Watch h={h} ui={p.scenes} />
@@ -192,7 +206,7 @@ function Detail(p: PanelProps & { h: Habit }) {
                 <td>{teamName(e.opponent)}</td>
                 <td className="nowrap">{e.game_number}</td>
                 <td>
-                  {p.scenes ? <Rounds h={h} e={e} ui={p.scenes} /> : <b className="rounds">{e.rounds.join(", ")}</b>}{" "}
+                  {p.scenes ? <Rounds h={h} e={e} ui={p.scenes} team={p.team} /> : <b className="rounds">{e.rounds.join(", ")}</b>}{" "}
                   <span className="muted nowrap">
                     · {e.rounds.length} of {e.eligible_rounds}
                   </span>
@@ -231,8 +245,66 @@ function Watch({ h, ui }: { h: Habit; ui: ScenesUi | null }) {
   );
 }
 
-/** Each round is a button that plays it; a round without a recording is dashed and says why. */
-function Rounds({ h, e, ui }: { h: Habit; e: Habit["evidence"][number]; ui: ScenesUi }) {
+/** Was the team there? The rounds in groups by how many teammates stood at the habit's site; on attack, where the spike went. */
+function Team({ h, t }: { h: Habit; t: TeamUi }) {
+  const g = t.groups.find((x) => x.key === t.sel) ?? t.groups[0];
+  const letter = areaLetter(h.area);
+  const heading = h.side === "attack" ? "Was the team there?" : letter ? `Who else was at ${letter}?` : "Who else was there?";
+  const n = (k: number) => `${k} ${k === 1 ? "round" : "rounds"}`;
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const i = (t.groups.indexOf(g) + d + t.groups.length) % t.groups.length;
+    t.pick(t.groups[i].key);
+    (e.currentTarget.querySelectorAll("button")[i] as HTMLButtonElement | undefined)?.focus();
+  };
+  const spike = t.attack ? spikeWords(g.rounds) : "";
+  return (
+    <div className="dt__wide dt__team">
+      <dt id="team-h">{heading}</dt>
+      <dd>
+        {t.groups.length > 1 ? (
+          <div className="segmented team" role="radiogroup" aria-labelledby="team-h" onKeyDown={move}>
+            {t.groups.map((x) => (
+              <button
+                key={x.key}
+                type="button"
+                role="radio"
+                aria-checked={x.key === g.key}
+                aria-label={`${x.label}: ${n(x.rounds.length)}`}
+                className={x.key === g.key ? "on" : ""}
+                onClick={() => t.pick(x.key)}
+              >
+                {x.label} <span className="muted">{x.rounds.length}</span>
+              </button>
+            ))}
+          </div>
+        ) : g.key === "all" ? (
+          <p className="team__one">The map shows the other four in all {n(g.rounds.length)}.</p>
+        ) : (
+          <p className="team__one">
+            {g.words[0].toUpperCase() + g.words.slice(1)} in all {n(g.rounds.length)}
+          </p>
+        )}
+        {spike ? (
+          <p className="team__spike">
+            Spike after:{" "}
+            {spike.split(" · ").map((part, k) => (
+              <span key={part}>
+                {k ? " · " : ""}
+                {/^[ABC] /.test(part) ? <b>{part}</b> : part}
+              </span>
+            ))}
+          </p>
+        ) : null}
+      </dd>
+    </div>
+  );
+}
+
+/** Each round is a button that plays it; a round without a recording is dashed and says why. Rounds outside the selected group step back. */
+function Rounds({ h, e, ui, team }: { h: Habit; e: Habit["evidence"][number]; ui: ScenesUi; team: TeamUi | null }) {
   const all = ui.of(h);
   const playable = all.filter((s) => s.clip);
   const on = ui.playing(habitId(h));
@@ -241,16 +313,19 @@ function Rounds({ h, e, ui }: { h: Habit; e: Habit["evidence"][number]; ui: Scen
       {e.rounds.map((n) => {
         const s = all.find((x) => x.series === e.series_id && x.game === e.game_number && x.round === n);
         const at = s?.clip ? playable.indexOf(s) : -1;
+        const g = team?.of(e.series_id, e.game_number, n) ?? null;
+        const out = team && team.groups.length > 1 && g?.key !== team.sel ? " rd--out" : "";
+        const with_ = g?.words ? `, ${g.words}` : "";
         if (at < 0) {
           const why = !s ? "This round was not found in the match data" : "No recording of this match yet";
           return (
-            <span key={n} className="rd rd--none" title={why} aria-label={`Round ${n}: ${why.toLowerCase()}`}>
+            <span key={n} className={`rd rd--none${out}`} title={why} aria-label={`Round ${n}${with_}: ${why.toLowerCase()}`}>
               {n}
             </span>
           );
         }
         return (
-          <button key={n} type="button" className={`rd${on === at ? " on" : ""}`} onClick={() => ui.watch(h, at, false)} aria-label={`Watch round ${n}`}>
+          <button key={n} type="button" className={`rd${on === at ? " on" : ""}${out}`} onClick={() => ui.watch(h, at, false)} aria-label={`Watch round ${n}${with_}`}>
             {n}
           </button>
         );

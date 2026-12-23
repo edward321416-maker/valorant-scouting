@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { title } from "../data";
 import type { PrepAssets } from "./assets";
 import { abilityIconOf } from "./assets";
-import { type Box, nearestOnBox, overlaps, placeLabels, type Mark } from "./layout";
+import { type Box, lettersClearOf, nearestOnBox, overlaps, placeLabels, placeSiteTags, type Mark } from "./layout";
 import type { Habit } from "./model";
 import { abilityName, habitId } from "./model";
 
@@ -33,6 +33,22 @@ function textWidth(text: string, font: string) {
 const FONT = `12px system-ui, -apple-system, "Segoe UI", sans-serif`;
 const BOLD = `600 ${FONT}`;
 const LABEL_H = 22;
+/** "Spike 5" tags: a fixed size (prep.css .spk), so the layout check can use the same boxes. */
+export const TAG_W = 62;
+export const TAG_H = 20;
+
+/** The open marker as drawn: scaled up (.mk.on) and with its outer ring (.mk--approved). */
+export const markOnScreen = (x: number, y: number, r: number): Box => {
+  const e = r * 1.18 + 4;
+  return { x: x - e, y: y - e, w: 2 * e, h: 2 * e };
+};
+
+/** One open habit with its round starts: only its marker, the teammates' dots of the selected group and, on attack, the plants per site. */
+export interface MapFocus {
+  id: string;
+  dots: [number, number][];
+  spikes: Record<string, number> | null;
+}
 
 export interface MapViewProps {
   map: string;
@@ -45,6 +61,7 @@ export interface MapViewProps {
   onOpen: (id: string) => void;
   approvedFor: (id: string) => string | null;
   empty?: string | null;
+  focus?: MapFocus | null;
 }
 
 export function MapView(p: MapViewProps) {
@@ -57,15 +74,16 @@ export function MapView(p: MapViewProps) {
   const layout = useMemo(() => {
     if (!size) return null;
     const sites: Box[] = (geo?.sites ?? []).map((s) => ({ x: s.u * size - 12, y: s.v * size - 14, w: 24, h: 28 }));
+    const focus = p.focus ?? null;
     const marks: (Mark & { h: Habit; text: [string, string, string]; to: string | null })[] = p.habits
-      .filter((h) => h.spot)
+      .filter((h) => h.spot && (!focus || habitId(h) === focus.id))
       .map((h) => {
         const id = habitId(h);
         const quiet = h.kind === "common";
         const to = p.approvedFor(id);
         const text: [string, string, string] = [h.player.name, `, ${abilityName(h.ability.name)}, `, `${h.rounds_seen} of ${h.eligible_rounds}`];
         const w = 8 + 16 + 5 + textWidth(text[0], BOLD) + textWidth(text[1] + text[2], FONT) + (to ? 10 + textWidth(`✓ ${to}`, BOLD) : 0) + 8;
-        const labelled = !quiet || p.showCommon;
+        const labelled = !focus && (!quiet || p.showCommon);
         return { id, h, text, to, x: h.spot!.u * size, y: h.spot!.v * size, r: quiet ? r : R, label: labelled ? { w: Math.ceil(w), h: LABEL_H } : null };
       });
     const placed = placeLabels(size, marks, sites);
@@ -89,8 +107,13 @@ export function MapView(p: MapViewProps) {
       taken.push(box);
       areas.push({ name, box });
     }
-    return { marks, placed, areas };
-  }, [size, p.habits, p.showCommon, geo, R, r, p.approvedFor]);
+    // While a habit is open: a tag at every site with its plants, clear of the letters and the marker.
+    // A letter under the open marker moves beside it, so neither covers the other.
+    const markBoxes = marks.map((m) => markOnScreen(m.x, m.y, m.r));
+    const letters = focus ? lettersClearOf(size, geo?.sites ?? [], markBoxes) : (geo?.sites ?? []);
+    const tags = focus?.spikes ? placeSiteTags(size, letters, markBoxes, TAG_W, TAG_H) : [];
+    return { marks, placed, areas, tags, letters };
+  }, [size, p.habits, p.showCommon, geo, R, r, p.approvedFor, p.focus]);
 
   const active = p.hoverId ?? p.openId;
   return (
@@ -98,7 +121,7 @@ export function MapView(p: MapViewProps) {
       {size ? (
         <div className="mv__frame" style={{ width: size, height: size }} onPointerLeave={() => p.setHover(null)}>
           {geo?.minimap ? <img src={geo.minimap} alt={`${title(p.map)} minimap`} /> : <div className="mv__nomap">{title(p.map)}</div>}
-          {geo?.sites.map((s) => (
+          {(layout?.letters ?? geo?.sites)?.map((s) => (
             <span key={s.letter} className="mv__site" style={{ left: s.u * size, top: s.v * size }} aria-hidden>
               {s.letter}
             </span>
@@ -132,7 +155,7 @@ export function MapView(p: MapViewProps) {
             return (
               <button
                 key={m.id}
-                className={`mk mk--${m.h.kind}${on ? " on" : ""}${m.to ? " mk--approved" : ""}`}
+                className={`mk mk--${m.h.kind}${on ? " on" : ""}${m.to ? " mk--approved" : ""}${p.focus?.dots.length ? " mk--under" : ""}`}
                 style={{ left: m.x, top: m.y, width: 2 * m.r, height: 2 * m.r }}
                 onPointerEnter={() => p.setHover(m.id)}
                 onFocus={() => p.setHover(m.id)}
@@ -146,6 +169,7 @@ export function MapView(p: MapViewProps) {
             );
           })}
           {layout?.marks.map((m) => {
+            if (p.focus) return null; // an open habit with its round starts: the marker alone, no label
             const pl = layout.placed[m.id];
             const on = active === m.id;
             // an unlabelled common habit shows its label only while pointed at
@@ -168,6 +192,22 @@ export function MapView(p: MapViewProps) {
                 <span className="lbl__n">{m.text[2]}</span>
                 {m.to ? <span className="lbl__to">✓ {m.to}</span> : null}
               </div>
+            );
+          })}
+          {p.focus?.dots.map(([u, v], k) => <i key={k} className="mate" style={{ left: u * size, top: v * size }} aria-hidden />)}
+          {layout?.tags.map((t) => {
+            const n = p.focus?.spikes?.[t.letter] ?? 0;
+            return (
+              <span
+                key={t.letter}
+                className={`spk${n ? "" : " spk--zero"}`}
+                style={{ left: t.box.x, top: t.box.y, width: t.box.w, height: t.box.h }}
+                data-site={t.letter}
+                data-forced={t.forced ? "1" : undefined}
+                aria-label={`Spike planted at ${t.letter} in ${n} of these rounds`}
+              >
+                Spike {n}
+              </span>
             );
           })}
           {p.empty ? <p className="mv__empty">{p.empty}</p> : null}

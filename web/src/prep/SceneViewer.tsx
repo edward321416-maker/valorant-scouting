@@ -43,6 +43,8 @@ export function SceneViewer(p: {
   onClose: () => void;
   chosen: NoteScene | null;
   onUse: (s: NoteScene) => void;
+  /** "with the team": the group of the round on screen, when the page knows who else was there. */
+  groupWords?: (s: Scene) => string | null;
 }) {
   const list = p.scenes.filter((s) => s.clip);
   const [problem, setProblem] = useState<string | null>(null);
@@ -92,6 +94,7 @@ export function SceneViewer(p: {
         </h3>
         <span className="muted">
           {m ? shortDay(m.date) : ""}, map {s.game} · {i + 1} of {list.length}
+          {p.groupWords?.(s) ? ` · ${p.groupWords(s)}` : ""}
         </span>
         <button type="button" className="sv__b sv__back" onClick={p.onClose}>
           Back to the map

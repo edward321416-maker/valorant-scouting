@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { firstGroup, groupsOf, readMatchStarts, spikeCounts, spikeWords, startGroupOf, type StartT } from "../src/prep/starts.ts";
-import { overlaps, placeSiteTags, type Box } from "../src/prep/layout.ts";
+import { lettersClearOf, overlaps, placeSiteTags, siteBox, type Box } from "../src/prep/layout.ts";
 
 const st = (round: number, near: number | null, spike?: StartT["spike"]): StartT => ({
   series: "s", game: 1, round, mates: [[0.1, 0.1], [0.2, 0.2], [0.3, 0.3], [0.4, 0.4]], near, ...(spike !== undefined ? { spike } : {}),
@@ -113,4 +113,16 @@ test("spike tags sit near their site, inside the frame, and cover no site letter
   // below the letter when there is room (the pictures the owner approved)
   const a = tags.find((t) => t.letter === "A")!;
   assert.ok(a.box.y > 0.3 * size && Math.abs(a.box.x + a.box.w / 2 - 0.9 * size) < 40);
+});
+
+test("a site letter under the open marker moves just beside it; the others stay", () => {
+  const size = 400;
+  const sites = [{ letter: "A", u: 0.5, v: 0.5 }, { letter: "B", u: 0.1, v: 0.1 }];
+  const marker: Box = { x: 190, y: 190, w: 30, h: 30 };
+  const out = lettersClearOf(size, sites, [marker]);
+  assert.equal(out[1].moved, false);
+  assert.equal(out[1].u, 0.1);
+  assert.equal(out[0].moved, true);
+  assert.ok(!overlaps(siteBox(out[0], size), marker));
+  assert.ok(Math.hypot(out[0].u - 0.5, out[0].v - 0.5) * size < 40);
 });
