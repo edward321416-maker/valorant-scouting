@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { TeamIndex, TeamReport } from "./types";
-import { hasOwnNotes, readMatchLink, type MatchLink } from "./matchLink";
+import { hasOwnNotes, readMatchList, type MatchEntry } from "./matchLink";
 import { browserStorage } from "./prep/store";
 
 const BASE = `${import.meta.env.BASE_URL}data`;
@@ -64,21 +64,21 @@ export function useGameAssets(): GameAssets | null {
 export const pct = (n: number, of: number) => (of > 0 ? Math.round((100 * n) / of) : 0);
 export const title = (s: string) => s.replace(/(^|[\s/-])\w/g, (c) => c.toUpperCase());
 
-// The match being prepared, read once from the match prep data (served only by the dev server, from PREP_DATA_DIR).
+// The matches of match prep, read once from its list (served only by the dev server, from PREP_DATA_DIR).
 // Missing, an error page or not JSON: null, and the team app shows no way into match prep.
-let matchPromise: Promise<MatchLink | null> | null = null;
-function loadMatchLink(): Promise<MatchLink | null> {
-  matchPromise ??= fetch(`${import.meta.env.BASE_URL}prep-data/match_prep.json`)
-    .then(async (res) => (res.ok ? readMatchLink(res.headers.get("content-type"), await res.text()) : null))
+let matchPromise: Promise<MatchEntry[] | null> | null = null;
+function loadMatchList(): Promise<MatchEntry[] | null> {
+  matchPromise ??= fetch(`${import.meta.env.BASE_URL}prep-data/matches.json`)
+    .then(async (res) => (res.ok ? readMatchList(res.headers.get("content-type"), await res.text()) : null))
     .catch(() => null);
   return matchPromise;
 }
 
-export function useMatchLink(): MatchLink | null {
-  const [link, setLink] = useState<MatchLink | null>(null);
+export function useMatchList(): MatchEntry[] | null {
+  const [link, setLink] = useState<MatchEntry[] | null>(null);
   useEffect(() => {
     let alive = true;
-    loadMatchLink().then((l) => alive && setLink(l));
+    loadMatchList().then((l) => alive && setLink(l));
     return () => {
       alive = false;
     };
@@ -87,7 +87,7 @@ export function useMatchLink(): MatchLink | null {
 }
 
 /** Whether the ways into match prep open the coach's own notes. Read again when the browser's Back shows this page as it was. */
-export function useOwnNotes(link: MatchLink | null): boolean {
+export function useOwnNotes(link: MatchEntry | null): boolean {
   const [own, setOwn] = useState(false);
   useEffect(() => {
     const read = () => setOwn(hasOwnNotes(link, browserStorage()));

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { TeamIndex, TeamReport } from "./types";
-import { loadIndex, loadTeam, title, useGameAssets, useMatchLink, useOwnNotes } from "./data";
-import { prepHref, sideOf } from "./matchLink";
+import { loadIndex, loadTeam, title, useGameAssets, useMatchList, useOwnNotes } from "./data";
+import { matchOfTeam, prepHome } from "./matchLink";
 import { TopBar } from "./components/TopBar";
 import { NextMatchCard, TeamMatchCard } from "./components/MatchPrepCard";
 import { Overview } from "./components/Overview";
@@ -28,8 +28,9 @@ export default function App() {
   const [team, setTeam] = useState<TeamReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const assets = useGameAssets();
-  const link = useMatchLink();
-  const ownNotes = useOwnNotes(link);
+  const link = useMatchList();
+  const side = link && team ? matchOfTeam(link, team.team_id) : null;
+  const ownNotes = useOwnNotes(side?.entry ?? null);
 
   useEffect(() => {
     loadIndex()
@@ -69,11 +70,10 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
-  const side = link && team ? sideOf(link, team.team_id) : null;
 
   return (
     <>
-      <TopBar current="teams" prepHref={link ? prepHref(link, null, import.meta.env.BASE_URL, ownNotes) : null} onTeams={() => openTeam(null)}>
+      <TopBar current="teams" prepHref={link ? prepHome(import.meta.env.BASE_URL) : null} onTeams={() => openTeam(null)}>
         {index ? (
           <label className="team-picker">
             Opponent
@@ -119,7 +119,7 @@ export default function App() {
             </p>
           </section>
 
-          {link && side ? <TeamMatchCard link={link} team={side} map={mapReport ? mapReport.map : null} own={ownNotes} /> : null}
+          {link && side ? <TeamMatchCard list={link} entry={side.entry} map={mapReport ? mapReport.map : null} own={ownNotes} /> : null}
 
           <nav className="tabs" aria-label="Maps">
             <button className={map === null ? "tab on" : "tab"} onClick={() => setMap(null)}>
@@ -154,7 +154,7 @@ export default function App() {
         </main>
       ) : !teamId && index ? (
         <main>
-          {link ? <NextMatchCard link={link} own={ownNotes} /> : null}
+          {link ? <NextMatchCard list={link} /> : null}
           <TeamDirectory index={index} onOpen={openTeam} />
         </main>
       ) : error ? null : (
