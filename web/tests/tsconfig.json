@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "types": [], "noEmit": true },
-  "include": ["../src/reminders", "../src/types.ts", "../src/prep/layout.ts", "../src/prep/link.ts", "../src/prep/noteSync.ts", "../src/prep/sheet.ts", "../src/prep/start.ts", "../src/prep/veto.ts", "../src/prep/groups.ts", "../src/prep/store.ts", "../src/prep/windows.ts", "../src/prep/scenes.ts", "../src/prep/recordings.ts", "."]
+  "include": ["../src/reminders", "../src/types.ts", "../src/prep/layout.ts", "../src/prep/link.ts", "../src/prep/noteSync.ts", "../src/prep/sheet.ts", "../src/prep/start.ts", "../src/prep/veto.ts", "../src/prep/groups.ts", "../src/prep/store.ts", "../src/prep/windows.ts", "../src/prep/scenes.ts", "../src/prep/starts.ts", "../src/prep/recordings.ts", "."]
 }

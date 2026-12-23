@@ -87,3 +87,44 @@ export function placeLabels(size: number, marks: Mark[], obstacles: Box[] = [], 
 export function nearestOnBox(b: Box, x: number, y: number) {
   return { x: Math.max(b.x, Math.min(x, b.x + b.w)), y: Math.max(b.y, Math.min(y, b.y + b.h)) };
 }
+
+/** The box a site letter takes on the map (the same as MapView's obstacle for labels). */
+export const siteBox = (s: { u: number; v: number }, size: number): Box => ({ x: s.u * size - 12, y: s.v * size - 14, w: 24, h: 28 });
+
+/**
+ * A tag of `w` x `h` for every site ("Spike 5"): below its letter when there is room, else above, beside or a little
+ * farther away; always inside the frame and never over a site letter, a `fixed` box (the open marker) or another tag.
+ * `forced` only when no free spot existed (the page's layout check reports it; it should never happen).
+ */
+export function placeSiteTags(size: number, sites: { letter: string; u: number; v: number }[], fixed: Box[], w: number, h: number, pad = 2, gap = 2) {
+  const letters = sites.map((s) => siteBox(s, size));
+  const placed: { letter: string; box: Box; forced: boolean }[] = [];
+  for (const s of sites) {
+    const cx = s.u * size;
+    const cy = s.v * size;
+    const spots: [number, number][] = [];
+    for (const d of [0, 10, 22, 36, 52, 70]) {
+      spots.push(
+        [cx - w / 2, cy + 14 + gap + d], // below
+        [cx - w / 2, cy - 14 - gap - h - d], // above
+        [cx + 12 + gap + d, cy - h / 2], // right
+        [cx - 12 - gap - w - d, cy - h / 2], // left
+        [cx + 12 + gap + d, cy + 14 + gap + d - h / 2], // below right
+        [cx - 12 - gap - w - d, cy + 14 + gap + d - h / 2], // below left
+        [cx + 12 + gap + d, cy - 14 - gap - d - h / 2], // above right
+        [cx - 12 - gap - w - d, cy - 14 - gap - d - h / 2], // above left
+      );
+    }
+    const others = [...letters, ...fixed, ...placed.map((p) => p.box)];
+    let box: Box | null = null;
+    for (const [x, y] of spots) {
+      const b = { x, y, w, h };
+      if (x < pad || y < pad || x + w > size - pad || y + h > size - pad) continue;
+      if (others.some((o) => overlaps(b, o, gap))) continue;
+      box = b;
+      break;
+    }
+    placed.push(box ? { letter: s.letter, box, forced: false } : { letter: s.letter, box: { x: Math.min(Math.max(pad, cx - w / 2), size - pad - w), y: Math.min(Math.max(pad, cy + 16), size - pad - h), w, h }, forced: true });
+  }
+  return placed;
+}
