@@ -46,7 +46,7 @@ const EXAMPLES: { match: (h: Habit) => boolean; text: string; player: string; dr
   },
   {
     match: (h) => h.map === "lotus" && h.player.name === "brawk" && h.ability.name === "Arc Rose",
-    text: "Defending C: brawk puts an Arc Rose down from C Lobby early. Look away from the flash, then peek.",
+    text: "Defending C: brawk flashes with Arc Rose from C Lobby early. Look away, then peek.",
     player: "OXY",
     scene: { opponent: "MIBR", round: 9 },
   },
