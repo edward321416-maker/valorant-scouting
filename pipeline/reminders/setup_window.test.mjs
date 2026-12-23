@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { aggregateGame } from "./backtest_setups.mjs";
 import * as rules from "./setup_rules.mjs";
-import { SETUP_MAX_OUT, SETUP_WINDOW, setupTableProblems } from "./setup_rules.mjs";
+import { SETUP_MAX_OUT, SETUP_SHARE_EXCEPTIONS, SETUP_WINDOW, setupShareProblems, setupTableProblems } from "./setup_rules.mjs";
 
 const game = { game_id: "g1" };
 const rounds = [1, 2, 3].map((n) => ({ g: "g1", n, sides: { A: "attacker", B: "defender" }, w: "A" }));
@@ -113,4 +113,32 @@ test("setupTableProblems: a 1-entry with pairs in 10% of its rounds, a 2-entry w
   // another player in the same round is not a pair
   const twoPlayers = setupTableProblems([["g", 1, "a", "x", "", 0, 0, 1], ["g", 1, "b", "x", "", 0, 0, 2]], new Map([["x", 1]]));
   assert.deepEqual(twoPlayers.stats.x, { max: 1, rounds: 2, pairs: 0 });
+});
+
+test("setupShareProblems: table entries need a cast before the drop in a third of their rounds; others must stay below", () => {
+  // n rounds of one ability, `before` of them with a cast before the barrier drop (and one after in every round)
+  const make = (key, n, before) => {
+    const setup = [];
+    const after = [];
+    for (let i = 0; i < n; i++) {
+      after.push(["g", i, "p", key, "", 0, 0, 5]);
+      if (i < before) setup.push(["g", i, "p", key, "", 0, 0, -5]);
+    }
+    return { setup, after };
+  };
+  const parts = [make("set-ok", 300, 100), make("set-low", 300, 99), make("free-ok", 300, 99), make("free-high", 300, 100), make("excused", 300, 300), make("few", 150, 150)];
+  const table = new Map([["set-ok", 1], ["set-low", 2], ["never-seen", 1]]);
+  const { problems, stats } = setupShareProblems(parts.flatMap((p) => p.setup), parts.flatMap((p) => p.after), table, new Map([["excused", "test"]]));
+  assert.deepEqual(problems, ["free-high", "set-low"]);
+  assert.deepEqual(stats["set-ok"], { rounds: 300, before: 100, share: 1 / 3, inTable: true });
+  assert.equal(stats.few.share, 1, "under 200 rounds: not judged");
+  assert.equal(stats["never-seen"].rounds, 0, "a table entry with no data is listed, not judged");
+  // a round counts once, however many casts; a cast only before the drop still makes a round
+  const once = setupShareProblems([["g", 1, "p", "x", "", 0, 0, -9], ["g", 1, "p", "x", "", 0, 0, -3]], [], new Map([["x", 1]]));
+  assert.deepEqual(once.stats.x, { rounds: 1, before: 1, share: 1, inTable: true });
+});
+
+test("the set-up table leaves out abilities recorded when triggered or used in the round", () => {
+  for (const k of ["rendezvous", "barrier-mesh", "barrier-orb", "arc-rose", "fakeout", "stars"]) assert.ok(!SETUP_MAX_OUT.has(k), k);
+  assert.deepEqual([...SETUP_SHARE_EXCEPTIONS.keys()], ["stars", "high-gear"]);
 });

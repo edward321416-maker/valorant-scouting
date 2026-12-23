@@ -16,9 +16,11 @@ export const NO_PLACE_KEYS = new Set(["stars"]);
 // that are gone when the round starts). The timed windows do not use it. Listed in docs/data-contract.md.
 //  1: only the last cast of the round before the barrier drop counts (a repeat moves the one device somewhere else).
 //  2: every cast counts, a place once per round.
-// setupTableProblems() checks each entry against the casts after the barrier drop; build_web_snapshots.mjs stops on a contradiction.
+// setupTableProblems() and setupShareProblems() check the table against the data; build_web_snapshots.mjs stops on a contradiction.
+// Not in the table although placed before the round: Chamber's Rendezvous is recorded when he teleports, not when the anchor is
+// placed; Barrier Mesh and Barrier Orb are round utility, their few buy-phase casts look like any other buy-phase cast.
 export const SETUP_MAX_OUT = new Map([
-  ...["turret", "alarmbot", "spycam", "trademark", "rendezvous", "barrier-mesh", "shear", "chokehold", "interceptor", "toxic-screen", "poison-cloud", "gatecrash", "barrier-orb"].map((k) => [k, 1]),
+  ...["turret", "alarmbot", "spycam", "trademark", "shear", "chokehold", "interceptor", "toxic-screen", "poison-cloud", "gatecrash"].map((k) => [k, 1]),
   ...["trapwire", "cyber-cage", "nanoswarm", "sonic-sensor", "razorvine", "crosscut"].map((k) => [k, 2]),
 ]);
 
@@ -82,5 +84,45 @@ export function setupTableProblems(casts, table = SETUP_MAX_OUT) {
     if (rounds < CHECK_MIN_ROUNDS) continue;
     if (max === 1 ? pairs / rounds >= CHECK_MAX_PAIR_SHARE : pairs === 0) problems.push(key);
   }
+  return { problems, stats };
+}
+
+export const CHECK_MIN_SETUP_SHARE = 1 / 3; // share of an ability's rounds with a cast before the barrier drop
+// Abilities outside the table that are often cast before the drop, and why they are still not a set-up.
+export const SETUP_SHARE_EXCEPTIONS = new Map([
+  ["stars", "placed from anywhere on the map (NO_PLACE_KEYS): the caster's spot says nothing"],
+  ["high-gear", "movement: Neon runs during the buy phase, nothing stays in place"],
+]);
+
+/**
+ * Per ability, the rounds (game, round, player) in which it is recorded at all, before or after the barrier drop, and
+ * the share of them with a cast before the drop. A table entry below CHECK_MIN_SETUP_SHARE, or an ability outside the
+ * table (and outside SETUP_SHARE_EXCEPTIONS) at or above it, is a contradiction; only with CHECK_MIN_ROUNDS rounds.
+ * @returns {{problems: string[], stats: Record<string, {rounds:number, before:number, share:number, inTable:boolean}>}}
+ */
+export function setupShareProblems(setupCasts, afterCasts, table = SETUP_MAX_OUT, exceptions = SETUP_SHARE_EXCEPTIONS) {
+  const all = new Map(); // key -> Set of rounds
+  const before = new Map();
+  const add = (m, c) => {
+    const key = normalize(c[3]);
+    if (!m.has(key)) m.set(key, new Set());
+    m.get(key).add(`${c[0]}|${c[1]}|${c[2]}`);
+  };
+  for (const c of setupCasts) {
+    add(all, c);
+    add(before, c);
+  }
+  for (const c of afterCasts) add(all, c);
+  const problems = [];
+  const stats = {};
+  for (const [key, rs] of [...all].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const b = before.get(key)?.size ?? 0;
+    const share = b / rs.size;
+    const inTable = table.has(key);
+    stats[key] = { rounds: rs.size, before: b, share, inTable };
+    if (rs.size < CHECK_MIN_ROUNDS) continue;
+    if (inTable ? share < CHECK_MIN_SETUP_SHARE : share >= CHECK_MIN_SETUP_SHARE && !exceptions.has(key)) problems.push(key);
+  }
+  for (const key of table.keys()) if (!stats[key]) stats[key] = { rounds: 0, before: 0, share: 0, inTable: true };
   return { problems, stats };
 }

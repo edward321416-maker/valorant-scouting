@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { createZstdDecompress } from "node:zlib";
 import { locateCast, roundStart } from "./reminders/io.mjs";
-import { setupTableProblems } from "./reminders/setup_rules.mjs";
+import { setupShareProblems, setupTableProblems } from "./reminders/setup_rules.mjs";
 import { capTendencies, compGames, eligibleRounds, plantGames, setupUtilityRows, utilityGames } from "./snapshot_patterns.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -345,6 +345,7 @@ async function main() {
   const castsByGame = new Map(); // game -> casts[]
   const setupByGame = new Map(); // game -> setup casts[]
   const allCasts = []; // every cast after the barrier drop, all series: checks the set-up table
+  const allSetup = []; // every cast before the barrier drop, all series, before any rule
   for (const id of seriesIds) {
     const p = join(CACHE, `${id}.json`);
     if (!existsSync(p)) continue;
@@ -355,6 +356,7 @@ async function main() {
       rounds.get(r.g).push(r);
     }
     for (const c of s.casts) allCasts.push(c);
+    for (const c of s.setup) allSetup.push(c);
     for (const c of s.casts) {
       if (!gameById.has(c[0])) continue;
       if (!castsByGame.has(c[0])) castsByGame.set(c[0], []);
@@ -371,6 +373,12 @@ async function main() {
   const check = setupTableProblems(allCasts);
   console.log(`Set-up table check (${allCasts.length} casts): ${Object.entries(check.stats).map(([k, v]) => `${k} ${v.max}: ${v.pairs}/${v.rounds}`).join(", ")}`);
   if (check.problems.length) throw new Error(`The data contradicts the set-up table for: ${check.problems.join(", ")} (see setup_rules.mjs)`);
+  const share = setupShareProblems(allSetup, allCasts);
+  const pctOf = (v) => `${Math.round(v.share * 1000) / 10}% of ${v.rounds}`;
+  const shares = Object.entries(share.stats).sort((a, b) => b[1].share - a[1].share);
+  console.log(`Before the barrier drop, table: ${shares.filter(([, v]) => v.inTable).map(([k, v]) => `${k} ${pctOf(v)}`).join(", ")}`);
+  console.log(`Before the barrier drop, highest outside the table: ${shares.filter(([, v]) => !v.inTable).slice(0, 6).map(([k, v]) => `${k} ${pctOf(v)}`).join(", ")}`);
+  if (share.problems.length) throw new Error(`The share of rounds cast before the barrier drop contradicts the set-up table for: ${share.problems.join(", ")} (see setup_rules.mjs)`);
 
   // 2. Static metadata.
   const { mapMeta, abilityName, role } = await loadGameMeta(metaDir);
