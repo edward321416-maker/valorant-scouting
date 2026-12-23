@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { TeamIndex, TeamReport } from "./types";
-import { readMatchLink, type MatchLink } from "./matchLink";
+import { hasOwnNotes, readMatchLink, type MatchLink } from "./matchLink";
+import { browserStorage } from "./prep/store";
 
 const BASE = `${import.meta.env.BASE_URL}data`;
 
@@ -83,4 +84,16 @@ export function useMatchLink(): MatchLink | null {
     };
   }, []);
   return link;
+}
+
+/** Whether the ways into match prep open the coach's own notes. Read again when the browser's Back shows this page as it was. */
+export function useOwnNotes(link: MatchLink | null): boolean {
+  const [own, setOwn] = useState(false);
+  useEffect(() => {
+    const read = () => setOwn(hasOwnNotes(link, browserStorage()));
+    read();
+    window.addEventListener("pageshow", read);
+    return () => window.removeEventListener("pageshow", read);
+  }, [link]);
+  return own;
 }

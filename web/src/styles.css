@@ -37,26 +37,26 @@ button, select { font: inherit; color: inherit; }
 
 /* The bar on top of every coach screen, the same in the team app and in match prep (components/TopBar.tsx):
    full width, one height and one left edge, so nothing moves when you change screens. */
-.bar {
+.appbar {
   display: flex; align-items: center; gap: 8px 20px; height: 44px; padding: 0 18px; flex: none;
   border-bottom: 1px solid var(--border); background: var(--page); min-width: 0;
 }
-.bar__nav { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.bar .brand { margin-right: 14px; white-space: nowrap; color: var(--text); text-decoration: none; }
-.bar__link { color: var(--text-2); text-decoration: none; font-size: 14px; padding: 4px 10px; border-radius: 6px; white-space: nowrap; }
-.bar__link:hover { color: var(--text); }
-.bar__link[aria-current="page"] { color: var(--text); background: var(--surface-2); }
-.bar__end { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
-.bar__end .badge { margin-left: 0; white-space: nowrap; }
+.appbar__nav { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.appbar .brand { margin-right: 14px; white-space: nowrap; color: var(--text); text-decoration: none; }
+.appbar__link { color: var(--text-2); text-decoration: none; font-size: 14px; padding: 4px 10px; border-radius: 6px; white-space: nowrap; }
+.appbar__link:hover { color: var(--text); }
+.appbar__link[aria-current="page"] { color: var(--text); background: var(--surface-2); }
+.appbar__end { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.appbar__end .badge { margin-left: 0; white-space: nowrap; }
 @media (max-width: 700px) {
-  .bar { padding: 0 14px; }
-  .bar .brand { margin-right: 6px; }
+  .appbar { padding: 0 14px; }
+  .appbar .brand { margin-right: 6px; }
   /* Phone: brand and the two links on the first row, the picker on the next. */
-  .bar--tools { height: auto; flex-wrap: wrap; padding: 6px 14px 8px; }
-  .bar--tools .bar__nav { height: 32px; }
-  .bar--tools .bar__end { margin-left: 0; flex: 1 0 100%; flex-wrap: wrap; }
+  .appbar--tools { height: auto; flex-wrap: wrap; padding: 6px 14px 8px; }
+  .appbar--tools .appbar__nav { height: 32px; }
+  .appbar--tools .appbar__end { margin-left: 0; flex: 1 0 100%; flex-wrap: wrap; }
 }
-@media print { .bar { display: none !important; } }
+@media print { .appbar { display: none !important; } }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.02em; }
 .brand__mark { width: 14px; height: 14px; background: var(--brand); transform: rotate(45deg); border-radius: 2px; }
 .team-picker { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
@@ -226,6 +226,7 @@ input[type="search"] {
   padding: 8px 16px; white-space: nowrap;
 }
 .cta:hover { background: #fff; }
+.cta:focus-visible, .appbar a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* Phones and tablets: nothing wider than the screen. The picker fits its row, wide tables scroll inside their card,
    agent pictures stay on one line. */

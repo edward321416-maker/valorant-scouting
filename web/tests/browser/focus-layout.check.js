@@ -7,7 +7,7 @@
 // Playwright's page, for example through the Playwright MCP tool "browser_run_code" with this file, after setting
 // PREP_BASE below to the page's address. No data is in this file.
 async (page) => {
-  const PREP_BASE = globalThis.PREP_BASE ?? "http://localhost:5175";
+  const PREP_BASE = globalThis.PREP_BASE ?? "http://localhost:5173";
   const SIZES = [[1440, 900], [1280, 720], [1206, 929]];
   await page.goto(`${PREP_BASE}/prep.html`);
   const habits = await page.evaluate(async () => {

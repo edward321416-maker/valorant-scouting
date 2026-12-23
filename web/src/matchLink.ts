@@ -2,6 +2,7 @@
 // Built only from match_prep.json. When that file is missing, or the server answers with something else
 // (a 404 page, the app's own HTML), there is no card and no "Match prep" link: never a dead end.
 // Pure code (no React, no fetch) so node --test can check it.
+import { storeKey, type StorageLike } from "./prep/store.ts";
 
 export interface MatchLink {
   us: { id: string; name: string; maps: number };
@@ -14,6 +15,8 @@ export interface MatchLink {
   day: string;
   /** Maps the match prep page has (lowercase names, as in the URL). */
   maps: string[];
+  /** Where this browser keeps the coach's own notes for the match (prep/store.ts). */
+  notesKey: string;
 }
 
 const PT = "America/Los_Angeles";
@@ -45,9 +48,9 @@ export function readMatchLink(contentType: string | null, body: string): MatchLi
   const when = cutoff ? new Date(cutoff) : null;
   if (!us || !them || !when || Number.isNaN(when.getTime())) return null;
   const scope = isObj(p.as_of.scope) ? p.as_of.scope : {};
-  const leagues = Array.isArray(scope.leagues) ? scope.leagues.filter((l): l is string => typeof l === "string") : [];
+  const leagues = Array.isArray(scope.leagues) ? scope.leagues.map(str).filter((l): l is string => !!l) : [];
   const stage = isObj(p.pool) ? str(p.pool.stage) : null;
-  const maps = Array.isArray(p.maps) ? p.maps.map((m) => (isObj(m) ? str(m.map) : null)).filter((m): m is string => !!m) : [];
+  const maps = Array.isArray(p.maps) ? p.maps.map((m) => (isObj(m) ? (str(m.map)?.toLowerCase() ?? null) : null)).filter((m): m is string => !!m) : [];
   const day = when.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: PT });
   const date = when.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: PT });
   const where = [leagues.join(", "), stage].filter(Boolean).join(" ");
@@ -58,6 +61,7 @@ export function readMatchLink(contentType: string | null, body: string): MatchLi
     line: `${where ? `${where}, ` : ""}${date}. A map plan, ${them.name}'s habits with the rounds on video, and a note for each player.`,
     day,
     maps,
+    notesKey: storeKey(str(p.as_of.target_series_id) ?? "match", them.id),
   };
 }
 
@@ -72,8 +76,20 @@ export function teamLine(t: MatchLink["us"]): string {
   return `Match prep uses only the ${t.maps} ${t.maps === 1 ? "map" : "maps"} ${t.name} had finished before this match.`;
 }
 
-/** Link to match prep with the example notes, on this map when the match has it. */
-export function prepHref(link: MatchLink | null, map: string | null = null, base = "/"): string {
-  const m = map && link?.maps.includes(map.toLowerCase()) ? `&map=${encodeURIComponent(map.toLowerCase())}` : "";
-  return `${base}prep.html?example=1${m}`;
+/** True once this browser keeps notes the coach wrote for this match (the entry is removed when none are left). */
+export function hasOwnNotes(link: MatchLink | null, storage: StorageLike | null): boolean {
+  try {
+    return !!link && !!storage && storage.getItem(link.notesKey) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Link to match prep, on this map when the match has it: with the coach's own notes once there are some, else with the example. */
+export function prepHref(link: MatchLink | null, map: string | null = null, base = "/", own = false): string {
+  const p = new URLSearchParams();
+  if (!own) p.set("example", "1");
+  if (map && link?.maps.includes(map.toLowerCase())) p.set("map", map.toLowerCase());
+  const q = p.toString();
+  return `${base}prep.html${q ? `?${q}` : ""}`;
 }

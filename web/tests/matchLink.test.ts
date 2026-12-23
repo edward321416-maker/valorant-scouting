@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepHref, readMatchLink, sideOf, teamLine } from "../src/matchLink.ts";
+import { hasOwnNotes, prepHref, readMatchLink, sideOf, teamLine } from "../src/matchLink.ts";
+import { saveSaved, storeKey } from "../src/prep/store.ts";
 
 // Made-up match data in the shape of match_prep.json (only the fields the card reads).
 const PREP = {
@@ -20,6 +21,7 @@ test("the card's words come from the match data", () => {
   assert.equal(l.line, "Test League Stage 9, Aug 29, 2025. A map plan, Bravo's habits with the rounds on video, and a note for each player.");
   assert.equal(l.day, "Aug 29"); // the match day in Pacific Time
   assert.deepEqual(l.maps, ["lotus", "bind"]);
+  assert.deepEqual(json({ ...PREP, maps: [{ map: " Lotus" }, { map: "" }, null] })!.maps, ["lotus"]);
   const other = json({ ...PREP, teams: { us: { ...PREP.teams.us, name: "Charlie" }, them: PREP.teams.them } })!;
   assert.equal(other.heading, "Charlie vs Bravo");
 });
@@ -48,6 +50,27 @@ test("links open match prep with the example notes, on the map only when the mat
   assert.equal(prepHref(l, "Lotus"), "/prep.html?example=1&map=lotus");
   assert.equal(prepHref(l, "pearl"), "/prep.html?example=1");
   assert.equal(prepHref(l, null, "/scout/"), "/scout/prep.html?example=1");
+});
+
+test("once this browser has the coach's own notes for the match, the links open on them", () => {
+  const l = json({ ...PREP, as_of: { ...PREP.as_of, target_series_id: "77" } })!;
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  assert.equal(hasOwnNotes(l, storage), false);
+  // Another match's notes do not count. The key is the one match prep saves under: match, then opponent.
+  kept.set(storeKey("78", "2"), "{}");
+  assert.equal(hasOwnNotes(l, storage), false);
+  saveSaved(storage, storeKey("77", "2"), { notes: {}, copied: { Alice: "sig" } });
+  assert.equal(hasOwnNotes(l, storage), true);
+  saveSaved(storage, storeKey("77", "2"), { notes: {}, copied: {} }); // nothing left: the entry goes
+  assert.equal(hasOwnNotes(l, storage), false);
+  assert.equal(hasOwnNotes(null, storage), false);
+  assert.equal(hasOwnNotes(l, null), false);
+  assert.equal(hasOwnNotes(l, { ...storage, getItem: () => { throw new Error("blocked"); } }), false);
+  assert.equal(json(PREP)!.notesKey, storeKey("match", "2")); // no match id in the data: the same fallback as match prep
+  assert.equal(prepHref(l, null, "/", true), "/prep.html");
+  assert.equal(prepHref(l, "Lotus", "/", true), "/prep.html?map=lotus");
+  assert.equal(prepHref(l, "pearl", "/", true), "/prep.html");
 });
 
 test("no match data, an error page or the app's own HTML gives nothing", () => {

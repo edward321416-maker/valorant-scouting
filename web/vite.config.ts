@@ -29,7 +29,7 @@ function prepData(): Plugin {
     configureServer(server) {
       const dir = loadEnv(server.config.mode, server.config.envDir || server.config.root, "PREP_DATA_DIR").PREP_DATA_DIR;
       if (!dir) server.config.logger.info("PREP_DATA_DIR is not set: match prep has no data, and the team app shows no link to it.");
-      server.middlewares.use("/prep-data", async (req, res) => {
+      server.middlewares.use(`${server.config.base.replace(/\/$/, "")}/prep-data`, async (req, res) => {
         const name = ((req as { url?: string }).url ?? "").replace(/^\//, "").split("?")[0];
         if (!dir || !PREP_FILES.has(name)) {
           res.statusCode = 404;

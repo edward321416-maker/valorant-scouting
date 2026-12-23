@@ -47,6 +47,7 @@ body { overflow: hidden; }
 .hd__title { flex: 1; min-width: 0; }
 .hd__title h1 { font-size: 19px; line-height: 1.2; white-space: nowrap; }
 .hd__stage { font-size: 13px; font-weight: 400; color: var(--text-2); margin-left: 8px; }
+.hd__stage a { color: var(--text); text-underline-offset: 2px; }
 .hd__title p { margin: 1px 0 0; font-size: 12.5px; }
 .hd__title p b { font-weight: 600; }
 .hd__view button { font-size: 13px; padding: 5px 11px; white-space: nowrap; }
@@ -495,7 +496,7 @@ body:has(.prep--player) { overflow: auto; }
   .prep { height: auto; min-height: 100vh; display: flex; flex-direction: column; overflow: visible; }
   .prep > .ft { margin-top: auto; }
   .hd { flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px; }
-  .hd__title { flex: 1 0 calc(100% - 40px); }
+  .hd__title { flex: 1 0 100%; }
   .hd__players { flex-wrap: wrap; }
   .grid { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 10px 12px 12px; }
   .rail { flex-direction: row; align-items: stretch; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 0 0 6px; }

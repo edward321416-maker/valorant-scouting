@@ -182,7 +182,8 @@ function Prep({ d }: { d: PrepData }) {
     setOpenId(null);
   };
 
-  useEffect(() => {
+  /** The address of what is on screen, with the example notes or with the coach's own. */
+  const addressOf = (example: boolean) => {
     const p = new URLSearchParams();
     if (map !== first) p.set("map", map);
     if (side !== "attack") p.set("side", side);
@@ -190,8 +191,11 @@ function Prep({ d }: { d: PrepData }) {
     if (openId) p.set("habit", openId);
     if (player) p.set("player", player);
     if (view !== "prep") p.set("view", view);
-    if (url.example) p.set("example", "1");
-    window.history.replaceState(null, "", `?${p.toString()}`);
+    if (example) p.set("example", "1");
+    return `?${p.toString()}`;
+  };
+  useEffect(() => {
+    window.history.replaceState(null, "", addressOf(url.example));
   }, [map, side, win, openId, player, view, first, url.example]);
 
   useEffect(() => {
@@ -280,12 +284,15 @@ function Prep({ d }: { d: PrepData }) {
 
   return (
     <div className="prep">
-      <PrepBar />
+      <PrepBar onPrep={() => setView("prep")} />
       <header className="hd">
         <div className="hd__title">
           <h1>
             {d.prep.teams.us.name} <span className="muted">vs</span> {them} <span className="hd__stage">{stageLabel(d)}</span>
-            {notes.save.mode === "example" ? <span className="hd__stage notice">· Example: notes are not saved</span> : null}
+            <span className="hd__stage notice">
+              · {url.example ? "Example: notes are not saved · " : null}
+              <a href={addressOf(!url.example)}>{url.example ? "Write your own" : "See the example"}</a>
+            </span>
           </h1>
           <p>
             <b>Only matches finished before this one</b> <span className="muted">(before {ptDateTime(d.prep.as_of.cutoff_utc)} PT)</span> ·{" "}
@@ -488,9 +495,9 @@ function NoMaps({ d }: { d: PrepData }) {
 }
 
 /** The app's bar, first row of every coach screen here (not on a player's page). Match prep is always shown on this page. */
-function PrepBar() {
+function PrepBar({ onPrep }: { onPrep?: () => void }) {
   const example = new URLSearchParams(window.location.search).get("example") === "1";
-  return <TopBar current="prep" prepHref={`${import.meta.env.BASE_URL}prep.html${example ? "?example=1" : ""}`} />;
+  return <TopBar current="prep" prepHref={`${import.meta.env.BASE_URL}prep.html${example ? "?example=1" : ""}`} onPrep={onPrep} />;
 }
 
 function Footer() {

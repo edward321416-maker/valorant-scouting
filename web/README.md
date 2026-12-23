@@ -42,8 +42,8 @@ node pipeline/build_web_snapshots.mjs
 
 ## Screens
 
-Every coach screen has the same bar on top: Opponent Scout, `Teams`, `Match prep` (shown only when there is match data).
-A player's link page and the printed sheet have no bar.
+Every coach screen has the same bar on top: Opponent Scout, `Teams`, `Match prep` (in the team app only when there is
+match data). A player's page, their link page and the printed sheet have no bar.
 
 - **Teams:** every team in the dataset, grouped by the league it plays most (VCT Americas, Masters Toronto,
   Game Changers NA / Brazil / LATAM / EMEA / Asia-Pacific / Championship), with search and a minimum-games filter.
@@ -51,15 +51,17 @@ A player's link page and the printed sheet have no bar.
   and the strongest repeated habits across all maps.
 - **Map:** stat tiles, expected compositions, where and when they plant, repeated patterns, and a utility panel
   (caster-position heatmap on the minimap plus a round-time histogram, filtered by side, player and ability).
-
 - **Match prep:** map plan, the opponent's habits with the rounds on video, a note per player, the printable sheet and
   the after-the-match check. Its own URL parameters: `?map=&side=&win=&habit=&player=&view=`, `example=1` for example notes.
+  The app opens it with the example until this browser has notes the coach wrote; the header switches between the two
+  ("Write your own", "See the example").
 
 The selected team and map live in the URL hash (`#team=<id>&map=<name>`), so a view can be bookmarked.
 
 ## Data
 
-The app never reads GRID data. It shows small aggregate snapshots (JSON) that the pipeline writes to `web/public/data/`.
+The team app never reads GRID data. It shows small aggregate snapshots (JSON) that the pipeline writes to `web/public/data/`.
+Match prep reads its match from outside the repo (`PREP_DATA_DIR`, above).
 The format of each file is agreed in [docs/data-contract.md](../docs/data-contract.md).
 
 - `pipeline/build_web_snapshots.mjs` writes them: `index.json` and one `teams/<team_id>.json` per team.
