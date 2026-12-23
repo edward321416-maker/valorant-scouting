@@ -50,6 +50,7 @@ Also:
 - An issue's assignee shows who is working on it now. It does not say who may touch the files.
 - Before you start, check open pull requests and issue assignees, so two people do not edit the same files at once. Keep pull requests small and merge often.
 - CODEOWNERS lists both members on every path. GitHub asks the other member to look at a pull request; it does not block the merge.
+- Every merge to `main` gets a numbered restore point (tag `restore-<n>` and a GitHub Release), made by `.github/workflows/restore-point.yml`. Undo one change with the PR's `Revert` button; go back to a whole earlier state with `node .github/scripts/back-to.mjs <n>` on a branch and a normal PR ([CONTRIBUTING.md](CONTRIBUTING.md), section 9). Never delete, move or edit `restore-` tags or their releases, and never bring back single files from an old point.
 
 ## 5. Run the data guard before committing
 
@@ -88,5 +89,5 @@ These decisions belong to the project owners. Stop and ask instead of deciding:
 
 - the license, repository visibility, repository settings, branch protection
 - the web framework and major libraries
-- publishing or deploying anything (releases, GitHub Pages, demo links)
+- publishing or deploying anything (releases, GitHub Pages, demo links). The automatic restore-point releases are the one approved exception; do not create other tags or releases by hand
 - deleting or restructuring existing scripts or documentation
