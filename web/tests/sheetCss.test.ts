@@ -7,12 +7,15 @@ import { readFileSync, readdirSync } from "node:fs";
 const SRC = new URL("../src/", import.meta.url);
 const css = readFileSync(new URL("prep/prep.css", SRC), "utf8");
 const start = css.indexOf("/* ---------- match sheet");
+// The part ends where the next part of prep.css begins (the narrow screens part comes after it).
+const nextPart = css.indexOf("/* ---------- ", start + 1);
+const end = nextPart < 0 ? css.length : nextPart;
 // The page frame, which printing hides around the paper on purpose.
 const SHARED = new Set(["prep"]);
 
 test("the match sheet's classes are used by no other screen", () => {
   assert.ok(start > 0, "the match sheet part of prep.css is marked");
-  const own = new Set([...css.slice(start).matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]).filter((c) => !/^\d/.test(c) && !SHARED.has(c)));
+  const own = new Set([...css.slice(start, end).matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]).filter((c) => !/^\d/.test(c) && !SHARED.has(c)));
   const files = readdirSync(SRC, { recursive: true }).map(String).filter((f: string) => f.endsWith(".tsx") && !f.endsWith("MatchSheet.tsx"));
   const clashes: string[] = [];
   for (const f of files) {
