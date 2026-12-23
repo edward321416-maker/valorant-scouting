@@ -7,6 +7,7 @@
 // It only creates what is missing, oldest first, so a missed run is repaired by the next one.
 // It never moves, edits or deletes a tag or a release. If a restore tag points to another commit
 // than its number says, it stops before creating anything.
+// When you run it by hand, run `git fetch origin main` first: it numbers what origin/main shows here.
 // Uses only Node built-ins and the `git` and `gh` programs, called without a shell.
 
 import { execFileSync } from 'node:child_process';
@@ -80,8 +81,9 @@ function derefTag(gh, repo, sha) {
   return cur;
 }
 
+// Published releases only. GitHub turns a release into a draft when its tag is deleted, and nobody else sees a draft.
 function remoteReleases(gh, repo) {
-  const out = gh(['api', '--paginate', `repos/${repo}/releases?per_page=100`, '--jq', '.[].tag_name']);
+  const out = gh(['api', '--paginate', `repos/${repo}/releases?per_page=100`, '--jq', '.[] | select(.draft | not) | .tag_name']);
   return new Set(out.split('\n').map((s) => s.trim()).filter(Boolean));
 }
 
@@ -106,7 +108,9 @@ export function gatherInfo({ git, gh }, repo, point, ctx) {
     const m = /\(#(\d+)\)\s*$/.exec(subject);
     if (m) {
       try {
-        pr = JSON.parse(gh(['api', `repos/${repo}/pulls/${m[1]}`]));
+        // The number is only text in the commit subject: use the PR only if it was merged as this very commit.
+        const p = JSON.parse(gh(['api', `repos/${repo}/pulls/${m[1]}`]));
+        pr = p.merged_at && p.merge_commit_sha === sha ? p : null;
       } catch {
         pr = null;
       }
@@ -184,11 +188,15 @@ export function run(argv, { git, gh, env = process.env, log = console.log, err =
           log(body);
           continue;
         }
-        const notes = join(work, `${item.tag}.md`);
-        writeFileSync(notes, body, 'utf8');
-        const args = ['release', 'create', item.tag, '--repo', repo, '--title', title, '--notes-file', notes, item.latest ? '--latest' : '--latest=false'];
-        args.push(...(item.createTag ? ['--target', item.sha] : ['--verify-tag']));
-        gh(args);
+        if (item.createRelease) {
+          const notes = join(work, `${item.tag}.md`);
+          writeFileSync(notes, body, 'utf8');
+          const args = ['release', 'create', item.tag, '--repo', repo, '--title', title, '--notes-file', notes, item.latest ? '--latest' : '--latest=false'];
+          args.push(...(item.createTag ? ['--target', item.sha] : ['--verify-tag']));
+          gh(args);
+        } else {
+          gh(['api', `repos/${repo}/git/refs`, '-f', `ref=refs/tags/${item.tag}`, '-f', `sha=${item.sha}`]);
+        }
         const actual = tagCommit(gh, repo, item.tag);
         if (actual !== item.sha) throw new Error(`after creating, ${item.tag} points to ${actual.slice(0, 7)}, not ${item.sha.slice(0, 7)}. Do not move it; tell the project owner.`);
         log(`Created ${what} for ${item.tag} (${item.sha.slice(0, 7)}): ${title}`);

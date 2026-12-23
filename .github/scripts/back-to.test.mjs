@@ -64,6 +64,18 @@ test('goes back to a point, keeps rules and records, stages without committing',
   assert.match(out.join('\n'), /복원 지점 1번/);
 });
 
+test('the printed way out undoes everything, also from a subfolder', () => {
+  const r = repo();
+  const out = [];
+  backTo(['1'], { cwd: r.dir, log: (m) => out.push(m) });
+  const [, args] = /그만두려면: `git ([^`]+)`/.exec(out.join('\n'));
+  execFileSync('git', args.split(' '), { cwd: join(r.dir, 'web'), env: ENV });
+  assert.equal(r.git('status', '--porcelain'), '');
+  assert.equal(r.read('web/app.ts'), 'v2\n');
+  assert.equal(existsSync(join(r.dir, 'web/old.ts')), false);
+  assert.equal(existsSync(join(r.dir, 'web/new.ts')), true);
+});
+
 test('refuses: unknown point, main, detached, dirty tree, bad number', () => {
   const r = repo();
   refuses(() => backTo(['7'], { cwd: r.dir, log: quiet }), /7번\(restore-7 태그\)을 찾지 못했어요/);

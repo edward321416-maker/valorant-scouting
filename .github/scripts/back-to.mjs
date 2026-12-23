@@ -88,7 +88,7 @@ export function backTo(argv, { cwd = process.cwd(), log = console.log } = {}) {
       '2. 화면을 확인해요: `cd web`, `npm ci`, `npm run dev`. 확인이 끝나면 저장소 맨 위 폴더로 돌아와요.',
       `3. 커밋해요: git commit -m "Go back to restore point ${arg}"`,
       `4. push하고 PR을 열어요. 본문에 이슈 번호(Closes #…)와 "복원 지점 ${arg}번으로 돌아감"을 적어요.`,
-      '그만두려면: `git restore --source=HEAD --staged --worktree -- .`',
+      '그만두려면: `git restore --source=HEAD --staged --worktree -- :/`',
     ].join('\n'),
   );
   return 0;

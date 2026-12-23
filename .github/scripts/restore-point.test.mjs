@@ -211,8 +211,8 @@ test('options', () => {
   assert.throws(() => parseArgs(['--force']), /Unknown option/);
 });
 
-// A fake git + gh: two points, restore-1 already saved.
-function fakes({ tags = { 'restore-1': sha('1') }, releases = ['restore-1'], failCreate = null } = {}) {
+// A fake git + gh: three points. `drafts` are releases only the repository members can see.
+function fakes({ tags = { 'restore-1': sha('1') }, releases = ['restore-1'], drafts = [], failCreate = null, subject = null, prs = {} } = {}) {
   const calls = [];
   const remoteTags = { ...tags };
   const git = (args) => {
@@ -220,7 +220,7 @@ function fakes({ tags = { 'restore-1': sha('1') }, releases = ['restore-1'], fai
     if (cmd === 'rev-parse') return 'ok';
     if (cmd === 'rev-list') return [sha('0'), START_COMMIT, sha('2'), sha('3')].join('\n');
     if (cmd === 'log') return '';
-    if (cmd === 'show') return [args.at(-1), '2026-12-23T12:00:00Z', `Change ${args.at(-1)[0]}`, ''].join('\0');
+    if (cmd === 'show') return [args.at(-1), '2026-12-23T12:00:00Z', subject ?? `Change ${args.at(-1)[0]}`, ''].join('\0');
     if (cmd === 'diff-tree') return '';
     throw new Error(`unexpected git ${args.join(' ')}`);
   };
@@ -231,8 +231,14 @@ function fakes({ tags = { 'restore-1': sha('1') }, releases = ['restore-1'], fai
       if (path.includes('matching-refs')) {
         return Object.entries(remoteTags).map(([t, s]) => `refs/tags/${t}\tcommit\t${s}`).join('\n');
       }
-      if (path.includes('/releases')) return releases.join('\n');
+      if (path.includes('/releases')) return [...releases, ...(args.at(-1).includes('select(.draft | not)') ? [] : drafts)].join('\n');
+      if (path.endsWith('/git/refs')) {
+        const [ref, to] = args.filter((a) => /^(ref|sha)=/.test(a)).map((a) => a.slice(4));
+        remoteTags[ref.replace('refs/tags/', '')] = to;
+        return '';
+      }
       if (path.endsWith('/pulls')) return '[]';
+      if (path.includes('/pulls/')) return JSON.stringify(prs[path.split('/').at(-1)]);
       if (path.includes('/git/ref/tags/')) return `commit\t${remoteTags[path.split('/').at(-1)]}`;
       if (path.includes('/commits/')) return 'sung';
     }
@@ -266,6 +272,35 @@ test('run with a tag but no release only adds the release', () => {
   const [create] = f.calls.filter((c) => c[0] === 'release');
   assert.equal(create[2], 'restore-2');
   assert.ok(create.includes('--verify-tag') && !create.includes('--target'));
+});
+
+test('a draft does not count as a saved point: it is published', () => {
+  const f = fakes({ tags: { 'restore-1': START_COMMIT, 'restore-2': sha('2') }, releases: ['restore-1'], drafts: ['restore-2'] });
+  assert.equal(run(['--only', '2'], { ...f, ...quiet }), 0);
+  assert.deepEqual(f.calls.filter((c) => c[0] === 'release').map((c) => c[2]), ['restore-2']);
+});
+
+test('a published release without its tag only gets the tag back', () => {
+  const f = fakes({ tags: { 'restore-1': START_COMMIT }, releases: ['restore-1', 'restore-2'] });
+  assert.equal(run(['--only', '2'], { ...f, ...quiet }), 0);
+  assert.equal(f.calls.filter((c) => c[0] === 'release').length, 0);
+  assert.ok(f.calls.some((c) => c.includes('repos/o/r/git/refs') && c.includes('ref=refs/tags/restore-2') && c.includes(`sha=${sha('2')}`)));
+});
+
+test('a number in the commit subject counts only when that PR was merged as this commit', () => {
+  const pr = (extra) => ({ number: 99, title: 'From the PR', html_url: 'https://github.com/o/r/pull/99', body: '## What and why\nCopied text', ...extra });
+  const textOf = (p) => {
+    const f = fakes({ tags: { 'restore-1': START_COMMIT }, subject: 'Fix typo (#99)', prs: { 99: p } });
+    const out = [];
+    assert.equal(run(['--dry-run', '--only', '2'], { ...f, log: (m) => out.push(m), err: () => {} }), 0);
+    return out.join('\n');
+  };
+  assert.match(textOf(pr({ merged_at: '2026-12-23T12:00:00Z', merge_commit_sha: sha('2') })), /From the PR[\s\S]*Copied text/);
+  for (const other of [pr({ merged_at: null, merge_commit_sha: sha('2') }), pr({ merged_at: '2026-12-23T12:00:00Z', merge_commit_sha: sha('8') })]) {
+    const text = textOf(other);
+    assert.match(text, /Title: Restore point 2 · Fix typo/);
+    assert.doesNotMatch(text, /From the PR|Copied text|pull\/99/);
+  }
 });
 
 test('run stops before creating anything when a tag does not match', () => {
