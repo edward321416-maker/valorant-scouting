@@ -79,7 +79,8 @@ export function MapView(p: MapViewProps) {
       .filter((h) => h.spot && (!focus || habitId(h) === focus.id))
       .map((h) => {
         const id = habitId(h);
-        const quiet = h.kind === "common";
+        // The open habit is always the player's portrait with its ring, also a common one (a small disc would read as a teammate).
+        const quiet = h.kind === "common" && !focus;
         const to = p.approvedFor(id);
         const text: [string, string, string] = [h.player.name, `, ${abilityName(h.ability.name)}, `, `${h.rounds_seen} of ${h.eligible_rounds}`];
         const w = 8 + 16 + 5 + textWidth(text[0], BOLD) + textWidth(text[1] + text[2], FONT) + (to ? 10 + textWidth(`✓ ${to}`, BOLD) : 0) + 8;
@@ -155,7 +156,7 @@ export function MapView(p: MapViewProps) {
             return (
               <button
                 key={m.id}
-                className={`mk mk--${m.h.kind}${on ? " on" : ""}${m.to ? " mk--approved" : ""}${p.focus?.dots.length ? " mk--under" : ""}`}
+                className={`mk mk--${p.focus && m.h.kind === "common" ? "open" : m.h.kind}${on ? " on" : ""}${m.to ? " mk--approved" : ""}${p.focus?.dots.length ? " mk--under" : ""}`}
                 style={{ left: m.x, top: m.y, width: 2 * m.r, height: 2 * m.r }}
                 onPointerEnter={() => p.setHover(m.id)}
                 onFocus={() => p.setHover(m.id)}
@@ -164,7 +165,7 @@ export function MapView(p: MapViewProps) {
                 aria-label={`${m.h.player.name}, ${abilityName(m.h.ability.name)}, ${m.text[2]} rounds, at ${m.h.area}`}
                 data-id={m.id}
               >
-                {m.h.kind !== "common" && icon ? <img src={icon} alt="" /> : null}
+                {(m.h.kind !== "common" || p.focus) && icon ? <img src={icon} alt="" /> : null}
               </button>
             );
           })}
