@@ -63,7 +63,7 @@ events (Masters Toronto, Game Changers Championship) count only for teams that p
 ### `teams/<team_id>.json`
 
 - **Purpose:** everything the overview and per-map screens show for one opponent.
-- **Size estimate:** 20–520 KB per team (mostly heatmap cells); about 18 MB for all 160 teams.
+- **Size estimate:** 20–530 KB per team (mostly heatmap cells); about 21 MB for all 160 teams.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -79,7 +79,8 @@ events (Masters Toronto, Game Changers Championship) count only for teams that p
 | `maps[].plants` | `{n_attack_rounds, n_plants, sites{a,b,c}, plant_time_s{p25,median,p75}}` | where and when they plant; site = nearest A/B/C callout (valorant-api.com) to the planter; seconds after barriers drop |
 | `maps[].players[]` | `{player_id, name, agents[{agent, n_games}]}` | who played what on this map |
 | `maps[].utility[]` | see below | one row per player × agent × ability × side, with at least 5 casts |
-| `maps[].tendencies[]` | `{id, kind, side, text, n, of, player_name?, agent?}` | repeated patterns, `n` out of `of`, strongest first (up to 12); rules below |
+| `maps[].setup_utility[]` | see below | schema 3: utility set up before the round, one row per player × agent × ability × side with at least 5 kept casts |
+| `maps[].tendencies[]` | `{id, kind, side, text, n, of, n_games, of_games, player_name?, agent?}` | repeated patterns, `n` out of `of`, strongest first (12, plus the ones the cap cut that were seen in 3 or more games); rules below |
 
 A `utility[]` row:
 
@@ -91,6 +92,18 @@ A `utility[]` row:
 | `grid.size`, `grid.cells[]` | integer, `[index, count][]` | sparse `size × size` row-major counts of the **caster's position** in minimap-ratio space `[0,1]` (transform in [grid-data.md](research/grid-data.md#positions-and-minimap-transform)); row 0 is the top of the minimap; empty cells are left out |
 | `timing.bin_s`, `timing.counts[]` | integer | casts per time bin, seconds after barriers drop; 20 bins of 5 s cover 0–100 s |
 
+A `setup_utility[]` row (schema 3). Set-up casts are the supplement's casts (same filters as `utility[]`) from the round's own start event (`round-started-freezetime`) to its barrier drop; which round a cast belongs to is decided by `locateCast()` in `pipeline/reminders/io.mjs`, and the kept casts by `keptSetupCasts()` in `pipeline/reminders/setup_rules.mjs`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `player_id`, `player_name`, `agent`, `ability`, `slot`, `side` | string | as in `utility[]` |
+| `n_casts` | integer | kept casts: no movement abilities (`MOVEMENT_KEYS`), no abilities placed from anywhere (`NO_PLACE_KEYS`), a device that exists once (`SINGLE_DEVICE_KEYS`) only its last cast before the barrier drop in each round, every other ability all casts |
+| `n_rounds` | integer | rounds with at least one kept cast |
+| `of_rounds` | integer | rounds the player played that agent on that side, without rounds whose start event is missing (the script prints how many; 0 in the current data) |
+| `top_area` | string | the first of `areas` |
+| `areas[]` | `[callout, rounds][]` | up to 5 callouts nearest the caster, a place counted once per round, most rounds first |
+| `grid` | as in `utility[]` | kept casts by caster position |
+
 Tendency rules:
 
 | `kind` | `n` / `of` | Shown when |
@@ -99,6 +112,9 @@ Tendency rules:
 | `site` | plants on the most used site / all plants | ≥ 8 plants |
 | `pistol` | attack-pistol plants on the most used site / attack-pistol plants | ≥ 3 plants |
 | `comp` | games with the most played lineup / games on the map | ≥ 3 games |
+
+Every pattern also has `n_games`, the games in which it happened at least once, and `of_games`, the games in which it could have: `utility` games with an eligible round of that player, agent and side; `site` and `pistol` games with such a plant; `comp` games on the map.
+The first 12 patterns are the same as in schema 2, in the same order with the same ids. Patterns the cap cut that were seen in 3 or more games follow them, in the same order, with the next ids. The app shows patterns seen in fewer than 3 games after the others, under their own heading.
 
 Open questions for #3: whether to count post-plant time separately, and the thresholds above.
 
@@ -128,3 +144,4 @@ Copy this block for each file.
 | Date | Change | PR |
 |---|---|---|
 | 2026-12-21 | Proposed `index.json` and `teams/<team_id>.json` (schema 2) | |
+| 2026-12-23 | Team files schema 3: `maps[].setup_utility[]`, `tendencies[].n_games` / `of_games`, patterns beyond the 12 seen in 3 or more games. Only additions: readers of schema 2 are unaffected. `index.json` stays schema 2 | #16 |
