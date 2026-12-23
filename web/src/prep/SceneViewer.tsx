@@ -89,13 +89,15 @@ export function SceneViewer(p: {
   return (
     <section className="sv" aria-label="Watch the rounds">
       <div className="sv__top">
-        <h3>
-          Round {s.round} vs {m?.opponent ?? "?"}
-        </h3>
-        <span className="muted">
-          {m ? shortDay(m.date) : ""}, map {s.game} · {i + 1} of {list.length}
-          {p.groupWords?.(s) ? ` · ${p.groupWords(s)}` : ""}
-        </span>
+        <div className="sv__title">
+          <h3>
+            Round {s.round} vs {m?.opponent ?? "?"}
+          </h3>
+          <span className="muted">
+            {m ? shortDay(m.date) : ""}, map {s.game} · {i + 1} of {list.length}
+            {p.groupWords?.(s) ? ` · ${p.groupWords(s)}` : ""}
+          </span>
+        </div>
         <button type="button" className="sv__b sv__back" onClick={p.onClose}>
           Back to the map
         </button>

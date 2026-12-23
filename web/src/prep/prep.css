@@ -349,10 +349,12 @@ body:has(.prep--player) { overflow: auto; }
 .ap__scene .linklike { text-decoration: underline; color: var(--text-2); }
 
 .sv { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; background: #0b0d11; border-radius: 10px; }
-.sv__top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 30px; margin-top: 16px; }
+.sv__top { display: flex; align-items: flex-start; gap: 10px; min-height: 30px; margin-top: 16px; }
+/* the title and its grey line wrap under each other; "Back to the map" keeps the title's row */
+.sv__title { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 .sv__top h3 { margin: 0; font-size: 17px; font-weight: 700; }
 .sv__top .muted { font-size: 13px; }
-.sv__back { margin-left: auto; align-self: center; }
+.sv__back { margin-left: auto; flex: none; }
 .sv__player { flex: none; width: 100%; min-width: 200px; min-height: 200px; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; }
 .yt { display: block; width: 100%; height: 100%; border: 0; }
 .sv__bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -481,4 +483,3 @@ body:has(.prep--player) { overflow: auto; }
   /* A hair on the right: on Letter the cards' right borders otherwise fall 0.3 pt past the printable area and are cut. */
   .paper { width: auto; min-height: 0; padding: 0 1pt 0 0; margin: 0; box-shadow: none; }
 }
-
