@@ -36,7 +36,7 @@ export function AfterMatch({ d }: { d: PrepData }) {
     <main className="after">
       <header className="after__head">
         <span className="after__tag">After the match · not part of the preparation</span>
-        <h2>
+        <h2 tabIndex={-1} data-step-heading>
           What happened: {us} {outcome.series_score[usId]}–{outcome.series_score[prep.teams.them.team_id]} {them}
         </h2>
       </header>

@@ -70,7 +70,7 @@ export function MatchSheet({ d, notes, assets }: { d: PrepData; notes: NotesStat
 
       <article className="paper" aria-label="Match sheet as it prints">
         <header className="ps__head">
-          <h1>
+          <h1 tabIndex={-1} data-step-heading>
             {us} vs {them}
           </h1>
           <p>

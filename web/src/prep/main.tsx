@@ -20,7 +20,7 @@ import { teamArt } from "./teamArt";
 import { MatchSheet } from "./MatchSheet";
 import { landOnMap, landOnSide, startOf } from "./start";
 import { DEMO, cardHref, hrefOf, readRoute, stepOf, type Route, type Step, type View } from "./route";
-import { NAV_EVENT, navigate, stepShown, watchSteps } from "./nav";
+import { NAV_EVENT, entryNow, navigate, stepShown, watchSteps } from "./nav";
 import { winsOf } from "./windows";
 import { hasOwnNotes, lineupNote, prepHome, readMatchList, type MatchEntry } from "../matchLink";
 import { browserStorage, storeKey } from "./store";
@@ -158,6 +158,8 @@ function Prep({ d, series, route, lineup }: { d: PrepData; series: string; route
   const [view, setView] = useState<View>(url.view);
   const [viewer, setViewer] = useState<Viewer>(null);
   const [teamPick, setTeamPick] = useState<{ id: string; key: string } | null>(null);
+  // The history entry this page draws: set in the same update as what it shows (./nav.ts).
+  const [entry, setEntry] = useState(entryNow);
   // The viewer belongs to the open habit: another habit, no habit or another view closes it.
   useEffect(() => {
     if (!openId || (viewer?.kind === "watch" && viewer.id !== openId)) setViewer(null);
@@ -186,7 +188,7 @@ function Prep({ d, series, route, lineup }: { d: PrepData; series: string; route
     window.history.replaceState(window.history.state, "", addressOf(url.example));
   }, [step, map, side, win, openId, player, view, url.example]);
   // After a move, the position and focus of the step, once it is on screen with its data (./nav.ts).
-  useLayoutEffect(stepShown);
+  useLayoutEffect(() => stepShown(entry));
   /** The address of a map of this match, as its card links to it (no time: the map opens on its busiest side and time). */
   const mapHref = (m: string) => hrefOf({ match: series, step: "map", map: m, example: url.example });
   const stepHref = (to: Step | null) => (to ? hrefOf({ match: series, step: to, example: url.example }) : hrefOf({ match: null }));
@@ -206,6 +208,7 @@ function Prep({ d, series, route, lineup }: { d: PrepData; series: string; route
       setPlayer(u.player);
       setView(u.view);
       setStep(next);
+      setEntry(entryNow());
     };
     window.addEventListener("popstate", apply);
     window.addEventListener(NAV_EVENT, apply);
@@ -652,8 +655,13 @@ async function loadMatch(series: string): Promise<PrepData> {
 
 function CoachRoot() {
   const [route, setRoute] = useState(() => readRoute(window.location.search));
+  // The history entry of the address, read with it (./nav.ts).
+  const [entryId, setEntryId] = useState(entryNow);
   useEffect(() => {
-    const read = () => setRoute(readRoute(window.location.search));
+    const read = () => {
+      setRoute(readRoute(window.location.search));
+      setEntryId(entryNow());
+    };
     window.addEventListener("popstate", read);
     window.addEventListener(NAV_EVENT, read);
     return () => {
@@ -664,19 +672,19 @@ function CoachRoot() {
   const { data: list, state } = useLoad(loadList);
   if (!list) return state;
   const entry = route.match ? (list.find((m) => m.series === route.match) ?? null) : null;
-  if (!entry) return <OpponentsPage list={list} unknown={route.match !== null} />;
+  if (!entry) return <OpponentsPage list={list} unknown={route.match !== null} entry={entryId} />;
   // Keyed by the match: another match starts from nothing, and a late answer of the old one has nowhere to go.
   return <MatchRoot key={entry.series} entry={entry} route={route} />;
 }
 
-function OpponentsPage({ list, unknown }: { list: MatchEntry[]; unknown: boolean }) {
+function OpponentsPage({ list, unknown, entry }: { list: MatchEntry[]; unknown: boolean; entry: string }) {
   // An unknown match in the address shows the opponents, under their own address.
   useEffect(() => {
     if (unknown) window.history.replaceState(window.history.state, "", hrefOf({ match: null }));
   }, [unknown]);
   const own = (m: MatchEntry) => hasOwnNotes(m, browserStorage());
   // After a move, the position and focus of this step, once it is on screen (./nav.ts).
-  useLayoutEffect(stepShown);
+  useLayoutEffect(() => stepShown(entry));
   return (
     <div className="prep prep--opps">
       <PrepBar />

@@ -3,9 +3,10 @@
 // so Back and Forward show a step where the coach left it, whichever way it was left; a step without a kept position
 // starts at its top. Either way the focus goes to the step's heading, without scrolling.
 //
-// The position and focus are put in place when the step is really on screen: the page calls stepShown() from an
-// effect of the step, after it is drawn with its data (however long the match takes to load), not after a number of
-// frames.
+// The position and focus are put in place when the step is really on screen: every step (and every view without a
+// step: the sheet, After the match, a player's page) calls stepShown(entry) from an effect, with the id of the history
+// entry it has drawn. Only the entry the move was for acts, however long the match takes to load, and a render that
+// still draws the old entry does nothing.
 import type { MouseEvent } from "react";
 
 export const NAV_EVENT = "prep:navigate";
@@ -29,12 +30,11 @@ function entryId(): string {
   return id;
 }
 let current = "";
+/** The id of the history entry the address shows now. */
+export const entryNow = () => entryId();
 
-/**
- * What to do once the next step is on screen. `before` is the heading that was on screen when the step was left: as
- * long as it is still there, the old step is still drawn.
- */
-let pending: { kept: Kept | null; before: Element | null } | null = null;
+/** What to do once the entry `entry` is drawn: put its kept position (or its top) and focus its heading. */
+let pending: { entry: string; kept: Kept | null } | null = null;
 
 function onScroll() {
   if (current) kept.set(current, here());
@@ -44,7 +44,7 @@ function onScroll() {
 function onPop(e: PopStateEvent) {
   if (current) kept.set(current, here());
   current = entryId();
-  pending = { kept: kept.get(current) ?? (e.state as { kept?: Kept } | null)?.kept ?? null, before: heading() };
+  pending = { entry: current, kept: kept.get(current) ?? (e.state as { kept?: Kept } | null)?.kept ?? null };
 }
 
 let watching = false;
@@ -66,13 +66,12 @@ function put(k: Kept | null) {
 }
 
 /**
- * Call from an effect of every render of a step (useLayoutEffect, so the position is set before it is painted). Does
- * something only once after a move, and only when the step on screen is the new one.
+ * Call from an effect of every render of a step or view (useLayoutEffect, so the position is set before it is
+ * painted), with the id of the history entry it draws. Does something only once after a move, and only for the entry
+ * the move was for.
  */
-export function stepShown() {
-  if (!pending) return;
-  const h = heading();
-  if (h && h === pending.before) return;
+export function stepShown(entry: string) {
+  if (!pending || pending.entry !== entry) return;
   const k = pending.kept;
   pending = null;
   put(k);
@@ -95,7 +94,7 @@ export function navigate(href: string) {
   }
   current = newId();
   window.history.pushState({ id: current }, "", to);
-  pending = { kept: null, before: heading() };
+  pending = { entry: current, kept: null };
   window.dispatchEvent(new Event(NAV_EVENT));
 }
 

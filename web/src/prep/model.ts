@@ -5,6 +5,7 @@ import { title } from "../data";
 import { WINDOW_SETUP, winName, winOf, type Win } from "./windows";
 import { groupOfMap } from "./groups";
 import { planItem } from "./plan";
+import { ratesWords, shownGap } from "./rates";
 import { readMatchScenes, type MatchScenes } from "./scenes";
 import { readMatchStarts, type MatchStarts } from "./starts";
 import { LoadError } from "./loadState";
@@ -203,7 +204,7 @@ export function mapTag(m: PrepMap, d: PrepData): { cls: string; label: string } 
   return it ? { cls: it.cls, label: it.tag } : { cls: "hold", label: "" };
 }
 
-export const pctOf = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
+export { pctOf } from "./rates";
 export const mapName = (m: string) => title(m);
 
 /** "ALARMBOT" -> "Alarmbot", "TURRET" -> "Turret"; names with a slash (ZERO/POINT) stay as they are. */
@@ -268,8 +269,9 @@ export function classWhy(m: PrepMap, d: PrepData): string {
   const them = d.prep.teams.them.name;
   const cfg = d.prep.config;
   const group = groupOfMap(d.prep, m.map);
-  const g = Math.round(Math.abs(m.gap ?? 0) * 100);
-  const rates = `${us} won ${pctOf(m.us.round_rate)} of rounds here, ${them} ${pctOf(m.them.round_rate)}`;
+  // The gap in words is the difference of the two percentages shown next to it (./rates.ts).
+  const g = shownGap(m.us.round_rate, m.them.round_rate, m.gap);
+  const rates = ratesWords(us, m.us.round_rate, them, m.them.round_rate);
   const thin = `${us} has ${m.us.maps} ${m.us.maps === 1 ? "map" : "maps"} here and ${them} ${m.them.maps}: comparing needs at least ${cfg.min_maps_for_class} each.`;
   const compare = m.class === "hold" ? thin : m.class === "pick" ? `${rates}: ${us} is ahead by ${g} points.` : m.class === "ban" ? `${rates}: ${us} is behind by ${g} points.` : `${rates}: the two teams are close.`;
   if (group === "no_recommendation") return compare;

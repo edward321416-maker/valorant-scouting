@@ -593,6 +593,7 @@ body:has(.prep--player) { overflow: auto; }
   .opp__row { padding: 9px 11px 0; flex-direction: column; gap: 0; }
   .opp__name { font-size: 17px; }
   .opp__facts { padding: 2px 11px 11px; font-size: 13px; }
+  .opp__note { margin-inline: 11px; }
   .maps { padding: 10px 12px 14px; }
   .maps__grid, .maps__grid--noterow { grid-template-columns: minmax(0, 1fr); gap: 10px; grid-auto-rows: auto; grid-template-rows: none; }
   .mapc { min-height: 200px; }
