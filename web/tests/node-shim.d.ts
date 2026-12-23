@@ -18,3 +18,13 @@ declare module "node:fs" {
   export function readFileSync(path: URL | string, encoding: "utf8"): string;
   export function readdirSync(path: URL | string, options: { recursive: true }): (string | { toString(): string })[];
 }
+// Used by vite.config.ts (dev server only), which the build's type check also reads.
+declare module "node:fs/promises" {
+  export function readFile(path: string): Promise<Uint8Array>;
+}
+declare module "node:path" {
+  export function join(...parts: string[]): string;
+}
+declare module "node:url" {
+  export function fileURLToPath(url: URL | string): string;
+}

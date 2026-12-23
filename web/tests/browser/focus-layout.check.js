@@ -3,7 +3,7 @@
 // the spike tags, the site letters and the open marker must not cover each other and must stay inside the map's frame.
 // Prints the problems; an empty list is a pass.
 //
-// It is a Playwright function `async (page) => ...`. Start the page (see web/vite.prep.config.ts) and run it with
+// It is a Playwright function `async (page) => ...`. Start the page (see web/vite.config.ts and web/README.md) and run it with
 // Playwright's page, for example through the Playwright MCP tool "browser_run_code" with this file, after setting
 // PREP_BASE below to the page's address. No data is in this file.
 async (page) => {
