@@ -11,7 +11,7 @@ export interface HabitText {
   when: string;
 }
 
-const UTILITY = /^(.+?) \((.+?)\) uses (.+?) from (.+?) (?:in the (first \d+ s)|at (\d+–\d+ s)|(after \d+ s))$/;
+const UTILITY = /^(.+?) \(([^()]+)\) uses (.+?) from (.+?) (?:in the (first \d+ s)|at (\d+–\d+ s)|(after \d+ s))$/;
 
 /** "Ethan (Kay/O) uses ZERO/point from Mid Window in the first 20 s" -> its parts; null when the text has another form. */
 export function readHabit(text: string): HabitText | null {
@@ -46,20 +46,30 @@ export interface Player {
   agents: { agent: string; n: number }[];
 }
 
-/** The players of the lineup with their agents and counts for this team only, most maps first. */
-export function lineupPlayers(maps: readonly MapReport[], ids: readonly string[]): Player[] {
-  return ids.map((id) => {
-    const names: string[] = [];
-    const agents = new Map<string, number>();
-    for (const m of maps)
-      for (const p of m.players) {
-        if (p.player_id !== id) continue;
-        if (!names.includes(p.name)) names.push(p.name);
-        for (const a of p.agents) agents.set(a.agent, (agents.get(a.agent) ?? 0) + a.n_games);
-      }
-    const list = [...agents].map(([agent, n]) => ({ agent, n })).sort((a, b) => b.n - a.n);
-    return { id, name: names[0] ?? id, names, n: list.reduce((s, a) => s + a.n, 0), agents: list };
-  }).sort((a, b) => b.n - a.n);
+/**
+ * The players of the lineup with their agents and counts for this team only, most maps first. `current`: their names in
+ * the last game (index.json `lineup.names`), shown when given; habits are found under any of a player's names.
+ */
+export function lineupPlayers(maps: readonly MapReport[], ids: readonly string[], current: readonly string[] = []): Player[] {
+  return ids
+    .map((id, i) => {
+      const names: string[] = current[i] ? [current[i]] : [];
+      const agents = new Map<string, number>();
+      for (const m of maps)
+        for (const p of m.players) {
+          if (p.player_id !== id) continue;
+          if (!names.includes(p.name)) names.push(p.name);
+          for (const a of p.agents) agents.set(a.agent, (agents.get(a.agent) ?? 0) + a.n_games);
+        }
+      const list = [...agents].map(([agent, n]) => ({ agent, n })).sort((a, b) => b.n - a.n);
+      return { id, name: names[0] ?? id, names, n: list.reduce((s, a) => s + a.n, 0), agents: list };
+    })
+    .sort((a, b) => b.n - a.n);
+}
+
+/** The name a habit row shows: the player's current name when the habit was seen under an older one. */
+export function currentName(players: readonly Player[], name: string): string {
+  return players.find((p) => p.names.includes(name))?.name ?? name;
 }
 
 /** "Initiator", or "Duelist, initiator" when no role has 60% of the player's maps; null without roles. */

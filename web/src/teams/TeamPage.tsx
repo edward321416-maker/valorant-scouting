@@ -7,7 +7,7 @@ import { abilityIconOf, type PrepAssets } from "../prep/assets";
 import { inPage, navigate } from "../prep/nav";
 import { teamArt } from "../prep/teamArt";
 import type { MapReport, TeamReport } from "../types";
-import { habitsOf, lineupPlayers, readHabit, roleOf, type MapHabit } from "./habits";
+import { currentName, habitsOf, lineupPlayers, readHabit, roleOf, type MapHabit, type Player } from "./habits";
 import { boardHref, mapHref } from "./route";
 import { bestAndWeakest, compare, day, initials, lineupLine, pct, say, solid, title, type Team, type TeamMap } from "./rules";
 
@@ -124,7 +124,7 @@ function MapCard({ t, m, r, tag, assets, art }: { t: Team; m: TeamMap; r: MapRep
   );
 }
 
-function HabitRow({ t, h, assets }: { t: Team; h: MapHabit; assets: PrepAssets | null }) {
+function HabitRow({ t, h, assets, players }: { t: Team; h: MapHabit; assets: PrepAssets | null; players: readonly Player[] }) {
   const href = mapHref(t.id, h.map);
   const x = readHabit(h.text);
   const agent = (h.agent ?? x?.agent ?? "").toLowerCase();
@@ -140,7 +140,7 @@ function HabitRow({ t, h, assets }: { t: Team; h: MapHabit; assets: PrepAssets |
         {x ? (
           <span>
             <b>
-              {x.player}: {x.ability} from {x.area}
+              {currentName(players, x.player)}: {x.ability} from {x.area}
             </b>
             <span className="tm-hb__s">
               {title(h.map)}, {h.side}, {x.when}, on {x.agent}
@@ -170,6 +170,7 @@ export function TeamPage({
   assets,
   art,
   prep,
+  failed = false,
 }: {
   t: Team;
   all: readonly Team[];
@@ -179,13 +180,15 @@ export function TeamPage({
   art: boolean | null;
   /** The way into match prep: this team's match, Cloud9's own page, or none. */
   prep: { side: "us" | "them"; entry: MatchEntry | null; own: boolean } | null;
+  /** The team file failed to load (the message is above): no players and habits, rather than "Loading…". */
+  failed?: boolean;
 }) {
   const s = solid(t);
   const order = [...s, ...t.maps.filter((m) => m.thin).sort((a, b) => b.n - a.n)];
   const two = bestAndWeakest(t);
   const byMap = new Map((report?.maps ?? []).map((m) => [m.map, m]));
   const ids = t.lineup?.player_ids ?? [];
-  const players = report ? lineupPlayers(report.maps, ids) : [];
+  const players = report ? lineupPlayers(report.maps, ids, t.lineup?.names ?? []) : [];
   const habits = report ? habitsOf(report, new Set(players.flatMap((p) => p.names))) : [];
   const back = boardHref(t.category);
   const them = prep?.side === "them" ? prep.entry : null;
@@ -233,6 +236,7 @@ export function TeamPage({
         </ol>
       </section>
 
+      {failed ? null : (
       <section className="tm-sec tm-two">
         <div>
           <header className="tm-sec__h">
@@ -280,7 +284,7 @@ export function TeamPage({
           ) : habits.length ? (
             <ul className="tm-list">
               {habits.map((h) => (
-                <HabitRow key={`${h.map}-${h.id}`} t={t} h={h} assets={assets} />
+                <HabitRow key={`${h.map}-${h.id}`} t={t} h={h} assets={assets} players={players} />
               ))}
             </ul>
           ) : (
@@ -288,6 +292,7 @@ export function TeamPage({
           )}
         </div>
       </section>
+      )}
     </main>
   );
 }

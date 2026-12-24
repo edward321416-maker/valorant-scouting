@@ -1,5 +1,6 @@
 // The first screen: who is strong on which map? One league's teams against its maps, a square per team and map.
 // At 900 px and below a list with each team's best and weakest map takes the table's place.
+import { useLayoutEffect, useRef } from "react";
 import { MapArt } from "../components/MapArt";
 import type { PrepAssets } from "../prep/assets";
 import { inPage, navigate } from "../prep/nav";
@@ -43,7 +44,26 @@ export function Board({
   /** Null until the match list is answered; then whether small map pictures exist. */
   art: boolean | null;
 }) {
-  const { rows, hidden } = boardRows(teams, league, more);
+  const { rows, hidden, firstMore } = boardRows(teams, league, more);
+  const leaguesRef = useRef<HTMLElement>(null);
+  const wantFocus = useRef(false);
+  // On a phone the row of leagues scrolls sideways: bring the chosen one into view inside the row, never the page.
+  useLayoutEffect(() => {
+    const row = leaguesRef.current;
+    const on = row?.querySelector<HTMLElement>(".tm-lg--on");
+    if (!row || !on || row.scrollWidth <= row.clientWidth) return;
+    const a = row.getBoundingClientRect();
+    const b = on.getBoundingClientRect();
+    if (b.left < a.left || b.right > a.right) row.scrollLeft += b.left + b.width / 2 - (a.left + a.width / 2);
+  }, [league]);
+  // After "Show more": the focus on the first added team (in the table or the list, whichever shows).
+  useLayoutEffect(() => {
+    if (!wantFocus.current || firstMore < 0) return;
+    wantFocus.current = false;
+    const id = rows[firstMore].id;
+    const links = document.querySelectorAll<HTMLElement>(`[data-team="${id}"] a.tm-bteam, [data-team="${id}"] a.tm-bl`);
+    [...links].find((l) => l.offsetParent !== null)?.focus();
+  });
   const maps = boardMaps(teams, league);
   const us = rows.find((t) => OUR_TEAMS.has(t.id));
   const when = mapsSpan(rows);
@@ -62,10 +82,10 @@ export function Board({
           <h1 tabIndex={-1} data-step-heading>
             Who is strong on which map?
           </h1>
-          <p>Light squares: the team wins half or more of its rounds there. Dark squares: it loses more. Open a team to see how it plays, or a square for that map.</p>
+          <p>Light squares: the team wins half or more of its rounds there. Dark squares: it loses more. Open a team to see how it plays<span className="tm-sqhint">, or a square for that map</span>.</p>
         </div>
       </header>
-      <nav className="tm-leagues" aria-label="Leagues">
+      <nav className="tm-leagues" aria-label="Leagues" ref={leaguesRef}>
         {categories.map((c) => {
           const href = boardHref(c);
           return (
@@ -110,7 +130,7 @@ export function Board({
             const byMap = new Map(t.maps.map((m) => [m.map, m]));
             const href = teamHref(t.id);
             return (
-              <tr key={t.id} className={t === us ? "tm-us" : undefined}>
+              <tr key={t.id} className={t === us ? "tm-us" : undefined} data-team={t.id}>
                 <th scope="row">
                   <a className="tm-bteam" href={href} onClick={go(href)}>
                     <TeamMark id={t.id} name={t.name} />
@@ -144,7 +164,7 @@ export function Board({
             </span>
           );
           return (
-            <li key={t.id} className={t === us ? "tm-us" : undefined}>
+            <li key={t.id} className={t === us ? "tm-us" : undefined} data-team={t.id}>
               <a className="tm-bl" href={href} onClick={go(href)}>
                 <TeamMark id={t.id} name={t.name} />
                 <span className="tm-bl__n" title={t.name}>
@@ -166,8 +186,9 @@ export function Board({
       </ul>
 
       <div className="tm-key">
-        <span>
-          loses more rounds {ramp([0.35, 0.42, 0.47])}50%{ramp([0.52, 0.57, 0.63])} wins more rounds
+        <span className="tm-key__s">
+          <span>loses more rounds {ramp([0.35, 0.42, 0.47])}</span>
+          <span>50%{ramp([0.52, 0.57, 0.63])} wins more rounds</span>
         </span>
         <span className="tm-key__d">
           <b>·</b> played once or twice, too few to judge
@@ -178,7 +199,10 @@ export function Board({
         {when ? <span>{when}</span> : null}
       </div>
       {hidden ? (
-        <button type="button" className="tm-few" onClick={onMore}>
+        <button type="button" className="tm-few" onClick={() => {
+            wantFocus.current = true;
+            onMore();
+          }}>
           Show {hidden} more {hidden === 1 ? "team" : "teams"} with fewer than {MIN_TEAM_MAPS} maps
         </button>
       ) : null}

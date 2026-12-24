@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import type { TeamIndex, TeamReport } from "./types";
 import { loadIndex, loadTeam, title, useGameAssets, useOwnNotes } from "./data";
 import { matchOfTeam, prepHome } from "./matchLink";
@@ -33,9 +34,10 @@ export default function App() {
   const [more, setMore] = useState(moreNow);
   const [query, setQuery] = useState("");
   const [team, setTeam] = useState<TeamReport | null>(null);
-  // What failed to load, for the screen it failed on; moving to another screen clears it.
-  const [failed, setFailed] = useState<{ what: "index" | "team"; hash: string; message: string } | null>(null);
-  const [tries, setTries] = useState(0);
+  // What failed to load: the list of teams, or one team's file. A new load of it, or another team, clears it.
+  const [failed, setFailed] = useState<{ what: "index"; message: string } | { what: "team"; id: string; message: string } | null>(null);
+  const [indexTries, setIndexTries] = useState(0);
+  const [teamTries, setTeamTries] = useState(0);
   const assets = useGameAssets();
   const prepAssets = usePrepAssets();
   const matches = useMatches();
@@ -55,26 +57,28 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
+    setFailed((f) => (f?.what === "index" ? null : f));
     loadIndex()
       .then((i) => alive && setIndex(i))
-      .catch((e: Error) => alive && setFailed({ what: "index", hash: window.location.hash, message: e.message }));
+      .catch((e: Error) => alive && setFailed({ what: "index", message: e.message }));
     return () => {
       alive = false;
     };
-  }, [tries]);
+  }, [indexTries]);
 
   useEffect(() => {
     if (!teamId) return;
     if (team?.team_id === teamId) return;
     setTeam(null);
+    setFailed((f) => (f?.what === "team" ? null : f));
     let alive = true;
     loadTeam(teamId)
       .then((t) => alive && setTeam(t))
-      .catch((e: Error) => alive && setFailed({ what: "team", hash: window.location.hash, message: e.message }));
+      .catch((e: Error) => alive && setFailed({ what: "team", id: teamId, message: e.message }));
     return () => {
       alive = false;
     };
-  }, [teamId, tries]);
+  }, [teamId, teamTries]);
 
   // Links in the page, Back and Forward, and an address typed by hand: read the address again.
   useEffect(() => {
@@ -105,37 +109,40 @@ export default function App() {
     if (drawn) stepShown(entryNow());
   });
 
-  const error = failed && failed.hash === hash ? failed : null;
-  const retry = () => {
-    setFailed(null);
-    setTries((n) => n + 1);
-  };
+  const error = failed && (failed.what === "index" || failed.id === teamId) ? failed : null;
+  /** Load again only what failed. */
+  const retry = () => (failed?.what === "index" ? setIndexTries((n) => n + 1) : setTeamTries((n) => n + 1));
   const onMore = () => {
     window.history.replaceState({ ...(window.history.state ?? {}), more: true }, "", window.location.href);
     setMore(true);
   };
-  /** A map tab: replaces the address (no new history entry), as before. */
-  const setMap = (m: string | null) => {
+  /** A map tab: replaces the address (no new history entry), as before. "Overview" is the team's page, a step of its own. */
+  const setMap = (m: string) => {
     if (!teamId) return;
-    replaceHash(m ? mapHref(teamId, m) : teamHref(teamId));
+    replaceHash(mapHref(teamId, m));
     setHash(window.location.hash);
   };
   const mapReport = team && team.team_id === teamId ? (team.maps.find((m) => m.map === map) ?? null) : null;
   const teamName = team ? (names.get(team.team_id) ?? team.name) : "";
   const art = matches.ready ? !!link : null;
-  const toBoard = () => navigate(boardHref(league ?? ""));
+  /** Move in the app: the search is cleared and drawn away first, so the screen's heading is there to take the focus. */
+  const go = (href: string) => {
+    flushSync(() => setQuery(""));
+    navigate(href);
+  };
+  const toBoard = () => go(boardHref(league ?? ""));
 
   return (
     <>
       <TopBar current="teams" prepHref={link ? prepHome(import.meta.env.BASE_URL) : null} onTeams={index ? toBoard : undefined}>
-        {index ? <SearchBox teams={all} query={query} onQuery={setQuery} /> : null}
+        {index ? <SearchBox teams={all} query={query} onQuery={setQuery} onOpen={go} /> : null}
         {index?.is_example ? (
           <span className="badge">
             Example data, not real results
           </span>
         ) : null}
       </TopBar>
-    <div className="app tm-page">
+    <div className={screen?.kind === "map" ? "app" : "app tm-page"}>
       {error ? (
         <div className="tm-fail" role="alert">
           <p className="error">
@@ -144,7 +151,7 @@ export default function App() {
           <button type="button" onClick={retry}>
             Try again
           </button>
-          {error.what === "team" && current ? (
+          {error.what === "team" && current && screen?.kind === "map" ? (
             <a className="tm-back" href={boardHref(current.category)} onClick={inPage(toBoard)}>
               ‹ All teams
             </a>
@@ -153,7 +160,7 @@ export default function App() {
       ) : null}
 
       {query.trim() && index ? (
-        <SearchResults teams={all} query={query} onDone={() => setQuery("")} />
+        <SearchResults teams={all} query={query} onOpen={go} />
       ) : screen?.kind === "board" ? (
         <Board teams={all} categories={index!.categories} league={screen.league} more={more} onMore={onMore} assets={prepAssets} art={art} />
       ) : screen?.kind === "team" && current ? (
@@ -161,6 +168,7 @@ export default function App() {
           t={current}
           all={all}
           report={team && team.team_id === current.id ? team : null}
+          failed={!!error}
           assets={prepAssets}
           art={art}
           prep={side ? { side: side.side, entry: side.entry, own: ownNotes } : null}
@@ -169,9 +177,9 @@ export default function App() {
         <main>
           <section className="team-head">
             <p className="crumbs">
-              <a className="linklike" href={boardHref(team.category)} onClick={inPage(toBoard)}>
+              <button className="linklike" onClick={toBoard}>
                 Teams
-              </a>{" "}
+              </button>{" "}
               / {team.category}
             </p>
             <h1 tabIndex={-1} data-step-heading>{teamName}</h1>
@@ -185,7 +193,7 @@ export default function App() {
           {link && side ? <TeamMatchCard list={link} entry={side.entry} map={mapReport ? mapReport.map : null} own={ownNotes} /> : null}
 
           <nav className="tabs" aria-label="Maps">
-            <button className={map === null ? "tab on" : "tab"} onClick={() => setMap(null)}>
+            <button className={map === null ? "tab on" : "tab"} onClick={() => teamId && go(teamHref(teamId))}>
               Overview
             </button>
             {team.maps.map((m) => (

@@ -4,9 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import type { TeamIndexEntry, TeamReport } from "../src/types.ts";
-import { bestAndWeakest, boardMaps, boardRows, compare, day, isLight, lineupLine, mapsSpan, ord, pct, rankOf, say, shade, span, squareLabel, teamOf, type Team } from "../src/teams/rules.ts";
+import { bestAndWeakest, boardMaps, boardRows, byWins, compare, day, isLight, lineupLine, mapsSpan, ord, pct, rankOf, say, shade, span, squareLabel, teamOf, type Team } from "../src/teams/rules.ts";
 import { displayNames, findTeams, fold, plainName } from "../src/teams/names.ts";
-import { habitsOf, lineupPlayers, readHabit, roleOf } from "../src/teams/habits.ts";
+import { currentName, habitsOf, lineupPlayers, readHabit, roleOf } from "../src/teams/habits.ts";
 import { boardHref, mapHref, readScreen, teamHref } from "../src/teams/route.ts";
 
 // A team from [map, games, wins, rounds won, rounds played] rows; attack and defense rounds as given.
@@ -33,7 +33,7 @@ function team(id: string, maps: [string, number, number, number, number][], o: P
 const league = (extra: Team[]) => [...Array.from({ length: 6 }, (_, i) => team(`p${i}`, [["lotus", 10, 5, 100, 200]])), ...extra];
 
 test("sentence: strong and weak maps, at most two each, weakest first", () => {
-  const t = team("a", [["lotus", 4, 3, 60, 100], ["haven", 5, 3, 56, 100], ["bind", 3, 2, 57, 100], ["split", 4, 1, 40, 100], ["pearl", 3, 1, 44, 100]]);
+  const t = team("a", [["lotus", 4, 3, 60, 100], ["haven", 5, 3, 56, 100], ["bind", 3, 2, 57, 100], ["split", 4, 1, 40, 100], ["pearl", 3, 1, 44, 100], ["icebox", 3, 1, 45, 100]]);
   assert.equal(say(t, league([t])), "Strong on Lotus and Bind, weak on Split and Pearl. About the same on attack and defense.");
 });
 
@@ -55,10 +55,34 @@ test("sentence: too few maps; a map under 3 games is never named", () => {
 
 test("sentence: the side against the league's average gap", () => {
   const maps: [string, number, number, number, number][] = [["lotus", 5, 3, 60, 100], ["haven", 5, 3, 40, 100]];
-  const d = team("d", maps, { atk: [45, 100], def: [55, 100] });
-  assert.ok(say(d, league([d])).endsWith("Better on defense than on attack."), say(d, league([d])));
-  const a = team("a", maps, { atk: [53, 100], def: [47, 100] });
-  assert.ok(say(a, league([a])).endsWith("Better on attack than on defense."), say(a, league([a])));
+  // A league that defends better: 45% on attack, 55% on defense (gap +10 points).
+  const defenders = Array.from({ length: 6 }, (_, i) => team(`q${i}`, [["lotus", 10, 5, 100, 200]], { atk: [45, 100], def: [55, 100] }));
+  const even = team("e", maps, { atk: [50, 100], def: [50, 100] });
+  assert.ok(say(even, [...defenders, even]).endsWith("Better on attack than on defense."), "even sides are better on attack than a league that defends better");
+  const same = team("s", maps, { atk: [45, 100], def: [56, 100] });
+  assert.ok(say(same, [...defenders, same]).endsWith("About the same on attack and defense."), say(same, [...defenders, same]));
+  const d = team("d", maps, { atk: [40, 100], def: [60, 100] });
+  assert.ok(say(d, [...defenders, d]).endsWith("Better on defense than on attack."), say(d, [...defenders, d]));
+  // Fewer than 5 teams of 10 maps in its league: compared with every such team (here the defenders of another league).
+  const lonely = Array.from({ length: 2 }, (_, i) => team(`l${i}`, [["lotus", 10, 5, 100, 200]], { cat: "Other", atk: [60, 100], def: [40, 100] }));
+  const o = team("o", maps, { cat: "Other", atk: [50, 100], def: [50, 100] });
+  const all = [...defenders, ...lonely, o];
+  assert.ok(say(o, all).endsWith("About the same on attack and defense."), say(o, all));
+  assert.ok(!say(o, [...lonely, o]).endsWith("defense."), "with its own few peers it would differ: the fallback is used");
+});
+
+test("sentence: no side sentence without anyone to compare with or without rounds", () => {
+  const maps: [string, number, number, number, number][] = [["lotus", 5, 3, 60, 100], ["haven", 5, 3, 40, 100]];
+  const alone = team("a", maps, { n: 6 });
+  assert.equal(say(alone, [alone]), "Strong on Lotus, weak on Haven.");
+  const noRounds = team("r", maps, { atk: [0, 0], def: [0, 0] });
+  assert.equal(say(noRounds, league([noRounds])), "Strong on Lotus, weak on Haven.");
+});
+
+test("byWins: share of maps won, a team without maps last", () => {
+  const z = team("z", [], { n: 0, w: 0 });
+  const w = team("w", [["lotus", 2, 1, 1, 2]]);
+  assert.deepEqual([z, w].sort(byWins).map((t) => t.id), ["w", "z"]);
 });
 
 test("best and weakest from two maps with 3 or more games", () => {
@@ -80,9 +104,13 @@ test("board: our team first, then share of maps won, then more maps; small teams
   const b = boardRows(ts, "VCT Americas", false);
   assert.deepEqual(b.rows.map((t) => t.id), ["79", "3", "2", "1"]);
   assert.equal(b.hidden, 1);
-  assert.deepEqual(boardRows(ts, "VCT Americas", true).rows.map((t) => t.id), ["79", "4", "3", "2", "1"]);
+  const more = boardRows([...ts, team("8", [["lotus", 2, 2, 30, 40]])], "VCT Americas", true);
+  assert.deepEqual(more.rows.map((t) => t.id), ["79", "3", "2", "1", "4", "8"], "the button adds the small teams at the end, by share of maps won");
+  assert.equal(more.firstMore, 4);
+  assert.equal(b.firstMore, -1);
+  assert.deepEqual(boardMaps(ts, "VCT Americas"), boardMaps(ts, "VCT Americas"));
   const small = [team("5", [["bind", 4, 1, 10, 20]], { cat: "Other" }), team("6", [["bind", 3, 2, 10, 20]], { cat: "Other" })];
-  assert.deepEqual(boardRows(small, "Other", false), { rows: [small[1], small[0]], hidden: 0 }, "a league without a team of 10 maps shows all");
+  assert.deepEqual(boardRows(small, "Other", false), { rows: [small[1], small[0]], hidden: 0, firstMore: -1 }, "a league without a team of 10 maps shows all");
 });
 
 test("board columns: the league's maps, most played first", () => {
@@ -196,16 +224,44 @@ test("habits: the lineup's players, 8 rounds, 3 games, best rate first, five row
   const tend = (id: string, p: string, n: number, of: number, games: number, kind: "utility" | "site" = "utility") => ({ id, kind, side: "attack" as const, text: `${p} (Omen) uses Dark Cover from A in the first 20 s`, n, of, n_games: games, of_games: games, player_name: p, agent: "omen" });
   const r = {
     maps: [
-      { map: "lotus", players: [{ player_id: "1", name: "Ann", agents: [{ agent: "omen", n_games: 4 }] }, { player_id: "2", name: "Bo", agents: [{ agent: "jett", n_games: 4 }] }], tendencies: [tend("a", "Ann", 6, 10, 3), tend("b", "Ann", 7, 7, 3), tend("c", "Cy", 9, 10, 3), tend("d", "Ann", 9, 10, 2), tend("e", "Ann", 9, 10, 3, "site")] },
-      { map: "bind", players: [{ player_id: "1", name: "Ann2", agents: [{ agent: "viper", n_games: 5 }] }], tendencies: [tend("f", "Ann2", 8, 10, 4), tend("g", "Bo", 5, 10, 3)] },
+      {
+        map: "lotus",
+        players: [{ player_id: "1", name: "Ann", agents: [{ agent: "omen", n_games: 4 }] }, { player_id: "2", name: "Bo", agents: [{ agent: "jett", n_games: 4 }] }],
+        tendencies: [tend("a", "Ann", 6, 10, 3), tend("b", "Ann", 7, 7, 3), tend("c", "Cy", 9, 10, 3), tend("d", "Ann", 9, 10, 2), tend("e", "Ann", 9, 10, 3, "site"), tend("h", "Bo", 7, 10, 3), tend("i", "Bo", 6, 9, 5)],
+      },
+      { map: "bind", players: [{ player_id: "1", name: "Ann2", agents: [{ agent: "viper", n_games: 5 }] }], tendencies: [tend("f", "Ann2", 8, 10, 4), tend("g", "Bo", 5, 10, 3), tend("j", "Ann2", 4, 10, 3)] },
     ],
   } as unknown as TeamReport;
   const players = lineupPlayers(r.maps, ["2", "1"]);
-  assert.deepEqual(players.map((p) => [p.id, p.names, p.n]), [["1", ["Ann", "Ann2"], 9], ["2", ["Bo"], 4]]);
-  assert.deepEqual(habitsOf(r, new Set(players.flatMap((p) => p.names))).map((h) => `${h.map}:${h.id}`), ["bind:f", "lotus:a", "bind:g"]);
+  assert.deepEqual(players.map((p) => [p.id, p.name, p.names, p.n]), [["1", "Ann", ["Ann", "Ann2"], 9], ["2", "Bo", ["Bo"], 4]]);
+  const hs = habitsOf(r, new Set(players.flatMap((p) => p.names)));
+  assert.deepEqual(hs.map((h) => `${h.map}:${h.id}`), ["bind:f", "lotus:h", "lotus:i", "lotus:a", "bind:g"], "six qualify, five rows");
   assert.equal(roleOf(players[0], { omen: "Controller", viper: "Controller" }), "Controller");
   assert.equal(roleOf({ ...players[0], agents: [{ agent: "omen", n: 5 }, { agent: "jett", n: 4 }] }, { omen: "Controller", jett: "Duelist" }), "Controller, duelist");
   assert.equal(roleOf(players[0], {}), null);
+});
+
+test("players: the name of the last game is shown, habits under an older name are still theirs", () => {
+  const r = { maps: [{ map: "lotus", players: [{ player_id: "1", name: "oldname", agents: [{ agent: "omen", n_games: 4 }] }], tendencies: [] }] } as unknown as TeamReport;
+  const players = lineupPlayers(r.maps, ["1"], ["Newname"]);
+  assert.deepEqual(players.map((p) => [p.name, p.names]), [["Newname", ["Newname", "oldname"]]]);
+  assert.equal(currentName(players, "oldname"), "Newname");
+  assert.equal(currentName(players, "someone"), "someone");
+});
+
+test("habit text: an agent in brackets is never taken from a bracketed player name", () => {
+  assert.deepEqual(readHabit("A (B) c (Omen) uses Dark Cover from B Main in the first 20 s"), { player: "A (B) c", agent: "Omen", ability: "Dark Cover", area: "B Main", when: "first 20 s" });
+});
+
+test("names: no two teams of one league show the same name in the committed index", () => {
+  const index = JSON.parse(readFileSync(new URL("index.json", DATA), "utf8")) as { teams: TeamIndexEntry[] };
+  const names = displayNames(index.teams);
+  const seen = new Map<string, string>();
+  for (const t of index.teams) {
+    const k = `${t.category}|${names.get(t.team_id)}`;
+    assert.ok(!seen.has(k), `${t.category}: teams ${seen.get(k)} and ${t.team_id} both show "${names.get(t.team_id)}"`);
+    seen.set(k, t.team_id);
+  }
 });
 
 test("address: board, team and map; unknown ones give the nearest screen", () => {

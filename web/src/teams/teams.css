@@ -38,7 +38,8 @@
 .tm-bteam:hover { background: var(--surface-2); }
 .tm-logo { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex: none; }
 i.tm-logo { display: grid; place-items: center; background: var(--surface-2); font-style: normal; font-size: 13px; color: var(--text-2); font-weight: 600; }
-.tm-bteam > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name takes two lines of the 44 px row, so a team's year is never cut off; "…" only after the second line. */
+.tm-bteam > span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.2; overflow-wrap: anywhere; }
 .tm-brec { text-align: center; font-size: 13.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tm-board .tm-brec { text-align: center; }
 .tm-sq { display: grid; place-items: center; height: 44px; border-radius: 4px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; }
@@ -53,16 +54,21 @@ a.tm-sq:hover { outline: 2px solid #fff; outline-offset: -1px; }
 .tm-board tr.tm-us > * { padding-bottom: 9px; } .tm-board tr.tm-us .tm-bteam { background: var(--surface-2); }
 .tm-key { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--text-2); }
 .tm-key__ramp { display: inline-flex; vertical-align: -3px; margin: 0 6px; } .tm-key__ramp i { width: 24px; height: 14px; display: block; }
+.tm-key__s { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0; } .tm-key__s > span { white-space: nowrap; }
 .tm-key__d b { font-size: 20px; line-height: 0; vertical-align: -3px; margin-right: 4px; }
 .tm-blist { display: none; }
-@media (max-width: 900px) {
+/* 13 maps: from 1024 to 1100 px the map names are a little smaller so each fits its column. */
+@media (min-width: 1024px) and (max-width: 1100px) { .tm-bmap { font-size: 11.5px; } }
+/* Up to 1023 px the list takes the table's place (in two columns from 700 px on); it opens teams only. */
+@media (max-width: 1023px) {
+  .tm-sqhint { display: none; }
   .tm-board { display: none; } .tm-key__d { display: none; }
   .tm-blist { display: block; list-style: none; margin: 0; padding: 0; }
   .tm-blist li + li { border-top: 1px solid var(--gridline); }
   .tm-blist li.tm-us { background: var(--surface-2); border-radius: 10px; padding: 0 8px; margin: 0 -8px 6px; } .tm-blist li.tm-us + li { border-top: 0; }
   .tm-bl { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 7px 11px; align-items: center; padding: 10px 0; text-decoration: none; }
   .tm-bl .tm-logo { border-radius: 8px; }
-  .tm-bl__n { font-weight: 700; font-size: 16.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tm-bl__n { font-weight: 700; font-size: 16.5px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.2; overflow-wrap: anywhere; }
   .tm-bl__two { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .tm-bl__m { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 5px 6px 5px 9px; border-radius: 8px; overflow: hidden; font-size: 14px; line-height: 1.25; background: var(--surface-2); min-height: 48px; }
   .tm-bl__m > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .tm-bl__m::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to right, #0b0d11e6 35%, #0b0d1190); }
@@ -165,3 +171,9 @@ a.tm-sq:hover { outline: 2px solid #fff; outline-offset: -1px; }
   .tm-hits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .tm-page * { transition: none !important; } }
+@media (min-width: 700px) and (max-width: 1023px) {
+  .tm-blist { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; }
+  .tm-blist li.tm-us { grid-column: 1 / -1; }
+  .tm-blist li + li { border-top: 0; } .tm-blist li { border-bottom: 1px solid var(--gridline); } .tm-blist li.tm-us { border-bottom: 0; }
+}
+@media (max-width: 699px) { .tm-key__ramp { margin: 0 4px; } .tm-key__ramp i { width: 16px; height: 12px; } }

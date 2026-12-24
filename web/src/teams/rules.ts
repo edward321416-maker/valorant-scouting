@@ -43,7 +43,7 @@ export interface Team {
   defense: Count;
   pistol: Count;
   maps: TeamMap[];
-  lineup: { date: string; player_ids: string[]; n_games: number } | null;
+  lineup: { date: string; player_ids: string[]; names?: string[]; n_games: number } | null;
 }
 
 const none = (): Count => ({ played: 0, won: 0 });
@@ -92,27 +92,35 @@ export function say(t: Team, all: readonly Team[]): string {
   const b = weak.length ? `weak on ${words(weak)}` : "no clearly weak map";
   const peers = peersOf(t, all);
   const p = peers.length >= MIN_PEERS ? peers : all.filter((x) => x.n >= MIN_TEAM_MAPS);
-  const avg = (f: (x: Team) => Count) => p.reduce((q, x) => q + f(x).won, 0) / p.reduce((q, x) => q + f(x).played, 0);
-  const d = t.defense.won / t.defense.played - avg((x) => x.defense) - (t.attack.won / t.attack.played - avg((x) => x.attack));
-  const side = d >= SIDE_GAP ? "Better on defense than on attack." : d <= -SIDE_GAP ? "Better on attack than on defense." : "About the same on attack and defense.";
-  return strong.length || weak.length ? `${a}, ${b}. ${side}` : `Close to even on every map. ${side}`;
+  const sum = (f: (x: Team) => Count): Count => ({ played: p.reduce((q, x) => q + f(x).played, 0), won: p.reduce((q, x) => q + f(x).won, 0) });
+  const lAtk = sum((x) => x.attack);
+  const lDef = sum((x) => x.defense);
+  // Nothing to compare with, or no rounds recorded: no side sentence rather than "About the same" from 0 of 0.
+  const known = p.length > 0 && t.attack.played > 0 && t.defense.played > 0 && lAtk.played > 0 && lDef.played > 0;
+  const d = known ? share(t.defense) - share(lDef) - (share(t.attack) - share(lAtk)) : 0;
+  const side = !known ? "" : d >= SIDE_GAP ? " Better on defense than on attack." : d <= -SIDE_GAP ? " Better on attack than on defense." : " About the same on attack and defense.";
+  return strong.length || weak.length ? `${a}, ${b}.${side}` : `Close to even on every map.${side}`;
 }
 
 // ---- the board
 
 /** Most maps won (as a share) first, then more maps. */
-export const byWins = (a: Team, b: Team) => b.w / b.n - a.w / a.n || b.n - a.n;
+export const byWins = (a: Team, b: Team) => share({ played: b.n, won: b.w }) - share({ played: a.n, won: a.w }) || b.n - a.n;
 
 /**
- * The board's rows for a league: our team first, then by share of maps won. Only teams with MIN_TEAM_MAPS or more maps
- * unless `more`; a league without such a team shows all. `hidden`: how many the button would add.
+ * The board's rows for a league: our team first, then the teams with MIN_TEAM_MAPS or more maps, then (with `more`)
+ * the others, each group by share of maps won. A league without a team of MIN_TEAM_MAPS maps shows all. `hidden`: how
+ * many the button would add; `firstMore`: the index of the first row it added (-1 when none).
  */
-export function boardRows(all: readonly Team[], league: string, more: boolean): { rows: Team[]; hidden: number } {
+export function boardRows(all: readonly Team[], league: string, more: boolean): { rows: Team[]; hidden: number; firstMore: number } {
   const teams = all.filter((t) => t.category === league).sort(byWins);
   const big = teams.filter((t) => t.n >= MIN_TEAM_MAPS);
-  const base = big.length && !more ? big : teams;
+  const small = teams.filter((t) => t.n < MIN_TEAM_MAPS);
+  const base = !big.length ? small : more ? [...big, ...small] : big;
   const us = base.find((t) => OUR_TEAMS.has(t.id));
-  return { rows: us ? [us, ...base.filter((t) => t !== us)] : base, hidden: teams.length - base.length };
+  const rows = us ? [us, ...base.filter((t) => t !== us)] : base;
+  const firstMore = big.length && more && small.length ? rows.findIndex((t) => t.n < MIN_TEAM_MAPS && t !== us) : -1;
+  return { rows, hidden: teams.length - base.length, firstMore };
 }
 
 /** The board's columns: the maps of all the league's teams, most played first (a tie in the order of the rows). */

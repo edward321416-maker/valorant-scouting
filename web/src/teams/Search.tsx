@@ -1,11 +1,12 @@
 // The search of the top bar: teams of every league while typing. Enter opens the first hit, Escape clears.
-import { inPage, navigate } from "../prep/nav";
+import { inPage } from "../prep/nav";
 import { findTeams, leagueShort } from "./names";
 import { TeamMark } from "./parts";
 import { teamHref } from "./route";
 import type { Team } from "./rules";
 
-export function SearchBox({ teams, query, onQuery }: { teams: readonly Team[]; query: string; onQuery: (q: string) => void }) {
+/** `onOpen`: clears the search and moves to the address (App's go). */
+export function SearchBox({ teams, query, onQuery, onOpen }: { teams: readonly Team[]; query: string; onQuery: (q: string) => void; onOpen: (href: string) => void }) {
   return (
     <label className="tm-find">
       <input
@@ -22,8 +23,7 @@ export function SearchBox({ teams, query, onQuery }: { teams: readonly Team[]; q
             const first = findTeams(teams, query)[0];
             if (first) {
               e.preventDefault();
-              onQuery("");
-              navigate(teamHref(first.id));
+              onOpen(teamHref(first.id));
             }
           }
         }}
@@ -32,7 +32,7 @@ export function SearchBox({ teams, query, onQuery }: { teams: readonly Team[]; q
   );
 }
 
-export function SearchResults({ teams, query, onDone }: { teams: readonly Team[]; query: string; onDone: () => void }) {
+export function SearchResults({ teams, query, onOpen }: { teams: readonly Team[]; query: string; onOpen: (href: string) => void }) {
   const hits = findTeams(teams, query);
   const q = query.trim();
   return (
@@ -51,10 +51,7 @@ export function SearchResults({ teams, query, onDone }: { teams: readonly Team[]
               <a
                 className="tm-hit"
                 href={href}
-                onClick={inPage(() => {
-                  onDone();
-                  navigate(href);
-                })}
+                onClick={inPage(() => onOpen(href))}
               >
                 <TeamMark id={t.id} name={t.name} small />
                 <span>{t.name}</span>
