@@ -28,7 +28,7 @@ and the pipeline fills in real numbers in the same format.
 
 | File | Written by | Used by | What it holds | Status |
 |---|---|---|---|---|
-| `index.json` | `pipeline/build_web_snapshots.mjs` | `web/` team list and picker | every team, its league category and headline numbers | proposed, generated from GRID |
+| `index.json` | `pipeline/build_web_snapshots.mjs`, or `pipeline/build_team_index.mjs` from the committed team files | `web/` board, team pages and search | every team, its league category, headline numbers, map totals and last lineup (schema 3) | proposed, generated from GRID |
 | `teams/<team_id>.json` | `pipeline/build_web_snapshots.mjs` | `web/` overview and map screens | one team: map pool, comps, plants, utility heatmaps and timing, repeated patterns | proposed, generated from GRID |
 
 ## Proposed files (schema_version 2, to agree in #3)
@@ -38,22 +38,43 @@ The TypeScript types the app uses are in `web/src/types.ts`.
 
 ### `index.json`
 
-- **Purpose:** the team list (grouped by league) and the opponent picker.
-- **Size estimate:** one row per team, about 40 KB.
+- **Purpose:** the board (every league's teams by map), each team page's comparison with its league, and the search.
+- **Size estimate:** one line per team, about 150 KB.
+- **Schema 3** (2026-12-24, issue #27) adds `first_played`, `rounds`, `pistol`, `maps` and `lineup`; the fields of
+  schema 2 are unchanged. The rules are in `pipeline/team_index.mjs`, shared by both scripts that write the file.
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "is_example": false,
-  "generated_at": "2026-12-21T00:00:00Z",
+  "generated_at": "2026-12-24T00:00:00Z",
   "categories": ["VCT Americas", "Masters Toronto", "Game Changers NA", "..."],
-  "teams": [{
-    "team_id": "<grid team id>", "name": "<team name>",
-    "category": "VCT Americas", "leagues": ["VCT Americas", "Masters Toronto"],
-    "n_games": 45, "n_wins": 23, "top_maps": ["lotus", "haven", "pearl"], "last_played": "2025-08-30"
-  }]
+  "teams": [
+    {"team_id": "<grid team id>", "name": "<team name>",
+     "category": "VCT Americas", "leagues": ["VCT Americas", "Masters Toronto"],
+     "n_games": 45, "n_wins": 23, "top_maps": ["lotus", "haven", "pearl"], "last_played": "2025-08-30",
+     "first_played": "2025-01-18",
+     "rounds": {"attack": {"played": 500, "won": 251}, "defense": {"played": 480, "won": 252}},
+     "pistol": {"played": 90, "won": 47},
+     "maps": [{"map": "lotus", "n_games": 11, "n_wins": 6, "rounds": {"played": 240, "won": 125}}],
+     "lineup": {"date": "2025-08-31", "player_ids": ["<id>", "<id>", "<id>", "<id>", "<id>"], "n_games": 27}}
+  ]
 }
 ```
+
+The file has its head as before and then one team per line.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `team_id`, `name`, `category`, `leagues`, `n_games`, `top_maps`, `last_played` | | as in the team file (`date_range.to` is `last_played`) |
+| `n_wins` | integer | maps won: the sum of the team file's `maps[].n_wins` |
+| `first_played` | string | the team file's `date_range.from` |
+| `rounds.attack/defense.played/won`, `pistol.played/won` | integer | sums over the team file's maps |
+| `maps[]` | `{map, n_games, n_wins, rounds{played, won}}` | per map, in the team file's order (most played first); `rounds` is attack and defense together |
+| `lineup` | `{date, player_ids[], n_games}` or null | the players of the team's last valid map (latest `started_at`, then `game_number`; valid games and players as in the team files: `session_valid`, not `inactive`), in the roster's order, and on how many of the team's maps exactly these players played together. Every player is in the team file's `maps[].players` |
+
+`pipeline/tests/team_index.test.mjs` checks that the committed `index.json` agrees with every committed team file and
+says which command rebuilds it.
 
 The league of a series comes from its `event` in `series.csv`: `VCT Americas`, `Masters Toronto`, or
 `Game Changers <NA | Brazil | LATAM | EMEA | Asia-Pacific | Championship>` (Asia-Pacific = SEA, JPN, KR,
@@ -166,3 +187,4 @@ Copy this block for each file.
 | 2026-12-23 | Team files schema 3: `maps[].setup_utility[]`, `tendencies[].n_games` / `of_games`, patterns beyond the 12 seen in 3 or more games. Only additions: readers of schema 2 are unaffected. `index.json` stays schema 2 | issue #16 |
 | 2026-12-23 | Set-up table replaces the movement and single-device lists (Shear and Poison Cloud are single devices, Razorvine has two); `locateCast()` fix; inactive roster rows left out of lineups and players | issue #16 |
 | 2026-12-23 | Rendezvous, Barrier Mesh and Barrier Orb leave the set-up table; second check on the share of rounds cast before the barrier drop | issue #16 |
+| 2026-12-24 | `index.json` schema 3: `first_played`, `rounds`, `pistol`, `maps[]` and `lineup`, from the committed team files (`pipeline/build_team_index.mjs`) and two GRID tables. Only additions; team files unchanged | issue #27 |

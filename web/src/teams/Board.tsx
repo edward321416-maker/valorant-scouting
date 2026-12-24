@@ -114,7 +114,7 @@ export function Board({
                 <th scope="row">
                   <a className="tm-bteam" href={href} onClick={go(href)}>
                     <TeamMark id={t.id} name={t.name} />
-                    <span>{t.name}</span>
+                    <span title={t.name}>{t.name}</span>
                   </a>
                 </th>
                 <td className="tm-brec">
@@ -147,7 +147,9 @@ export function Board({
             <li key={t.id} className={t === us ? "tm-us" : undefined}>
               <a className="tm-bl" href={href} onClick={go(href)}>
                 <TeamMark id={t.id} name={t.name} />
-                <span className="tm-bl__n">{t.name}</span>
+                <span className="tm-bl__n" title={t.name}>
+                  {t.name}
+                </span>
                 <span className="tm-brec">
                   {t.w}–{t.n - t.w}
                 </span>

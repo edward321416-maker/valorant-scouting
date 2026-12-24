@@ -44,8 +44,8 @@ inside) gets one warning in the log that says what to point it at.
 - `npm run build` never copies match data or map pictures into `dist/`: the data server runs only in dev, and
   `web/public/` holds team snapshots only (`tests/buildConfig.test.ts` checks both and the served paths). Map art is
   Riot's, so no picture file is in the repository.
-- With the data, the team list gets a "Match prep" card that opens the opponents. Each opponent's page gets a slim card
-  that opens its own match (on a map tab, that map when the match has it); Cloud9's page leads to the opponents.
+- With the data, an opponent's team page has a button to its match, and its map page a slim card that opens its own
+  match (on that map when the match has it); Cloud9's pages lead to the opponents.
 
 The data files come from the pipeline (run from the repository root, needs the GRID data and Node 24+):
 
@@ -56,13 +56,20 @@ node pipeline/build_web_snapshots.mjs
 ## Screens
 
 Every coach screen has the same bar on top: Opponent Scout, `Teams`, `Match prep` (in the team app only when there is
-match data). A player's page, their link page and the printed sheet have no bar.
+match data), and in the team app the search. A player's page, their link page and the printed sheet have no bar.
 
-- **Teams:** every team in the dataset, grouped by the league it plays most (VCT Americas, Masters Toronto,
-  Game Changers NA / Brazil / LATAM / EMEA / Asia-Pacific / Championship), with search and a minimum-games filter.
-- **Overview:** the opponent's map pool (games, map wins, attack/defense round wins, pistols, most played comp)
-  and the strongest repeated habits across all maps.
-- **Map:** stat tiles, expected compositions, where and when they plant, repeated patterns, and a utility panel
+- **Teams, the board** (`src/teams/Board.tsx`): who is strong on which map? One league's teams (rows) against its maps
+  (columns, most played first), each square the share of rounds the team won on that map. Our team first (Cloud9 79,
+  Cloud9 GC 3429), then by share of maps won, then by more maps. Leagues are buttons (`#league=<category>`, VCT
+  Americas without one). A team's name opens its page, a square that team's map. At 900 px and below a list with each
+  team's best and weakest map takes the table's place.
+- **A team's page** (`src/teams/TeamPage.tsx`): how does this team play? One sentence, the comparison with its league
+  (maps won, attack, defense, pistols), its maps strongest first, its last lineup with their agents, and the utility
+  habits of those five players. On an opponent of match prep a button opens its match ("Prepare Cloud9 vs NRG"); on
+  Cloud9's own page "Choose an opponent".
+- **Search** in the top bar, on every team screen: teams of all leagues while typing, case and accents ignored, the
+  league next to each hit; Enter opens the first, Escape clears.
+- **Map** (`#team=<id>&map=<map>`, unchanged): stat tiles, expected compositions, where and when they plant, repeated patterns, and a utility panel
   (caster-position heatmap on the minimap plus a round-time histogram, filtered by side, player and ability).
 - **Match prep**, in three steps (`src/prep/route.ts`):
   1. **Opponents** (`prep.html`): one card per team Cloud9 met in VCT Americas 2025, its latest match, with the game's team art.
@@ -85,7 +92,31 @@ match data). A player's page, their link page and the printed sheet have no bar.
   Recordings: `src/prep/recordings.ts` links the official broadcasts of the 74 matches behind the habits of all nine
   opponents; a coach can add or change one per match.
 
-The selected team and map live in the URL hash (`#team=<id>&map=<name>`), so a view can be bookmarked.
+The screen lives in the URL hash (`#league=<category>`, `#team=<id>`, `#team=<id>&map=<name>`; `src/teams/route.ts`),
+so a view can be bookmarked. An unknown league opens VCT Americas, an unknown team the board, an unknown map the team's
+page. Opening a league, a team or a map is one entry of the browser's history (`src/prep/nav.ts`, the same as match
+prep): Back shows the board as it was left (league, "Show more", scroll position); a team or map page starts at its
+top; the map tabs replace the address.
+
+### What the Teams screens claim, and when
+
+The thresholds are in `src/teams/rules.ts` and `src/teams/habits.ts` (tests in `tests/teams.test.ts`):
+
+| Rule | Value |
+|---|---|
+| A map with fewer games is "too few to judge": a dot on the board, a grey card, never named strong, weak, best or weakest | 3 games (`FEW_GAMES`) |
+| A team with fewer maps is behind "Show more" on the board and is not ranked against its league | 10 maps (`MIN_TEAM_MAPS`) |
+| Square colour: six steps by the number on the square, light from 50 up (49 is always dark) | 40, 45, 50, 55, 60 |
+| Best and weakest map (team page and phone list): from two maps of 3 or more games on | |
+| Sentence: a strong map wins 55% or more of its rounds, a weak one 45% or less, at most two of each; with fewer than two maps of 3 games "too few" | `STRONG`, `WEAK` |
+| Sentence: better on defense (attack) when the team's defense minus attack rate is 3 points above (below) the league's; the league is its teams with 10 or more maps, or every such team when it has fewer than 5 | `SIDE_GAP`, `MIN_PEERS` |
+| Comparison: the league's teams with 10 or more maps; ties share a rank; a team below that is shown without a rank; with nobody to compare with, the four numbers without the strips | |
+| Players: the five of the last valid map (`index.json` `lineup`), agents and counts for this team only | |
+| What they repeat: utility habits of these players, 8 or more rounds, seen in 3 or more games, best rate first, five rows | `HABIT_*` |
+
+`tests/browser/teams-screens.check.js` opens every league and all 160 teams at 1440x900, 1024x768 and 390x844 (about
+75 seconds): console errors, "undefined" or "NaN", sideways scrolling, pictures that did not load, cut text, and that
+every link of the board opens a map that exists. Run it with and without `PREP_DATA_DIR`.
 
 ## Data
 
