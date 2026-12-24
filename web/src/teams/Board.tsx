@@ -196,7 +196,7 @@ export function Board({
           <b>·</b> played once or twice, too few to judge
         </span>
         <span>
-          Next to the name: maps won and lost{us ? `. ${us.name} stays on top, the others by map wins` : ""}
+          Next to the name: maps won and lost{us ? `. ${us.name} stays on top, the others by share of maps won` : ""}
         </span>
         {when ? <span>{when}</span> : null}
       </div>

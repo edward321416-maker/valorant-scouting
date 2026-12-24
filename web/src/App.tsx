@@ -110,10 +110,10 @@ export default function App() {
   });
 
   const error = failed && (failed.what === "index" || failed.id === teamId) ? failed : null;
-  /** Load again only what failed. */
   // During a search only the results show. The map page keeps main's look (plain "app") only when it is drawn itself.
   const searching = !!(query.trim() && index);
   const mapDrawn = !searching && !error && screen?.kind === "map" && !!team && team.team_id === teamId;
+  /** Load again only what failed. */
   const retry = () => (failed?.what === "index" ? setIndexTries((n) => n + 1) : setTeamTries((n) => n + 1));
   const onMore = () => {
     window.history.replaceState({ ...(window.history.state ?? {}), more: true }, "", window.location.href);
