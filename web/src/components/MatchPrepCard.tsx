@@ -3,22 +3,6 @@ import { dayOf, lineupNote, listLine, matchHref, prepHome, stageWords, teamLine 
 
 const BASE = import.meta.env.BASE_URL;
 
-/** On the team list, above "Teams": what match prep does, and the way to its first step (the opponents). */
-export function NextMatchCard({ list }: { list: MatchEntry[] }) {
-  return (
-    <section className="card next-match" aria-label="Match prep">
-      <div className="next-match__text">
-        <p className="muted small">Match prep</p>
-        <h2>Prepare for a match</h2>
-        <p className="muted">{listLine(list)}</p>
-      </div>
-      <a className="cta" href={prepHome(BASE)}>
-        Choose an opponent
-      </a>
-    </section>
-  );
-}
-
 /**
  * On the page of a team in match prep. An opponent's page leads to its own match (on a map tab to that map, if the
  * match has it); the scouting team's own page leads to the opponents.

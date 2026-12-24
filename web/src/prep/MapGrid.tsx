@@ -1,9 +1,10 @@
 // Match prep, step 2: which map? Every map of the pool as a picture, in the order of the plan. And, on a map's page,
 // the same maps as a strip on top, so the coach can move between maps without going back. Every card is a real link.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
+import { MapArt } from "../components/MapArt";
 import type { PrepAssets } from "./assets";
 import type { PrepData, PrepMap } from "./model";
-import { fileUrl, isThin, leftOutNote, mapName, pctOf } from "./model";
+import { isThin, leftOutNote, mapName, pctOf } from "./model";
 import { inPage } from "./nav";
 import { pickLine, planOrder } from "./plan";
 
@@ -23,14 +24,6 @@ function Bar({ who, t, tone }: { who: string; t: PrepMap["us"]; tone: string }) 
       </span>
     </span>
   );
-}
-
-/** The map's picture: the small copy next to the data (prep-data/art), else the game's full picture, else none. */
-function MapArt({ map, assets, className }: { map: string; assets: PrepAssets | null; className: string }) {
-  const [tries, setTries] = useState(0);
-  const src = tries === 0 ? fileUrl(`art/${map}.webp`) : tries === 1 ? (assets?.maps[map]?.splash ?? null) : null;
-  if (!src) return null;
-  return <img className={className} src={src} alt="" loading="lazy" decoding="async" onError={() => setTries(tries + 1)} />;
 }
 
 export function MapGrid({

@@ -15,6 +15,6 @@ test("the top bar's class names are its own", () => {
   const own = classesOf("components/TopBar.tsx");
   assert.ok(own.size >= 5, [...own].join(" "));
   const others = readdirSync(src, { recursive: true }).map((f) => String(f).replace(/\\/g, "/")).filter((f) => f.endsWith(".tsx") && f !== "components/TopBar.tsx");
-  assert.ok(others.includes("components/Overview.tsx"));
+  assert.ok(others.includes("components/MapSections.tsx"));
   for (const f of others) for (const c of classesOf(f)) assert.ok(!own.has(c), `${f} also uses the top bar's class "${c}"`);
 });
