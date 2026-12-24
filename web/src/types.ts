@@ -11,6 +11,12 @@ export interface TeamIndexEntry {
   n_wins: number;
   top_maps: string[];
   last_played: string;
+  // Schema 3 (pipeline/team_index.mjs): sums over the team file's maps, and the last lineup.
+  first_played?: string;
+  rounds?: Record<Side, { played: number; won: number }>;
+  pistol?: { played: number; won: number };
+  maps?: { map: string; n_games: number; n_wins: number; rounds: { played: number; won: number } }[];
+  lineup?: { date: string; player_ids: string[]; n_games: number } | null;
 }
 
 export interface TeamIndex {

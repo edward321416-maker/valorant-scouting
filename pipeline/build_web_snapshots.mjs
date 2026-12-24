@@ -20,6 +20,7 @@ import { createZstdDecompress } from "node:zlib";
 import { locateCast, roundStart } from "./reminders/io.mjs";
 import { setupShareProblems, setupTableProblems } from "./reminders/setup_rules.mjs";
 import { capTendencies, compGames, eligibleRounds, plantGames, setupUtilityRows, utilityGames } from "./snapshot_patterns.mjs";
+import { CATEGORY_ORDER, buildIndex, indexEntry, indexText, lastLineup } from "./team_index.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(REPO_ROOT, "pipeline", "cache", "series");
@@ -279,17 +280,6 @@ function leagueOf(event) {
   return `Game Changers ${region ?? "Asia-Pacific"}`;
 }
 const INTERNATIONAL = new Set(["Masters Toronto", "Game Changers Championship"]);
-const CATEGORY_ORDER = [
-  "VCT Americas",
-  "Masters Toronto",
-  "Game Changers NA",
-  "Game Changers Brazil",
-  "Game Changers LATAM",
-  "Game Changers EMEA",
-  "Game Changers Asia-Pacific",
-  "Game Changers Championship",
-  "Other",
-];
 
 const WINDOWS = [
   [0, 20, "in the first 20 s"],
@@ -714,35 +704,10 @@ async function main() {
     totalBytes += json.length;
     if (json.length > 900_000) console.warn(`  ${team.name}: ${Math.round(json.length / 1024)} KB, close to the 1 MB limit`);
     await writeFile(join(OUT, "teams", `${team.team_id}.json`), json);
-    index.push({
-      team_id: team.team_id,
-      name: team.name,
-      category,
-      leagues,
-      n_games: tg.length,
-      n_wins: tg.filter((g) => g.winner_team_id === team.team_id).length,
-      top_maps: maps.slice(0, 3).map((m) => m.map),
-      last_played: dates.at(-1).slice(0, 10),
-    });
+    index.push(indexEntry(report, lastLineup(team.team_id, games, rosters)));
   }
 
-  index.sort(
-    (a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || b.n_games - a.n_games,
-  );
-  await writeFile(
-    join(OUT, "index.json"),
-    JSON.stringify(
-      {
-        schema_version: 2,
-        is_example: false,
-        generated_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-        categories: CATEGORY_ORDER.filter((c) => index.some((t) => t.category === c)),
-        teams: index,
-      },
-      null,
-      1,
-    ) + "\n",
-  );
+  await writeFile(join(OUT, "index.json"), indexText(buildIndex(index, new Date().toISOString().replace(/\.\d+Z$/, "Z"))));
   console.log(`${missingStart} team rounds have no start event: left out of setup_utility of_rounds`);
   console.log(`Wrote ${index.length} team reports, ${Math.round(totalBytes / 1024)} KB in total, to ${OUT}`);
 }
