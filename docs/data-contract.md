@@ -40,7 +40,7 @@ The TypeScript types the app uses are in `web/src/types.ts`.
 
 - **Purpose:** the board (every league's teams by map), each team page's comparison with its league, and the search.
 - **Size estimate:** one line per team, about 150 KB.
-- **Schema 3** (2026-12-24, issue #27) adds `first_played`, `rounds`, `pistol`, `maps` and `lineup`; the fields of
+- **Schema 3** (2026-12-24, issue #27) adds `first_played`, `rounds`, `pistol`, `maps` and `lineup` (with `names`); the fields of
   schema 2 are unchanged. The rules are in `pipeline/team_index.mjs`, shared by both scripts that write the file.
 
 ```json
@@ -57,7 +57,8 @@ The TypeScript types the app uses are in `web/src/types.ts`.
      "rounds": {"attack": {"played": 500, "won": 251}, "defense": {"played": 480, "won": 252}},
      "pistol": {"played": 90, "won": 47},
      "maps": [{"map": "lotus", "n_games": 11, "n_wins": 6, "rounds": {"played": 240, "won": 125}}],
-     "lineup": {"date": "2025-08-31", "player_ids": ["<id>", "<id>", "<id>", "<id>", "<id>"], "n_games": 27}}
+     "lineup": {"date": "2025-08-31", "player_ids": ["<id>", "<id>", "<id>", "<id>", "<id>"],
+                "names": ["<name>", "<name>", "<name>", "<name>", "<name>"], "n_games": 27}}
   ]
 }
 ```
@@ -71,7 +72,7 @@ The file has its head as before and then one team per line.
 | `first_played` | string | the team file's `date_range.from` |
 | `rounds.attack/defense.played/won`, `pistol.played/won` | integer | sums over the team file's maps |
 | `maps[]` | `{map, n_games, n_wins, rounds{played, won}}` | per map, in the team file's order (most played first); `rounds` is attack and defense together |
-| `lineup` | `{date, player_ids[], n_games}` or null | the players of the team's last valid map (latest `started_at`, then `game_number`; valid games and players as in the team files: `session_valid`, not `inactive`), in the roster's order, and on how many of the team's maps exactly these players played together. Every player is in the team file's `maps[].players` |
+| `lineup` | `{date, player_ids[], names[], n_games}` or null | the players of the team's last valid map (latest `started_at`, then `game_number`; valid games and players as in the team files: `session_valid`, not `inactive`), in the roster's order, and on how many of the team's maps exactly these players played together. Every player is in the team file's `maps[].players`. `names[i]` is the name of `player_ids[i]` in that last map (`rosters.csv` `player_name`), so a renamed player shows the current name |
 
 `pipeline/tests/team_index.test.mjs` checks that the committed `index.json` agrees with every committed team file and
 says which command rebuilds it.
@@ -188,3 +189,4 @@ Copy this block for each file.
 | 2026-12-23 | Set-up table replaces the movement and single-device lists (Shear and Poison Cloud are single devices, Razorvine has two); `locateCast()` fix; inactive roster rows left out of lineups and players | issue #16 |
 | 2026-12-23 | Rendezvous, Barrier Mesh and Barrier Orb leave the set-up table; second check on the share of rounds cast before the barrier drop | issue #16 |
 | 2026-12-24 | `index.json` schema 3: `first_played`, `rounds`, `pistol`, `maps[]` and `lineup`, from the committed team files (`pipeline/build_team_index.mjs`) and two GRID tables. Only additions; team files unchanged | issue #27 |
+| 2026-12-24 | `index.json` schema 3 also has `lineup.names`, the players' names in the last map; still schema 3 (the field is optional for readers) | issue #27 |

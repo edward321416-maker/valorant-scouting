@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { buildIndex, indexEntry, indexText, lastLineup, playedRows, validGames } from "../team_index.mjs";
 
 const g = (id, t1, t2, at, n = "1", valid = "True") => ({ title: "val", game_id: id, game_number: n, team1_id: t1, team2_id: t2, started_at: at, session_valid: valid });
-const r = (game, team, player, status = "active") => ({ title: "val", game_id: game, team_id: team, player_id: player, participation_status: status });
+const r = (game, team, player, status = "active", name = `n-${player}`) => ({ title: "val", game_id: game, team_id: team, player_id: player, player_name: name, participation_status: status });
 const five = (game, team, ids) => ids.map((p) => r(game, team, p));
 
 test("valid games and played rows: other titles, invalid sessions and inactive players are left out", () => {
@@ -23,12 +23,13 @@ test("last lineup: the latest game by time, then game number, and the maps those
   const rows = [
     ...five("g1", "T", ["a", "b", "c", "d", "e"]),
     ...five("g2", "T", ["a", "b", "c", "d", "x"]),
-    ...five("g3", "T", ["e", "d", "c", "b", "a"]),
+    ...five("g3", "T", ["e", "d", "c", "b"]),
+    r("g3", "T", "a", "active", "a-renamed"),
     ...five("g4", "T", ["a", "b", "c", "d", "e"]),
     ...five("g3", "U", ["u1", "u2", "u3", "u4", "u5"]),
   ];
-  assert.deepEqual(lastLineup("T", games, rows), { date: "2025-03-02", player_ids: ["e", "d", "c", "b", "a"], n_games: 3 });
-  assert.deepEqual(lastLineup("U", games, rows), { date: "2025-03-02", player_ids: ["u1", "u2", "u3", "u4", "u5"], n_games: 1 });
+  assert.deepEqual(lastLineup("T", games, rows), { date: "2025-03-02", player_ids: ["e", "d", "c", "b", "a"], names: ["n-e", "n-d", "n-c", "n-b", "a-renamed"], n_games: 3 });
+  assert.deepEqual(lastLineup("U", games, rows), { date: "2025-03-02", player_ids: ["u1", "u2", "u3", "u4", "u5"], names: ["n-u1", "n-u2", "n-u3", "n-u4", "n-u5"], n_games: 1 });
   assert.equal(lastLineup("V", games, rows), null, "a team without players in any game has no lineup");
 });
 
@@ -103,6 +104,7 @@ test("index.json agrees with every committed team file", () => {
     assert.ok(lineup && lineup.player_ids.length > 0, `teams/${t.team_id}.json (${file.name}) has no lineup in index.json. ${FIX}`);
     const players = new Set(file.maps.flatMap((m) => m.players.map((p) => p.player_id)));
     for (const p of lineup.player_ids) assert.ok(players.has(p), `lineup player ${p} of ${file.name} is not in teams/${t.team_id}.json. ${FIX}`);
+    assert.ok(Array.isArray(lineup.names) && lineup.names.length === lineup.player_ids.length && lineup.names.every((n) => typeof n === "string" && n), `lineup names of ${file.name} do not match its player ids. ${FIX}`);
     assert.ok(lineup.n_games >= 1 && lineup.n_games <= file.n_games, `lineup of ${file.name}: ${lineup.n_games} of ${file.n_games} maps. ${FIX}`);
     assert.ok(lineup.date >= file.date_range.from && lineup.date <= file.date_range.to, `lineup date of ${file.name} is outside its maps. ${FIX}`);
   }

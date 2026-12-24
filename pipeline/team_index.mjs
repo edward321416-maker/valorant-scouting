@@ -29,14 +29,17 @@ const later = (a, b) => (a.started_at === b.started_at ? Number(a.game_number) -
 /**
  * The five who played the team's last valid map (latest `started_at`, then `game_number`), and on how many of the
  * team's maps exactly these players played together. `games`: valid games; `rows`: their roster rows that played.
- * Player ids in the order of the roster. Null when the team has no valid game with players.
+ * Player ids in the order of the roster, and their names in that game (a player may have played under another name
+ * before). Null when the team has no valid game with players.
  */
 export function lastLineup(teamId, games, rows) {
   const byGame = new Map();
+  const nameIn = new Map(); // game|player -> the name in that game's roster
   for (const r of rows) {
     if (r.team_id !== teamId) continue;
     if (!byGame.has(r.game_id)) byGame.set(r.game_id, []);
     byGame.get(r.game_id).push(r.player_id);
+    nameIn.set(`${r.game_id}|${r.player_id}`, r.player_name);
   }
   const own = games.filter((g) => (g.team1_id === teamId || g.team2_id === teamId) && byGame.has(g.game_id));
   if (!own.length) return null;
@@ -44,7 +47,8 @@ export function lastLineup(teamId, games, rows) {
   const player_ids = [...new Set(byGame.get(last.game_id))];
   const key = [...player_ids].sort().join("|");
   const n_games = own.filter((g) => [...new Set(byGame.get(g.game_id))].sort().join("|") === key).length;
-  return { date: last.started_at.slice(0, 10), player_ids, n_games };
+  const names = player_ids.map((p) => nameIn.get(`${last.game_id}|${p}`) ?? p);
+  return { date: last.started_at.slice(0, 10), player_ids, names, n_games };
 }
 
 const add = (a, b) => ({ played: a.played + b.played, won: a.won + b.won });

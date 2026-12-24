@@ -16,7 +16,7 @@ export interface TeamIndexEntry {
   rounds?: Record<Side, { played: number; won: number }>;
   pistol?: { played: number; won: number };
   maps?: { map: string; n_games: number; n_wins: number; rounds: { played: number; won: number } }[];
-  lineup?: { date: string; player_ids: string[]; n_games: number } | null;
+  lineup?: { date: string; player_ids: string[]; names?: string[]; n_games: number } | null; // names: as in the last game, in the order of player_ids
 }
 
 export interface TeamIndex {
