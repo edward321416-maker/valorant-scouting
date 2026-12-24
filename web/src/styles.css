@@ -59,7 +59,6 @@ button, select { font: inherit; color: inherit; }
 @media print { .appbar { display: none !important; } }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.02em; }
 .brand__mark { width: 14px; height: 14px; background: var(--brand); transform: rotate(45deg); border-radius: 2px; }
-.team-picker { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 select {
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px;
 }
@@ -186,15 +185,6 @@ input[type="search"] {
   font: inherit; color: inherit; background: var(--surface-2); border: 1px solid var(--border);
   border-radius: 6px; padding: 6px 10px; width: 220px;
 }
-.team-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.team-card {
-  width: 100%; height: 100%; text-align: left; display: flex; flex-direction: column; gap: 3px;
-  background: var(--surface-2); border: 1px solid transparent; border-radius: 8px; padding: 12px 14px; cursor: pointer;
-}
-.team-card:hover { border-color: #ffffff40; }
-.team-card__name { font-weight: 600; font-size: 15.5px; }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.chip { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); }
 
 /* Patterns seen in fewer than 3 games: readable, quieter. */
 .tendencies-thin { margin-top: 14px; }
@@ -219,7 +209,6 @@ input[type="search"] {
 }
 .next-match__text { flex: 1 1 320px; min-width: 0; }
 .next-match__text p { margin: 2px 0 0; }
-.next-match h2 { font-size: 20px; }
 .next-match--slim { margin: 8px 0 16px; padding: 10px 16px; }
 .cta {
   background: var(--text); color: var(--page); font-weight: 600; text-decoration: none; border-radius: 8px;
@@ -228,10 +217,8 @@ input[type="search"] {
 .cta:hover { background: #fff; }
 .cta:focus-visible, .appbar a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* Phones and tablets: nothing wider than the screen. The picker fits its row, wide tables scroll inside their card,
+/* Phones and tablets: nothing wider than the screen. Wide tables scroll inside their card,
    agent pictures stay on one line. */
-.team-picker { min-width: 0; max-width: 100%; }
-.team-picker select { min-width: 0; max-width: 100%; flex: 1 1 auto; }
 .table .agents { flex-wrap: nowrap; }
 .table td:has(> .agents) { white-space: nowrap; }
 @media (max-width: 900px) {
@@ -239,5 +226,4 @@ input[type="search"] {
 }
 @media (max-width: 700px) {
   .app { padding: 0 14px 32px; }
-  .team-picker { flex: 1 1 auto; }
 }
