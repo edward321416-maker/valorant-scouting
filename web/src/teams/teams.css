@@ -6,6 +6,8 @@
 .tm-nowrap { white-space: nowrap; }
 .tm-page a:focus-visible, .tm-page button:focus-visible, .tm-find input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .tm-page h1:focus, .tm-page h1:focus-visible { outline: none; }
+/* The map page's heading takes the focus only for screen readers: no ring, as on the other screens. */
+.app .team-head h1[data-step-heading]:focus, .app .team-head h1[data-step-heading]:focus-visible { outline: none; }
 
 .tm-head { display: flex; align-items: flex-end; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 16px; }
 .tm-head h1 { font-size: 28px; line-height: 1.2; }
@@ -176,4 +178,4 @@ a.tm-sq:hover { outline: 2px solid #fff; outline-offset: -1px; }
   .tm-blist li.tm-us { grid-column: 1 / -1; }
   .tm-blist li + li { border-top: 0; } .tm-blist li { border-bottom: 1px solid var(--gridline); } .tm-blist li.tm-us { border-bottom: 0; }
 }
-@media (max-width: 699px) { .tm-key__ramp { margin: 0 4px; } .tm-key__ramp i { width: 16px; height: 12px; } }
+@media (max-width: 699px) { .tm-key__ramp { margin: 0 4px; } .tm-key__ramp i { width: 16px; height: 12px; } .tm-key__s { flex-wrap: nowrap; } .tm-rw { display: none; } }

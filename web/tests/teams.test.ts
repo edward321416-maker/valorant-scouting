@@ -108,7 +108,6 @@ test("board: our team first, then share of maps won, then more maps; small teams
   assert.deepEqual(more.rows.map((t) => t.id), ["79", "3", "2", "1", "4", "8"], "the button adds the small teams at the end, by share of maps won");
   assert.equal(more.firstMore, 4);
   assert.equal(b.firstMore, -1);
-  assert.deepEqual(boardMaps(ts, "VCT Americas"), boardMaps(ts, "VCT Americas"));
   const small = [team("5", [["bind", 4, 1, 10, 20]], { cat: "Other" }), team("6", [["bind", 3, 2, 10, 20]], { cat: "Other" })];
   assert.deepEqual(boardRows(small, "Other", false), { rows: [small[1], small[0]], hidden: 0, firstMore: -1 }, "a league without a team of 10 maps shows all");
 });

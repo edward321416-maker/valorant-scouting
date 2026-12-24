@@ -111,6 +111,9 @@ export default function App() {
 
   const error = failed && (failed.what === "index" || failed.id === teamId) ? failed : null;
   /** Load again only what failed. */
+  // During a search only the results show. The map page keeps main's look (plain "app") only when it is drawn itself.
+  const searching = !!(query.trim() && index);
+  const mapDrawn = !searching && !error && screen?.kind === "map" && !!team && team.team_id === teamId;
   const retry = () => (failed?.what === "index" ? setIndexTries((n) => n + 1) : setTeamTries((n) => n + 1));
   const onMore = () => {
     window.history.replaceState({ ...(window.history.state ?? {}), more: true }, "", window.location.href);
@@ -142,8 +145,8 @@ export default function App() {
           </span>
         ) : null}
       </TopBar>
-    <div className={screen?.kind === "map" ? "app" : "app tm-page"}>
-      {error ? (
+    <div className={mapDrawn ? "app" : "app tm-page"}>
+      {error && !searching ? (
         <div className="tm-fail" role="alert">
           <p className="error">
             Could not load {error.what === "index" ? "the list of teams" : `the data of ${current?.name ?? "this team"}`}: {error.message}
@@ -159,7 +162,7 @@ export default function App() {
         </div>
       ) : null}
 
-      {query.trim() && index ? (
+      {searching ? (
         <SearchResults teams={all} query={query} onOpen={go} />
       ) : screen?.kind === "board" ? (
         <Board teams={all} categories={index!.categories} league={screen.league} more={more} onMore={onMore} assets={prepAssets} art={art} />
@@ -173,7 +176,7 @@ export default function App() {
           art={art}
           prep={side ? { side: side.side, entry: side.entry, own: ownNotes } : null}
         />
-      ) : screen?.kind === "map" && team && team.team_id === teamId ? (
+      ) : mapDrawn ? (
         <main>
           <section className="team-head">
             <p className="crumbs">

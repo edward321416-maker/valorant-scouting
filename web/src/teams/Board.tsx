@@ -1,5 +1,5 @@
 // The first screen: who is strong on which map? One league's teams against its maps, a square per team and map.
-// At 900 px and below a list with each team's best and weakest map takes the table's place.
+// At 1023 px and below a list with each team's best and weakest map takes the table's place.
 import { useLayoutEffect, useRef } from "react";
 import { MapArt } from "../components/MapArt";
 import type { PrepAssets } from "../prep/assets";
@@ -58,8 +58,10 @@ export function Board({
   }, [league]);
   // After "Show more": the focus on the first added team (in the table or the list, whichever shows).
   useLayoutEffect(() => {
-    if (!wantFocus.current || firstMore < 0) return;
+    if (!wantFocus.current) return;
+    // Cleared on the first render after the button, even when it added no row below.
     wantFocus.current = false;
+    if (firstMore < 0) return;
     const id = rows[firstMore].id;
     const links = document.querySelectorAll<HTMLElement>(`[data-team="${id}"] a.tm-bteam, [data-team="${id}"] a.tm-bl`);
     [...links].find((l) => l.offsetParent !== null)?.focus();
@@ -187,8 +189,8 @@ export function Board({
 
       <div className="tm-key">
         <span className="tm-key__s">
-          <span>loses more rounds {ramp([0.35, 0.42, 0.47])}</span>
-          <span>50%{ramp([0.52, 0.57, 0.63])} wins more rounds</span>
+          <span>loses more<span className="tm-rw"> rounds</span> {ramp([0.35, 0.42, 0.47])}</span>
+          <span>50%{ramp([0.52, 0.57, 0.63])} wins more<span className="tm-rw"> rounds</span></span>
         </span>
         <span className="tm-key__d">
           <b>·</b> played once or twice, too few to judge

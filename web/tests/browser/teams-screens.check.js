@@ -11,7 +11,9 @@
 //    1440 px no team name is cut (two lines at most) and every map name fits its column
 // Then, once each: a failed team file (on a map page, and moving from the team page to a map), "Try again" loads only
 // what failed, "Teams" and Enter during a search, "Overview" then Back, "Show more" (rows added at the end, columns
-// unchanged, focus on the first added team), and the chosen league in view on a phone.
+// unchanged, focus on the first added team), the chosen league in view on a phone, a search on a map page (team look,
+// not under the bar, no link colours) and on a failed file (only the results), the failure message on a map page in
+// the team look, and no focus ring on a map page's heading opened by keyboard.
 // Prints the problems; an empty list is a pass.
 //
 // It is a Playwright function `async (page) => ...`. Start the page (web/README.md) and run it with Playwright's page,
@@ -247,6 +249,55 @@ async (page) => {
     await page.goBack();
     await settle();
     return (await inView()) ? null : "after Back from a team";
+  });
+  const look = () =>
+    page.evaluate(() => {
+      const app = document.querySelector(".app");
+      const bar = document.querySelector(".appbar").getBoundingClientRect().bottom;
+      const hit = document.querySelector(".tm-hit");
+      return { team: app.classList.contains("tm-page"), gap: hit ? hit.getBoundingClientRect().top - bar : null, color: hit ? getComputedStyle(hit).color : null };
+    });
+  const linkColours = /^rgb\((0, 0, 238|85, 26, 139)\)$/;
+  await one("1 search on a map page", async () => {
+    await fresh(`#team=${nrg}&map=${nrgMap}`);
+    await page.waitForSelector(".tabs");
+    if ((await look()).team) return "the map page itself has the team look";
+    await page.fill(".tm-find input", "kru");
+    await page.waitForSelector(".tm-hit");
+    const l = await look();
+    return !l.team ? "results without the team look" : l.gap < 16 ? `results ${Math.round(l.gap)} px under the bar` : linkColours.test(l.color) ? `results in link colour ${l.color}` : null;
+  });
+  await one("1 failed team file on a map page has the team look", async () => {
+    await failTeam();
+    await fresh(`#team=${nrg}&map=${nrgMap}`);
+    await settle();
+    const l = await look();
+    const bad = await message();
+    await unfail();
+    return bad ?? (l.team ? null : "the message without the team look");
+  });
+  await one("2 during a search only the results show", async () => {
+    await failTeam();
+    await fresh(`#team=${nrg}`);
+    await settle();
+    await page.fill(".tm-find input", "kru");
+    await page.waitForSelector(".tm-hit");
+    const during = await page.locator(".tm-fail").count();
+    await page.fill(".tm-find input", "");
+    await settle();
+    const after = await page.locator(".tm-fail").count();
+    await unfail();
+    return during ? "the failure message above the results" : !after ? "the message did not come back after the search" : null;
+  });
+  await one("3 no ring on the map page's heading", async () => {
+    await fresh(`#team=${nrg}`);
+    await page.waitForSelector(".tm-hero");
+    await page.locator("a.tm-mc").first().focus();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".tabs");
+    await settle();
+    const r = await page.evaluate(() => { const a = document.activeElement; return { tag: a.tagName, ring: getComputedStyle(a).outlineStyle }; });
+    return r.tag !== "H1" ? `focus on ${r.tag}` : r.ring !== "none" ? `heading has a ${r.ring} ring` : null;
   });
   return {
     pages: done,
