@@ -61,8 +61,10 @@ match data), and in the team app the search. A player's page, their link page an
 - **Teams, the board** (`src/teams/Board.tsx`): who is strong on which map? One league's teams (rows) against its maps
   (columns, most played first), each square the share of rounds the team won on that map. Our team first (Cloud9 79,
   Cloud9 GC 3429), then by share of maps won, then by more maps. Leagues are buttons (`#league=<category>`, VCT
-  Americas without one). A team's name opens its page, a square that team's map. At 900 px and below a list with each
-  team's best and weakest map takes the table's place.
+  Americas without one). A team's name opens its page, a square that team's map; names take up to two lines. "Show more" adds
+  the teams with fewer than 10 maps at the end, in the same order, and moves the focus to the first of them. At 1023 px
+  and below a list with each team's best and weakest map takes the table's place, in two columns from 700 px; on a
+  phone the league row scrolls by itself to the chosen league.
 - **A team's page** (`src/teams/TeamPage.tsx`): how does this team play? One sentence, the comparison with its league
   (maps won, attack, defense, pistols), its maps strongest first, its last lineup with their agents, and the utility
   habits of those five players. On an opponent of match prep a button opens its match ("Prepare Cloud9 vs NRG"); on
@@ -109,14 +111,17 @@ The thresholds are in `src/teams/rules.ts` and `src/teams/habits.ts` (tests in `
 | Square colour: six steps by the number on the square, light from 50 up (49 is always dark) | 40, 45, 50, 55, 60 |
 | Best and weakest map (team page and phone list): from two maps of 3 or more games on | |
 | Sentence: a strong map wins 55% or more of its rounds, a weak one 45% or less, at most two of each; with fewer than two maps of 3 games "too few" | `STRONG`, `WEAK` |
-| Sentence: better on defense (attack) when the team's defense minus attack rate is 3 points above (below) the league's; the league is its teams with 10 or more maps, or every such team when it has fewer than 5 | `SIDE_GAP`, `MIN_PEERS` |
+| Sentence: better on defense (attack) when the team's defense minus attack rate is 3 points above (below) the league's; the league is its teams with 10 or more maps, or every such team when it has fewer than 5; no side sentence with nobody to compare with or no rounds | `SIDE_GAP`, `MIN_PEERS` |
 | Comparison: the league's teams with 10 or more maps; ties share a rank; a team below that is shown without a rank; with nobody to compare with, the four numbers without the strips | |
-| Players: the five of the last valid map (`index.json` `lineup`), agents and counts for this team only | |
+| Players: the five of the last valid map (`index.json` `lineup`), with their names in that map, agents and counts for this team only; habits are found under any of a player's names and show the current one | |
 | What they repeat: utility habits of these players, 8 or more rounds, seen in 3 or more games, best rate first, five rows | `HABIT_*` |
 
 `tests/browser/teams-screens.check.js` opens every league and all 160 teams at 1440x900, 1024x768 and 390x844 (about
 75 seconds): console errors, "undefined" or "NaN", sideways scrolling, pictures that did not load, cut text, and that
-every link of the board opens a map that exists. Run it with and without `PREP_DATA_DIR`.
+every link of the board opens a map that exists, and that no team or map name is cut at 1024 and 1440 px. It also
+checks a failed team file (message only, one "All teams", "Try again" loads only the team), the bar's links and Enter
+during a search, "Overview" and Back from a map, "Show more" and the chosen league on a phone. Run it with and without
+`PREP_DATA_DIR`.
 
 ## Data
 
