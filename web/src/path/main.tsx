@@ -14,18 +14,20 @@ import { browserStorage } from "../prep/store";
 import { useLoad } from "../prep/useLoad";
 import { After } from "./After.tsx";
 import { AfterMaps } from "./AfterMaps";
+import { AllTeams } from "./AllTeams";
 import { Five } from "./Five.tsx";
 import { Habit } from "./Habit.tsx";
 import { LinkPage } from "./LinkPage";
 import { lookBack } from "./after.ts";
-import { loadMatch, loadMatches, type LoadedMatch } from "./load";
+import { loadMatch, loadMatches, loadTable, type LoadedMatch } from "./load";
 import { Maps } from "./Maps";
 import { Opponents } from "./Opponents";
 import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
 import { shortTeam } from "./names";
-import { hrefOf, readPlace, settle, type Place } from "./route";
+import { hrefOf, readPlace, settle, settleTeams, type Place } from "./route";
 import { Sheet } from "./Sheet";
 import { State } from "./State";
+import type { Table } from "./table";
 import { useLines } from "./useLines";
 import { matchWalk } from "./walk";
 import { WhyMaps } from "./WhyMaps";
@@ -66,8 +68,73 @@ function PathRoot() {
 
   const list = loadedList.data;
   const entry = place.match ? (list.find((m) => m.series === place.match) ?? null) : null;
-  if (!entry) return <OpponentsScreen list={list} entryId={entryId} />;
-  return <MatchScreen key={entry.series} entry={entry} place={place} entryId={entryId} assets={assets} />;
+  if (entry) return <MatchScreen key={entry.series} entry={entry} place={place} entryId={entryId} assets={assets} />;
+  if (place.team !== null || place.teams !== null || list.length === 0) {
+    return <TableOrTeamScreen list={list} place={place} entryId={entryId} assets={assets} />;
+  }
+  return <OpponentsScreen list={list} entryId={entryId} />;
+}
+
+function TableOrTeamScreen({
+  list,
+  place,
+  entryId,
+  assets,
+}: {
+  list: readonly MatchEntry[];
+  place: Place;
+  entryId: string;
+  assets: PrepAssets | null;
+}) {
+  const loadedTable = useLoad(loadTable);
+  if (!loadedTable.data) return <State view={loadedTable.view} retry={loadedTable.retry} entryId={entryId} />;
+  return <TableOrTeamReady table={loadedTable.data} list={list} place={place} entryId={entryId} assets={assets} />;
+}
+
+function TableOrTeamReady({
+  table,
+  list,
+  place,
+  entryId,
+  assets,
+}: {
+  table: Table;
+  list: readonly MatchEntry[];
+  place: Place;
+  entryId: string;
+  assets: PrepAssets | null;
+}) {
+  const matchOf = (id: string) => list.find((m) => m.them.id === id)?.series ?? null;
+  const settled = settleTeams(place, {
+    leagues: table.leagues.map((l) => l.slug),
+    home: table.home.slug,
+    leagueOf: (id) => table.byId.get(id)?.league ?? null,
+    ours: (id) => table.byId.get(id)?.ours ?? false,
+    matchOf,
+  });
+  const want = settled.teams !== null ? hrefOf(settled) : null;
+  useEffect(() => {
+    if (want && (window.location.search || "?") !== want) {
+      window.history.replaceState(window.history.state, "", want);
+    }
+  }, [want]);
+
+  if (settled.match) {
+    const entry = list.find((m) => m.series === settled.match);
+    if (entry) return <MatchScreen key={entry.series} entry={entry} place={settled} entryId={entryId} assets={assets} />;
+  }
+  const league = table.leagues.find((l) => l.slug === settled.teams) ?? table.home;
+  return (
+    <AllTeams
+      table={table}
+      league={league}
+      why={settled.show === "why"}
+      hasMatches={list.length > 0}
+      matchOf={matchOf}
+      assets={assets}
+      entryId={entryId}
+    />
+  );
 }
 
 function OpponentsScreen({ list, entryId }: { list: readonly MatchEntry[]; entryId: string }) {

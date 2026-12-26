@@ -4,13 +4,20 @@ import type { PrepAssets } from "../prep/assets";
 import type { Habit } from "../prep/habit";
 import { layMarks, type LabelSide, type MarkLayout, type Point } from "./marks";
 import type { PathCrowd } from "./matchPath";
-import { FLAT, modelOf, type Ground } from "./models";
+import { FLAT, hasModel, modelOf, type Ground } from "./models";
 import { mapName } from "./names";
 import { Piece } from "./parts";
 
 export const n2 = (v: number) => String(Math.round(v * 100) / 100);
 /** Our picture of a map: the large one, or the small one for the maps screen. */
 export const modelSrc = (map: string, small = false) => `${import.meta.env.BASE_URL}models/${small ? "small/" : ""}${map}.webp`;
+
+/** Small map thumbnail on a shelf (`map__pic`) or column header (`board__pic`), falling back to the flat minimap. */
+export function MapThumb({ map, kind, assets }: { map: string; kind: "map" | "board"; assets: PrepAssets | null }) {
+  const model = hasModel(map);
+  const icon = model ? modelSrc(map, true) : (assets?.maps[map]?.minimap ?? null);
+  return <span className={model ? `${kind}__pic` : `${kind}__pic ${kind}__pic--flat`}>{icon ? <img src={icon} alt="" /> : null}</span>;
+}
 
 /** The player's mark (foot, stalk, face, optional place/name label and after-match sign). */
 export function Mark({
