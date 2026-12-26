@@ -104,7 +104,8 @@ function around(p: Point, radii: readonly number[]): Point[] {
 function apart(input: MarkInput): Point[] {
   const { foot, others, k, isFloor = () => true } = input;
   const done: Point[] = [];
-  const radii = [0.7, 1.4, 2.1, 2.8, 3.5, 4.2].map((r) => r * k);
+  // The far ones are for narrow ways, where walls and the others leave no room nearby.
+  const radii = [0.7, 1.4, 2.1, 2.8, 3.5, 4.2, 4.9, 5.6, 6.3, 7].map((r) => r * k);
   for (const p of others) {
     const fits = (q: Point) =>
       isFloor(q) &&

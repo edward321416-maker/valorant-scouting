@@ -39,8 +39,6 @@ const TALL = 0.7;
 const CELLS = 128;
 const STEP = 0.25;
 const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-/** `isFloor` looks things up in squares of this size, in percent of the picture's width. */
-const GRAIN = 0.5;
 
 /** The height of every cell, row by row; NaN without free floor in view. */
 export function readFloor({ low, floor }: Pick<ModelData, "low" | "floor">): number[] {
@@ -58,24 +56,25 @@ export function project(camera: readonly number[], u: number, v: number, height:
   return { x: (100 * row(0)) / row(8), y: (100 * TALL * row(4)) / row(8) };
 }
 
+/** The other way round: the place of the minimap at a point of the picture, if the ground there has this height. */
+export function unproject(camera: readonly number[], p: Point, height: number): { u: number; v: number } {
+  // x / w = X and y / w = Y are two equations for u and v.
+  const line = (i: number, share: number) => [0, 1].map((k) => camera[i + k] - share * camera[8 + k]).concat(share * (camera[10] * height + camera[11]) - camera[i + 2] * height - camera[i + 3]);
+  const [a, b, c] = line(0, p.x / 100);
+  const [d, e, f] = line(4, p.y / (100 * TALL));
+  const det = a * e - b * d;
+  return { u: (c * e - b * f) / det, v: (a * f - c * d) / det };
+}
+
 export function readModel({ camera, box, sites, ...cells }: ModelData): Ground {
   const heights = readFloor(cells);
+  const heightAt = (u: number, v: number) => (u >= 0 && u < 1 && v >= 0 && v < 1 ? heights[Math.floor(v * CELLS) * CELLS + Math.floor(u * CELLS)] : NaN);
   const middle = (i: number) => ({ u: ((i % CELLS) + 0.5) / CELLS, v: (Math.floor(i / CELLS) + 0.5) / CELLS });
   const seen = heights.flatMap((height, i) => (Number.isNaN(height) ? [] : [{ height, ...middle(i) }]));
-
-  const key = (i: number, j: number) => i * 1000 + j;
-  const squares = new Set<number>();
-  for (const c of seen) {
-    const p = project(camera, c.u, c.v, c.height);
-    // A cell is about 0.6 wide and 0.5 high on the picture.
-    for (let i = Math.ceil((p.x - 0.35) / GRAIN); i * GRAIN <= p.x + 0.35; i++)
-      for (let j = Math.ceil((p.y - 0.3) / GRAIN); j * GRAIN <= p.y + 0.3; j++) squares.add(key(i, j));
-  }
+  const storeys = [...new Set(seen.map((c) => c.height))];
 
   const at = (u: number, v: number): Point => {
-    const col = Math.floor(u * CELLS);
-    const row = Math.floor(v * CELLS);
-    const own = col >= 0 && col < CELLS && row >= 0 && row < CELLS ? heights[row * CELLS + col] : NaN;
+    const own = heightAt(u, v);
     if (!Number.isNaN(own)) return project(camera, u, v, own);
     let near = seen[0];
     for (const c of seen) if (Math.hypot(c.u - u, c.v - v) < Math.hypot(near.u - u, near.v - v)) near = c;
@@ -90,7 +89,11 @@ export function readModel({ camera, box, sites, ...cells }: ModelData): Ground {
     k: 1,
     // 11 px on the smallest phone, where the island is 324 px wide; on a computer 2 (path.css).
     font: Math.max(2, 3.4 * (right - left)),
-    isFloor: (p) => squares.has(key(Math.round(p.x / GRAIN), Math.round(p.y / GRAIN))),
+    isFloor: (p) =>
+      storeys.some((height) => {
+        const { u, v } = unproject(camera, p, height);
+        return heightAt(u, v) === height;
+      }),
     at,
     sites: Object.entries(sites).map(([letter, [u, v]]) => ({ letter, ...at(u, v) })),
     tall: TALL,
