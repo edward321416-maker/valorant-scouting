@@ -23,16 +23,19 @@ test("web/public holds none of the match prep files", () => {
     const name = f.split("/").pop()!;
     assert.ok(!PREP_FILES.has(name), `public/${f}`);
     assert.ok(!f.split("/").includes("prep-data"), `public/${f}`);
+    assert.ok(!f.split("/").includes("paths"), `public/${f}`);
     // Map art is Riot's: it is served from PREP_DATA_DIR in dev, never shipped.
     assert.ok(!/\.webp$/i.test(name) && !f.split("/").includes("art"), `public/${f}`);
     assert.ok(name !== "matches.json", `public/${f}`);
   }
 });
 
-test("the dev server serves the list, the six files of a match and map pictures, and nothing else", () => {
+test("the dev server serves the list, the seven files of a match, team paths and map pictures, and nothing else", () => {
   assert.deepEqual(prepDataFile("/matches.json"), { parts: ["matches.json"], type: "application/json" });
   assert.deepEqual(prepDataFile("/2843069/match_prep.json?t=1"), { parts: ["2843069", "match_prep.json"], type: "application/json" });
   for (const f of PREP_FILES) assert.deepEqual(prepDataFile(`/1/${f}`)?.parts, ["1", f]);
+  assert.deepEqual(prepDataFile("/paths/79.json"), { parts: ["paths", "79.json"], type: "application/json" });
+  assert.deepEqual(prepDataFile("/paths/123456789012.json"), { parts: ["paths", "123456789012.json"], type: "application/json" });
   assert.deepEqual(prepDataFile("/art/haven.webp"), { parts: ["art", "haven.webp"], type: "image/webp" });
   for (const bad of [
     "/match_prep.json", // the old single-match path
@@ -43,6 +46,10 @@ test("the dev server serves the list, the six files of a match and map pictures,
     "/%2e%2e/match_prep.json",
     "/2843069/%2e%2e/x.json",
     "/2843069\\match_prep.json",
+    "/paths/abc.json",
+    "/paths/../matches.json",
+    "/paths/1/2.json",
+    "/paths/1234567890123.json",
     "/art/..%2fmatches.json",
     "/art/haven.png",
     "/art/Haven.webp",

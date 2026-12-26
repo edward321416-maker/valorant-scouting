@@ -19,9 +19,10 @@ npm run typecheck      # type-check the tests
 
 ### Match prep data: `PREP_DATA_DIR`
 
-Match prep reads as-of snapshots of matches: for each match `match_prep.json` and five more files, and one list of the
-matches, `matches.json`. It is GRID data, so it lives outside the repo. `pipeline/build_opponents.mjs` writes the whole
-folder (see [pipeline/README.md](../pipeline/README.md)); point `PREP_DATA_DIR` at it:
+Match prep reads as-of snapshots of matches: for each match `match_prep.json` and six more files, one list of the
+matches, `matches.json`, and per-team season paths under `paths/<team id>.json`. It is GRID data, so it lives outside
+the repo. `pipeline/build_opponents.mjs` writes the whole folder (see [pipeline/README.md](../pipeline/README.md));
+point `PREP_DATA_DIR` at it:
 
 ```bash
 PREP_DATA_DIR=D:/path/to/matches npm run dev        # PowerShell: $env:PREP_DATA_DIR="D:/path/to/matches"; npm run dev
@@ -31,13 +32,15 @@ PREP_DATA_DIR=D:/path/to/matches npm run dev        # PowerShell: $env:PREP_DATA
 matches/
 ├── matches.json             the list, newest first
 ├── 2843069/                 one folder per match: match_prep.json, reminder_candidates.json, match_outcome.json,
-│                            reminder_outcome.json, match_scenes.json, match_starts.json (and own_habits.json, never served)
+│                            reminder_outcome.json, match_scenes.json, match_starts.json, match_path.json
+│                            (and own_habits.json, never served)
+├── paths/<team id>.json     per-team season paths
 └── art/<map>.webp           optional map pictures (pipeline/build_map_art.py); without them the page uses valorant-api.com
 ```
 
-The dev server serves only `/prep-data/matches.json`, `/prep-data/<series>/<one of the six files>` and
-`/prep-data/art/<map>.webp`; everything else is 404. A folder of one match (the old layout, `match_prep.json` directly
-inside) gets one warning in the log that says what to point it at.
+The dev server serves only `/prep-data/matches.json`, `/prep-data/<series>/<one of the seven files>`,
+`/prep-data/paths/<team id>.json` and `/prep-data/art/<map>.webp`; everything else is 404. A folder of one match (the
+old layout, `match_prep.json` directly inside) gets one warning in the log that says what to point it at.
 
 - Without it, `npm run dev` still runs the team app. It shows no match prep card and no "Match prep" link, and the
   match prep page itself says it could not load the match data.
