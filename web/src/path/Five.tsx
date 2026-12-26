@@ -38,9 +38,9 @@ export function Five({
   const at = walk.indexOf(map);
   const nextMap = at < 0 ? walk[0] : walk[at + 1];
   const next: [string, string] | null = nextMap
-    ? [`Next map: ${mapName(nextMap)}`, hrefOf({ match: entry.series, map: nextMap, why: false })]
+    ? [`Next map: ${mapName(nextMap)}`, hrefOf({ match: entry.series, map: nextMap })]
     : null;
-  const mapsHref = hrefOf({ match: entry.series, map: null, why: false });
+  const mapsHref = hrefOf({ match: entry.series });
   const minimap = assets?.maps[map]?.minimap ?? null;
 
   const pageTitle = showWhy
@@ -51,7 +51,7 @@ export function Five({
     <Frame title={pageTitle} kind="five" entry={entryId}>
       <div className="split">
         <div className="say">
-          <Crumb items={[["Opponents", hrefOf({ match: null, map: null, why: false })], [them, mapsHref], [mapLabel, null]]} />
+          <Crumb items={[["Opponents", hrefOf({})], [them, mapsHref], [mapLabel, null]]} />
           <div className="say__mid">
             <p className="say__when">When {them} choose their agents</p>
             <Title>{view.title}</Title>
@@ -59,7 +59,7 @@ export function Five({
             {view.more ? <p className="say__more">{view.more}</p> : null}
             {view.note ? <p className="say__more">{view.note}</p> : null}
             {view.cards.length > 0 ? (
-              <Go className="why" href={hrefOf({ match: entry.series, map, why: !showWhy })}>
+              <Go className="why" href={hrefOf({ match: entry.series, map, show: showWhy ? null : "why" })}>
                 {showWhy ? "Back to the five" : "Why we say this"}
               </Go>
             ) : null}

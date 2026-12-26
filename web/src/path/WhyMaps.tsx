@@ -34,7 +34,7 @@ export function WhyMaps({ entry, prep, entryId }: { entry: MatchEntry; prep: Mat
   const sh = shelfOf(groups);
   const rows: ShelfGroup[] = sh.all ? [{ key: "hold", maps: sh.all }] : sh.groups;
   const byMap = new Map(prep.maps.map((m) => [m.map, m]));
-  const mapsHref = hrefOf({ match: entry.series, map: null, why: false });
+  const mapsHref = hrefOf({ match: entry.series });
 
   const pl = pickLine(prep);
   const lead =
@@ -46,7 +46,7 @@ export function WhyMaps({ entry, prep, entryId }: { entry: MatchEntry; prep: Mat
 
   return (
     <Frame title={`${them}: why these maps · Opponent Scout`} kind="rates" entry={entryId}>
-      <Crumb items={[["Opponents", hrefOf({ match: null, map: null, why: false })], [them, mapsHref], ["Why we say this", null]]} />
+      <Crumb items={[["Opponents", hrefOf({})], [them, mapsHref], ["Why we say this", null]]} />
       <Title>Who wins more rounds on each map</Title>
       {lead ? <p className="lead">{lead}</p> : null}
       <div className="sheet rates">

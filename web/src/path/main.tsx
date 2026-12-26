@@ -44,7 +44,7 @@ function PathRoot() {
 
 function OpponentsScreen({ list, entryId }: { list: readonly MatchEntry[]; entryId: string }) {
   useEffect(() => {
-    const want = hrefOf({ match: null, map: null, why: false });
+    const want = hrefOf({});
     if ((window.location.search || "?") !== want) {
       window.history.replaceState(window.history.state, "", want);
     }
@@ -69,6 +69,8 @@ function MatchScreen({
     ? settle(place, {
         maps: data.prep.maps.map((m) => m.map),
         games: (m) => data.path?.maps[m]?.games ?? 0,
+        habits: () => [],
+        clips: () => [],
       })
     : null;
   const want = settled ? hrefOf(settled) : null;
@@ -81,9 +83,9 @@ function MatchScreen({
 
   if (!data || !settled) return <State view={loadedMatch.view!} retry={loadedMatch.retry} entryId={entryId} />;
   if (settled.map) {
-    return <Five entry={entry} prep={data.prep} path={data.path} map={settled.map} why={settled.why} assets={assets} entryId={entryId} />;
+    return <Five entry={entry} prep={data.prep} path={data.path} map={settled.map} why={settled.show === "why"} assets={assets} entryId={entryId} />;
   }
-  if (settled.why) return <WhyMaps entry={entry} prep={data.prep} entryId={entryId} />;
+  if (settled.show === "why") return <WhyMaps entry={entry} prep={data.prep} entryId={entryId} />;
   return <Maps entry={entry} prep={data.prep} path={data.path} assets={assets} entryId={entryId} />;
 }
 

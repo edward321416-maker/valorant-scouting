@@ -42,7 +42,7 @@ export function Maps({
   const them = shortTeam(entry.them.name);
   const groups = mapGroups(prep);
   const sh = shelfOf(groups);
-  const home: [string, string] = ["Opponents", hrefOf({ match: null, map: null, why: false })];
+  const home: [string, string] = ["Opponents", hrefOf({})];
 
   const renderMap = (m: string) => {
     const watched = watchedOn(path?.maps[m]);
@@ -50,7 +50,7 @@ export function Maps({
     const icon = assets?.maps[m]?.minimap ?? null;
     return (
       <li key={m}>
-        <Go className="map" href={hrefOf({ match: entry.series, map: m, why: false })}>
+        <Go className="map" href={hrefOf({ match: entry.series, map: m })}>
           <span className="map__pic map__pic--flat">{icon ? <img src={icon} alt="" /> : null}</span>
           <b className="map__name">{mapName(m)}</b>
           <span className="map__line">{line}</span>
@@ -92,7 +92,7 @@ export function Maps({
             </div>
           )}
           <div className="doors">
-            <Go className="why" href={hrefOf({ match: entry.series, map: null, why: true })}>
+            <Go className="why" href={hrefOf({ match: entry.series, show: "why" })}>
               Why we say this
             </Go>
           </div>

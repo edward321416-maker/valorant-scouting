@@ -32,7 +32,7 @@ export function Frame({
   return (
     <div className="app">
       <header className="bar">
-        <Go className="bar__home" href={hrefOf({ match: null, map: null, why: false })}>
+        <Go className="bar__home" href={hrefOf({})}>
           Opponent Scout
         </Go>
         <a className="bar__all" href={import.meta.env.BASE_URL}>
