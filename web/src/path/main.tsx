@@ -84,6 +84,8 @@ function MatchScreen({
           const h = habitsOn(m, data.path, data.habits).find((x) => x.player.id === player);
           return h ? clipsOf(h, data.scenes, recordings).map((c) => c.id) : [];
         },
+        sheet: false,
+        players: [],
       })
     : null;
   const want = settled ? hrefOf(settled) : null;

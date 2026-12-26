@@ -17,7 +17,7 @@ import type { Clip } from "./habits";
 import type { MatchPath } from "./matchPath";
 import { mapName, shortTeam } from "./names";
 import { Crumb, Faces, Go, Piece, Steps, Title } from "./parts";
-import { hrefOf } from "./route";
+import { hrefOf, type Place } from "./route";
 import { nextMap } from "./shelf";
 
 export function Habit({
@@ -40,7 +40,7 @@ export function Habit({
   habit: HabitData;
   mapHabits: readonly HabitData[];
   clips: readonly Clip[];
-  show: "why" | "clip" | null;
+  show: Place["show"];
   clipId: string | null;
   assets: PrepAssets | null;
   entryId: string;

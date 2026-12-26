@@ -95,8 +95,26 @@ export function navigate(href: string) {
     kept.set(current, k);
     window.history.replaceState({ ...(window.history.state ?? {}), kept: k }, "", window.location.href);
   }
+  const from = window.location.href;
   current = newId();
-  window.history.pushState({ id: current }, "", to);
+  window.history.pushState({ id: current, from }, "", to);
+  pending = { entry: current, kept: null };
+  window.dispatchEvent(new Event(NAV_EVENT));
+}
+
+/**
+ * Done with a form: on to the screen it belongs to, without a step for the form. When the form was opened on that
+ * screen this is a step back, so Back never shows the same screen twice; else the screen takes the form's place.
+ */
+export function leaveFor(href: string) {
+  const to = new URL(href, window.location.href).href;
+  const from = (window.history.state as { from?: string } | null)?.from;
+  if (from && same(from, to)) {
+    window.history.back();
+    return;
+  }
+  current = newId();
+  window.history.replaceState({ id: current }, "", to);
   pending = { entry: current, kept: null };
   window.dispatchEvent(new Event(NAV_EVENT));
 }

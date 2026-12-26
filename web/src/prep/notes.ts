@@ -28,6 +28,8 @@ export interface NotesState {
   /** Approve the line for that player. Returns a plain error message, or null when it worked. */
   approveFor: (h: Habit, text: string, player: string, drill?: string | null, scene?: NoteScene | null) => string | null;
   withdraw: (id: string) => void;
+  /** Deletes a note for good, on the page or not approved any more. */
+  remove: (id: string) => void;
   remindersFor: (player: string, map?: string) => PlayerReminder[];
   isExample: (id: string) => boolean;
   live: (id: string) => boolean;
@@ -120,6 +122,12 @@ export function useNotes(
     book,
     approveFor,
     withdraw: (id) => book[id] && setBook({ ...book, [id]: reopen(book[id]) }),
+    remove: (id) => {
+      const without = (c: ReadonlySet<string>) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c);
+      setBook(Object.fromEntries(Object.entries(book).filter(([k]) => k !== id)));
+      setChanged(without);
+      setMoved(without);
+    },
     remindersFor,
     isExample: (id) => book[id]?.coachText === EXAMPLE_MARK,
     live: (id) => !!book[id] && isLive(book[id]),
