@@ -204,5 +204,6 @@ export function hidden(input: MarkInput, out: MarkLayout): string[] {
   if (out.label === "below" && overlap(label, face) > 0) bad.push("the label over the face");
   if (outside(face, input, TOP) + outside(label, input) > 0.01) bad.push("the face or its label is cut at the edge");
   if (input.isFloor && !out.others.every(input.isFloor)) bad.push("a piece does not stand on floor that can be seen");
+  if (input.isFloor && !input.isFloor(out.foot)) bad.push("the player does not stand on floor that can be seen");
   return bad;
 }

@@ -205,14 +205,17 @@ async (page) => {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
   const where = (p) => p.evaluate(() => window.location.search || "?");
-  /** A map with a model has to show it, and everybody on it stands on floor that can be seen. */
+  /** A map with a model has to show it, on every screen with maps, and everybody on it stands on floor that can be seen. */
   const onModel = (p) =>
     p.evaluate(async () => {
-      const { modelOf } = await import(new URL("src/path/models.ts", window.location.href).href);
+      const { hasModel, modelOf } = await import(new URL("src/path/models.ts", window.location.href).href);
+      const flat = "the flat map although there is a model";
+      const shelf = [...document.querySelectorAll("a.map")];
+      if (shelf.length) return shelf.filter((a) => hasModel(new URL(a.href).searchParams.get("map")) === !!a.querySelector(".map__pic--flat")).map((a) => `${flat}, or the other way round: ${a.textContent}`);
       const ground = modelOf(new URLSearchParams(window.location.search).get("map"));
-      if (!ground) return [];
+      if (!ground || document.querySelector(".five, .sheet, .clip")) return [];
       const map = document.querySelector(".spot--model .spot__map");
-      if (!map) return ["the flat map although there is a model"];
+      if (!map) return [flat];
       // The page rounds to two decimals: look a hair around the point.
       const hair = [-0.02, 0, 0.02];
       const stands = (e) => hair.some((dx) => hair.some((dy) => ground.isFloor({ x: parseFloat(e.style.left) + dx, y: parseFloat(e.style.top) * ground.tall + dy })));
@@ -270,7 +273,7 @@ async (page) => {
             places.set(spot, r.left);
           }
           if (width !== SIZES[0][0]) continue;
-          if (s.kind === "habit") for (const x of await onModel(p)) bad(s.at, x);
+          for (const x of await onModel(p)) bad(s.at, x);
           if (s.of) {
             const [first] = s.clips;
             if (r.links.some((l) => l.to === `${s.of}&show=clip`) !== (!!first && s.kind !== "clip")) bad(s.at, first ? 'no "Watch it happen"' : '"Watch it happen" without a video');

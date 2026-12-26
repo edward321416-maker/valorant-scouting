@@ -57,11 +57,13 @@ export function project(camera: readonly number[], u: number, v: number, height:
 }
 
 /** The other way round: the place of the minimap at a point of the picture, if the ground there has this height. */
-export function unproject(camera: readonly number[], p: Point, height: number): { u: number; v: number } {
-  // x / w = X and y / w = Y are two equations for u and v.
-  const line = (i: number, share: number) => [0, 1].map((k) => camera[i + k] - share * camera[8 + k]).concat(share * (camera[10] * height + camera[11]) - camera[i + 2] * height - camera[i + 3]);
-  const [a, b, c] = line(0, p.x / 100);
-  const [d, e, f] = line(4, p.y / (100 * TALL));
+export function unproject(m: readonly number[], p: Point, height: number): { u: number; v: number } {
+  // x / w = X and y / w = Y are two equations for u and v: a u + b v = c and d u + e v = f.
+  const X = p.x / 100;
+  const Y = p.y / (100 * TALL);
+  const w = m[10] * height + m[11];
+  const [a, b, c] = [m[0] - X * m[8], m[1] - X * m[9], X * w - m[2] * height - m[3]];
+  const [d, e, f] = [m[4] - Y * m[8], m[5] - Y * m[9], Y * w - m[6] * height - m[7]];
   const det = a * e - b * d;
   return { u: (c * e - b * f) / det, v: (a * f - c * d) / det };
 }
@@ -92,7 +94,8 @@ export function readModel({ camera, box, sites, ...cells }: ModelData): Ground {
     isFloor: (p) =>
       storeys.some((height) => {
         const { u, v } = unproject(camera, p, height);
-        return heightAt(u, v) === height;
+        // A place on the edge between two cells belongs to the second one, also after the way there and back.
+        return heightAt(u + 1e-9, v + 1e-9) === height;
       }),
     at,
     sites: Object.entries(sites).map(([letter, [u, v]]) => ({ letter, ...at(u, v) })),
@@ -101,13 +104,16 @@ export function readModel({ camera, box, sites, ...cells }: ModelData): Ground {
   };
 }
 
+/** Is there a picture of our own of this map ("lotus")? */
+export const hasModel = (map: string): boolean => Object.hasOwn(data, map);
+
 const read = new Map<string, Ground>();
 
-/** The model of a map ("lotus"), or null while there is no picture of it. */
+/** The model of a map, or null while there is no picture of it. */
 export function modelOf(map: string): Ground | null {
   const found = read.get(map);
   if (found) return found;
-  if (!Object.hasOwn(data, map)) return null;
+  if (!hasModel(map)) return null;
   const model = readModel(data[map as keyof typeof data]);
   read.set(map, model);
   return model;

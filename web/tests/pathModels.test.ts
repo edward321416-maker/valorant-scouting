@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hidden, layMarks, type MarkInput } from "../src/path/marks.ts";
-import { modelOf, project, readFloor, unproject, type ModelData } from "../src/path/models.ts";
+import { hasModel, modelOf, project, readFloor, unproject, type ModelData } from "../src/path/models.ts";
 import modelsJson from "../src/path/models.json" with { type: "json" };
 import cornersJson from "./model-corners.json" with { type: "json" };
 // @ts-expect-error: plain JavaScript module without type declarations
@@ -140,12 +140,15 @@ test("at projects floor cells, snaps non-floor and out-of-bounds points to the n
       assert.equal(ground.isFloor(got), true, `${name} outside (${u}, ${v}) not on floor`);
     }
 
-    // isFloor(at(u, v)) is true for a grid of places all over the map (interior points, avoiding exact 1/128 cell edges).
-    for (let iu = 0; iu < 16; iu++) {
-      for (let iv = 0; iv < 16; iv++) {
-        const u = (iu + 0.37) / 16;
-        const v = (iv + 0.61) / 16;
-        assert.equal(ground.isFloor(ground.at(u, v)), true, `${name} grid (${u}, ${v}) not on floor`);
+    // isFloor(at(u, v)) is true for a grid of places all over the map, inside the cells and exactly on their edges.
+    for (let iu = 0; iu <= 16; iu++) {
+      for (let iv = 0; iv <= 16; iv++) {
+        for (const [u, v] of [
+          [(iu + 0.37) / 16, (iv + 0.61) / 16],
+          [iu / 16, iv / 16],
+        ]) {
+          assert.equal(ground.isFloor(ground.at(u, v)), true, `${name} grid (${u}, ${v}) not on floor`);
+        }
       }
     }
 
@@ -171,15 +174,17 @@ test("sites match models.json on floor, and modelOf handles unknown names and ca
       wantLetters,
       `${name}: site letters differ`,
     );
+    assert.deepEqual(wantLetters, name === "haven" || name === "lotus" ? ["A", "B", "C"] : ["A", "B"], `${name}: not the sites of this map`);
+    assert.equal(hasModel(name), true);
     for (const s of ground.sites) {
       assert.equal(ground.isFloor!(s), true, `${name}: site ${s.letter} is not on floor`);
     }
   }
 
-  assert.equal(modelOf("pearl"), null);
-  assert.equal(modelOf(""), null);
-  assert.equal(modelOf("toString"), null);
-  assert.equal(modelOf("__proto__"), null);
+  for (const other of ["pearl", "", "toString", "__proto__"]) {
+    assert.equal(modelOf(other), null);
+    assert.equal(hasModel(other), false);
+  }
   assert.equal(modelOf("lotus"), modelOf("lotus"));
 });
 

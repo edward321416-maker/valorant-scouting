@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import config, { PREP_FILES, prepDataFile } from "../vite.config.ts";
 import models from "../src/path/models.json" with { type: "json" };
 
@@ -39,6 +39,13 @@ test("the only pictures in web/public are our own models of the maps, a large an
   const sizes = pictures.map((f) => statSync(new URL(f, dir)).size);
   sizes.forEach((size, i) => assert.ok(size > 10_000 && size < 1_000_000, `public/${pictures[i]}: ${size} bytes`));
   assert.ok(sizes.reduce((a, b) => a + b, 0) < 5_000_000);
+  // models.ts and path.css count on large pictures that are 10 wide and 7 high (the size stands in a WebP file's first bytes).
+  for (const m of Object.keys(models)) {
+    const head = readFileSync(new URL(`models/${m}.webp`, dir), "latin1").slice(0, 30);
+    const side = (at: number) => 1 + head.charCodeAt(at) + 256 * head.charCodeAt(at + 1) + 65536 * head.charCodeAt(at + 2);
+    assert.equal(head.slice(8, 16), "WEBPVP8X", `models/${m}.webp`);
+    assert.equal(side(24) * 7, side(27) * 10, `models/${m}.webp: ${side(24)} x ${side(27)}`);
+  }
 });
 
 test("the dev server serves the list, the seven files of a match, team paths and map pictures, and nothing else", () => {

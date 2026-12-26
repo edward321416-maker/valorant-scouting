@@ -1,4 +1,4 @@
-// Top-down map with the player's mark, optional teammate pieces and site letters placed by marks.ts.
+// The map (our model of it, or the flat minimap) with the player's mark, the other four and the site letters, placed by marks.ts.
 import type { CSSProperties, ReactNode } from "react";
 import type { PrepAssets } from "../prep/assets";
 import type { Habit } from "../prep/habit";
@@ -9,7 +9,8 @@ import { mapName } from "./names";
 import { Piece } from "./parts";
 
 const n2 = (v: number) => String(Math.round(v * 100) / 100);
-const modelSrc = (map: string) => `${import.meta.env.BASE_URL}models/${map}.webp`;
+/** Our picture of a map: the large one, or the small one for the maps screen. */
+export const modelSrc = (map: string, small = false) => `${import.meta.env.BASE_URL}models/${small ? "small/" : ""}${map}.webp`;
 
 /** The map ground (our model when one exists, else the flat minimap) with its box CSS variables. */
 export function MapGround({
