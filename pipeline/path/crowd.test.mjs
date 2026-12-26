@@ -129,3 +129,14 @@ test("example picks the middle round of three, invariant to mate permutation", (
   ]);
   assert.deepEqual(b.example, { series_id: "S1", game_number: 1, round: 2, mates: midPermuted });
 });
+
+test("example with two tied rounds in the winning group picks the first of them, ignoring an earlier round in another group", () => {
+  const c = crowdOf("attack", [
+    entry("S1", 1, 1, 3, sq(0.5), "A"), // different group ("most"), appears first in file
+    entry("S1", 1, 2, 0, sq(0.1), "B"), // winning group ("alone"), first of the two tied rounds
+    entry("S1", 1, 3, 0, sq(0.9), "C"), // winning group ("alone"), second of the two tied rounds
+  ]);
+  assert.equal(c.group, "alone");
+  assert.equal(c.n, 2);
+  assert.deepEqual(c.example, { series_id: "S1", game_number: 1, round: 2, mates: sq(0.1) });
+});

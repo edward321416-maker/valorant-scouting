@@ -182,6 +182,52 @@ test("buildMatchPath builds the full match_path structure including a map with n
   });
 });
 
+test("buildMatchPath ignores target-series games before/at cutoff and other-series games after cutoff", () => {
+  const base = makeFixture();
+  const expected = buildMatchPath(base);
+
+  const leaked = makeFixture();
+  const row = (gid, pid, name, agent) => ({
+    title: "val",
+    game_id: gid,
+    team_id: "10",
+    player_id: pid,
+    player_name: name,
+    character_name: agent,
+    participation_status: "active",
+  });
+  const altFive = [
+    ["1", "ann", "Killjoy"],
+    ["2", "bea", "Astra"],
+    ["3", "cal", "Jett"],
+    ["4", "dan", "Sova"],
+    ["9", "zed", "Breach"],
+  ];
+  const addGame = (gid, series, at) => {
+    leaked.games.push({
+      title: "val",
+      game_id: gid,
+      series_id: series,
+      game_number: "1",
+      map: "Lotus",
+      started_at: at,
+      team1_id: "10",
+      team1_name: "Red",
+      team2_id: "79",
+      team2_name: "Cloud9",
+      session_valid: "True",
+    });
+    for (const [pid, name, agent] of altFive) leaked.rosters.push(row(gid, pid, name, agent));
+  };
+
+  addGame("g-target-before", "900001", "2025-08-20T19:59:59.000Z"); // target series 1s before cutoff
+  addGame("g-target-at", "900001", "2025-08-20T20:00:00.000Z");     // target series at cutoff
+  addGame("g-other-after", "900099", "2025-08-20T20:00:01.000Z");   // another series after cutoff
+
+  const actual = buildMatchPath(leaked);
+  assert.deepEqual(actual, expected);
+});
+
 test("buildMatchPath throws on each of the four input mismatches", () => {
   const f1 = makeFixture();
   f1.candidates.as_of = { ...AS_OF, fingerprint: "b".repeat(64) };

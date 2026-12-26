@@ -203,3 +203,75 @@ test("gone reports players from the map's newest game missing from lineup with l
   assert.deepEqual(mapFive(res.games, "ascent", lineup), { games: 0, in_a_row: 0, recent: [], gone: [] });
   assert.equal(latestLineup([]), null);
 });
+
+test("exceptSeries drops a target-series game even when it started before the cutoff", () => {
+  const cutoff = "2025-08-20T20:00:00.000Z";
+  const games = [
+    game({ id: "g-earlier", series: "800001", map: "Lotus", at: "2025-08-10T20:00:00.000Z" }),
+    game({ id: "g-target-early", series: "900001", map: "Lotus", at: "2025-08-20T19:59:59.000Z" }),
+  ];
+  const rosters = [
+    ...roster("g-earlier", "10", FIVE_A),
+    ...roster("g-target-early", "10", FIVE_A),
+  ];
+  const res = teamGames({ games, rosters, teamId: "10", season: 2025, cutoff, exceptSeries: "900001" });
+  assert.deepEqual(res.games.map((g) => g.game_id), ["g-earlier"]);
+});
+
+test("season is exact: without a cutoff, 2026-01-01T00:00:00.000Z does not count for season 2025", () => {
+  const games = [
+    game({ id: "g-2025", series: "S1", map: "Lotus", at: "2025-12-31T23:59:59.000Z" }),
+    game({ id: "g-2026", series: "S2", map: "Lotus", at: "2026-01-01T00:00:00.000Z" }),
+  ];
+  const rosters = [
+    ...roster("g-2025", "10", FIVE_A),
+    ...roster("g-2026", "10", FIVE_A),
+  ];
+  const res = teamGames({ games, rosters, teamId: "10", season: 2025 });
+  assert.deepEqual(res.games.map((g) => g.game_id), ["g-2025"]);
+});
+
+test("in_a_row stops at the first different five (newest first A, A, B, A -> in_a_row 2, games 4)", () => {
+  const compB = [
+    ["1", "ann", "Killjoy"],
+    ["2", "bea", "Omen"],
+    ["3", "cal", "Raze"],
+    ["4", "dan", "Fade"],
+    ["5", "eli", "Cypher"],
+  ];
+  const games = [
+    game({ id: "g1", series: "S1", map: "Lotus", at: "2025-04-01T20:00:00.000Z" }),
+    game({ id: "g2", series: "S2", map: "Lotus", at: "2025-05-01T20:00:00.000Z" }),
+    game({ id: "g3", series: "S3", map: "Lotus", at: "2025-06-01T20:00:00.000Z" }),
+    game({ id: "g4", series: "S4", map: "Lotus", at: "2025-07-01T20:00:00.000Z" }),
+  ];
+  const rosters = [
+    ...roster("g1", "10", FIVE_A), // oldest: A
+    ...roster("g2", "10", compB),  // B
+    ...roster("g3", "10", FIVE_A), // A
+    ...roster("g4", "10", FIVE_A), // newest: A
+  ];
+  const res = teamGames({ games, rosters, teamId: "10", season: 2025 });
+  const mf = mapFive(res.games, "lotus", latestLineup(res.games));
+  assert.equal(mf.games, 4);
+  assert.equal(mf.in_a_row, 2);
+});
+
+test("recent keeps at most the five newest games in order", () => {
+  const games = Array.from({ length: 7 }, (_, i) =>
+    game({
+      id: `g${i + 1}`,
+      series: `S${i + 1}`,
+      map: "Lotus",
+      at: `2025-0${i + 1}-01T20:00:00.000Z`,
+    }),
+  );
+  const rosters = games.flatMap((g) => roster(g.game_id, "10", FIVE_A));
+  const res = teamGames({ games, rosters, teamId: "10", season: 2025 });
+  const mf = mapFive(res.games, "lotus", latestLineup(res.games));
+  assert.equal(mf.games, 7);
+  assert.deepEqual(
+    mf.recent.map((g) => g.series_id),
+    ["S7", "S6", "S5", "S4", "S3"],
+  );
+});
