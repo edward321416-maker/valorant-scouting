@@ -5,6 +5,7 @@ import "./path.css";
 import type { MatchEntry } from "../matchLink";
 import { usePrepAssets, type PrepAssets } from "../prep/assets";
 import { loadList } from "../prep/files";
+import { hashChangeNeedsReload } from "../prep/link";
 import { C9_PLAYERS } from "../prep/names";
 import { NAV_EVENT, entryNow, watchSteps } from "../prep/nav";
 import { BUILT_IN_RECORDINGS } from "../prep/recordings";
@@ -13,6 +14,7 @@ import { browserStorage } from "../prep/store";
 import { useLoad } from "../prep/useLoad";
 import { Five } from "./Five.tsx";
 import { Habit } from "./Habit.tsx";
+import { LinkPage } from "./LinkPage";
 import { loadMatch, type LoadedMatch } from "./load";
 import { Maps } from "./Maps";
 import { Opponents } from "./Opponents";
@@ -22,6 +24,19 @@ import { Sheet } from "./Sheet";
 import { State } from "./State";
 import { useLines } from "./useLines";
 import { WhyMaps } from "./WhyMaps";
+
+function Root() {
+  const [hash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const onHash = (e: HashChangeEvent) => {
+      if (hashChangeNeedsReload(e.oldURL, e.newURL)) window.location.reload();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  if (hash.startsWith("#p=")) return <LinkPage hash={hash} />;
+  return <PathRoot />;
+}
 
 function PathRoot() {
   const [place, setPlace] = useState<Place>(() => readPlace(window.location.search));
@@ -180,6 +195,6 @@ watchSteps();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <PathRoot />
+    <Root />
   </StrictMode>,
 );
