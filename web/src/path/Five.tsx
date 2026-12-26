@@ -25,6 +25,7 @@ export function Five({
   why,
   mapHabits,
   extraHabits,
+  hasSheet,
   assets,
   entryId,
 }: {
@@ -35,6 +36,7 @@ export function Five({
   why: boolean;
   mapHabits: readonly Habit[];
   extraHabits: readonly Habit[];
+  hasSheet: boolean;
   assets: PrepAssets | null;
   entryId: string;
 }) {
@@ -47,7 +49,9 @@ export function Five({
   const following = nextMap(mapGroups(prep), (m) => watchedOn(path?.maps[m]), map);
   const nextMapStep: [string, string] | null = following
     ? [`Next map: ${mapName(following)}`, hrefOf({ match: entry.series, map: following })]
-    : null;
+    : hasSheet
+      ? ["Sheet for the players", hrefOf({ match: entry.series, view: "sheet" })]
+      : null;
   const next: [string, string] | null = mapHabits.length
     ? [`Next: ${mapHabits[0].player.name}`, hrefOf({ match: entry.series, map, habit: mapHabits[0].player.id })]
     : nextMapStep;

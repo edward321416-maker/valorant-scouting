@@ -5,6 +5,7 @@ import "./path.css";
 import type { MatchEntry } from "../matchLink";
 import { usePrepAssets, type PrepAssets } from "../prep/assets";
 import { loadList } from "../prep/files";
+import { C9_PLAYERS } from "../prep/names";
 import { NAV_EVENT, entryNow, watchSteps } from "../prep/nav";
 import { BUILT_IN_RECORDINGS } from "../prep/recordings";
 import { loadRecordings, recordingsKey } from "../prep/scenes";
@@ -12,12 +13,13 @@ import { browserStorage } from "../prep/store";
 import { useLoad } from "../prep/useLoad";
 import { Five } from "./Five.tsx";
 import { Habit } from "./Habit.tsx";
-import { loadMatch } from "./load";
+import { loadMatch, type LoadedMatch } from "./load";
 import { Maps } from "./Maps";
 import { Opponents } from "./Opponents";
 import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
 import { hrefOf, readPlace, settle, type Place } from "./route";
 import { State } from "./State";
+import { useLines } from "./useLines";
 import { WhyMaps } from "./WhyMaps";
 
 function PathRoot() {
@@ -69,34 +71,51 @@ function MatchScreen({
   assets: PrepAssets | null;
 }) {
   const loadedMatch = useLoad(() => loadMatch(entry.series));
-  const data = loadedMatch.data;
+  if (!loadedMatch.data) return <State view={loadedMatch.view!} retry={loadedMatch.retry} entryId={entryId} />;
+  return <MatchReady entry={entry} data={loadedMatch.data} place={place} entryId={entryId} assets={assets} />;
+}
+
+function MatchReady({
+  entry,
+  data,
+  place,
+  entryId,
+  assets,
+}: {
+  entry: MatchEntry;
+  data: LoadedMatch;
+  place: Place;
+  entryId: string;
+  assets: PrepAssets | null;
+}) {
   const recordings = useMemo(
     () => ({ ...BUILT_IN_RECORDINGS, ...loadRecordings(browserStorage(), recordingsKey(entry.series)) }),
     [entry.series],
   );
+  const lines = useLines(entry, data.habits, data.example, data.scenes, recordings);
+  const maps = data.prep.maps.map((m) => m.map);
+  const hasSheet = data.habits.length > 0 && (maps.some((m) => habitsOn(m, data.path, data.habits).length > 0) || lines.hasSaved);
+  const players = C9_PLAYERS.filter((p) => lines.of(p).length > 0);
 
-  const settled = data
-    ? settle(place, {
-        maps: data.prep.maps.map((m) => m.map),
-        games: (m) => data.path?.maps[m]?.games ?? 0,
-        habits: (m) => habitsOn(m, data.path, data.habits).map((h) => h.player.id),
-        clips: (m, player) => {
-          const h = habitsOn(m, data.path, data.habits).find((x) => x.player.id === player);
-          return h ? clipsOf(h, data.scenes, recordings).map((c) => c.id) : [];
-        },
-        sheet: false,
-        players: [],
-      })
-    : null;
-  const want = settled ? hrefOf(settled) : null;
+  const settled = settle(place, {
+    maps,
+    games: (m) => data.path?.maps[m]?.games ?? 0,
+    habits: (m) => habitsOn(m, data.path, data.habits).map((h) => h.player.id),
+    clips: (m, player) => {
+      const h = habitsOn(m, data.path, data.habits).find((x) => x.player.id === player);
+      return h ? clipsOf(h, data.scenes, recordings).map((c) => c.id) : [];
+    },
+    sheet: hasSheet,
+    players,
+  });
+  const want = hrefOf(settled);
 
   useEffect(() => {
-    if (want && (window.location.search || "?") !== want) {
+    if ((window.location.search || "?") !== want) {
       window.history.replaceState(window.history.state, "", want);
     }
   }, [want]);
 
-  if (!data || !settled) return <State view={loadedMatch.view!} retry={loadedMatch.retry} entryId={entryId} />;
   if (settled.map) {
     const mapHabits = habitsOn(settled.map, data.path, data.habits);
     if (settled.habit) {
@@ -114,6 +133,8 @@ function MatchScreen({
             clips={clips}
             show={settled.show}
             clipId={settled.clip}
+            lines={lines}
+            hasSheet={hasSheet}
             assets={assets}
             entryId={entryId}
           />
@@ -130,13 +151,14 @@ function MatchScreen({
         why={settled.show === "why"}
         mapHabits={mapHabits}
         extraHabits={extraHabits}
+        hasSheet={hasSheet}
         assets={assets}
         entryId={entryId}
       />
     );
   }
   if (settled.show === "why") return <WhyMaps entry={entry} prep={data.prep} entryId={entryId} />;
-  return <Maps entry={entry} prep={data.prep} path={data.path} assets={assets} entryId={entryId} />;
+  return <Maps entry={entry} prep={data.prep} path={data.path} hasSheet={hasSheet} assets={assets} entryId={entryId} />;
 }
 
 watchSteps();

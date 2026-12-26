@@ -2,15 +2,56 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { PrepAssets } from "../prep/assets";
 import type { Habit } from "../prep/habit";
-import { layMarks } from "./marks";
+import { layMarks, type LabelSide, type MarkLayout, type Point } from "./marks";
 import type { PathCrowd } from "./matchPath";
 import { FLAT, modelOf, type Ground } from "./models";
 import { mapName } from "./names";
 import { Piece } from "./parts";
 
-const n2 = (v: number) => String(Math.round(v * 100) / 100);
+export const n2 = (v: number) => String(Math.round(v * 100) / 100);
 /** Our picture of a map: the large one, or the small one for the maps screen. */
 export const modelSrc = (map: string, small = false) => `${import.meta.env.BASE_URL}models/${small ? "small/" : ""}${map}.webp`;
+
+/** The player's mark (foot, stalk, face, and on the habit map the place label). */
+export function Mark({
+  foot,
+  face,
+  tall,
+  faceIcon,
+  fallback,
+  label,
+  place,
+}: {
+  foot: Point;
+  face: MarkLayout["face"];
+  tall: number;
+  faceIcon?: string | null;
+  fallback: string;
+  label?: LabelSide;
+  place?: string;
+}) {
+  const cls = label ? `mark mark--${label}` : "mark";
+  return (
+    <span
+      className={cls}
+      style={
+        {
+          left: `${n2(foot.x)}%`,
+          top: `${n2(foot.y / tall)}%`,
+          "--right": n2(face.right),
+          "--up": n2(face.up),
+          "--stalk": n2(face.stalk),
+          "--lean": n2(face.lean),
+        } as CSSProperties
+      }
+    >
+      <span className="mark__foot" />
+      <span className="mark__stalk" />
+      {place ? <b className="mark__place">{place}</b> : null}
+      <span className="mark__face">{faceIcon ? <img src={faceIcon} alt="" /> : fallback}</span>
+    </span>
+  );
+}
 
 /** The map ground (our model when one exists, else the flat minimap) with its box CSS variables. */
 export function MapGround({
@@ -94,26 +135,15 @@ export function MapPicture({
           <Piece />
         </span>
       ))}
-      <div
-        className={`mark mark--${layout.label}`}
-        style={
-          {
-            left: `${n2(layout.foot.x)}%`,
-            top: `${n2(layout.foot.y / ground.tall)}%`,
-            "--right": n2(layout.face.right),
-            "--up": n2(layout.face.up),
-            "--stalk": n2(layout.face.stalk),
-            "--lean": n2(layout.face.lean),
-          } as CSSProperties
-        }
-      >
-        <span className="mark__foot" />
-        <span className="mark__stalk" />
-        <b className="mark__place">{habit.area}</b>
-        <span className="mark__face">
-          {faceIcon ? <img src={faceIcon} alt="" /> : habit.player.name.charAt(0).toUpperCase()}
-        </span>
-      </div>
+      <Mark
+        foot={layout.foot}
+        face={layout.face}
+        tall={ground.tall}
+        faceIcon={faceIcon}
+        fallback={habit.player.name.charAt(0).toUpperCase()}
+        label={layout.label}
+        place={habit.area}
+      />
     </MapGround>
   );
 }
