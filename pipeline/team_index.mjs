@@ -1,8 +1,9 @@
-// The team list of the app, web/public/data/index.json (schema 3). One definition for both scripts that write it:
+// The team list of the app, web/public/data/index.json (schema 4). One definition for both scripts that write it:
 // build_web_snapshots.mjs (with the team reports it has just made) and build_team_index.mjs (from the committed team
 // files). Pure functions: no file access, so node --test can check them with made-up rows.
+import { leagueOf } from "./c9_vct_matchup_summary.mjs";
 
-export const INDEX_SCHEMA = 3;
+export const INDEX_SCHEMA = 4;
 
 export const CATEGORY_ORDER = [
   "VCT Americas",
@@ -51,11 +52,72 @@ export function lastLineup(teamId, games, rows) {
   return { date: last.started_at.slice(0, 10), player_ids, names, n_games };
 }
 
+/**
+ * Per event: its league, its latest valid game timestamp, and every map played there (lower case, sorted).
+ * `games`: valid games; `eventOf(series_id)` -> event name or undefined (such a game is skipped).
+ */
+export function eventsOf(games, eventOf) {
+  const byEvent = new Map();
+  for (const g of games) {
+    const ev = eventOf(g.series_id);
+    if (!ev) continue;
+    let cur = byEvent.get(ev);
+    if (!cur) {
+      cur = { league: leagueOf(ev), last: g.started_at, mapSet: new Set() };
+      byEvent.set(ev, cur);
+    } else if (g.started_at > cur.last) {
+      cur.last = g.started_at;
+    }
+    if (g.map) cur.mapSet.add(String(g.map).toLowerCase());
+  }
+  const out = new Map();
+  for (const [ev, cur] of byEvent) {
+    out.set(ev, { league: cur.league, last: cur.last, maps: [...cur.mapSet].sort() });
+  }
+  return out;
+}
+
+/**
+ * Per league: the event with the latest `last` timestamp (`event`, `last_played: YYYY-MM-DD`, `maps`).
+ * On the same timestamp, the event name that sorts first wins.
+ */
+export function lastEvents(events) {
+  const best = new Map();
+  for (const [event, info] of events) {
+    const cur = best.get(info.league);
+    if (!cur || info.last > cur.last || (info.last === cur.last && event < cur.event)) {
+      best.set(info.league, { event, last: info.last, maps: info.maps });
+    }
+  }
+  const out = new Map();
+  for (const [league, cur] of best) {
+    out.set(league, { event: cur.event, last_played: cur.last.slice(0, 10), maps: cur.maps });
+  }
+  return out;
+}
+
+/**
+ * Maps in play for one team: the maps of the event of its latest valid game (latest `started_at`, then numeric
+ * `game_number`), plus those maps of `last.get(category)` that the team has played in any valid game. Sorted.
+ */
+export function currentMaps(teamId, category, games, eventOf, events, last) {
+  const own = games.filter((g) => g.team1_id === teamId || g.team2_id === teamId);
+  if (!own.length) return [];
+  const latest = own.reduce((a, b) => (later(a, b) >= 0 ? a : b));
+  const ev = eventOf(latest.series_id);
+  const out = new Set(ev ? (events.get(ev)?.maps ?? []) : []);
+  const played = new Set(own.map((g) => String(g.map ?? "").toLowerCase()).filter(Boolean));
+  for (const m of last.get(category)?.maps ?? []) {
+    if (played.has(m)) out.add(m);
+  }
+  return [...out].sort();
+}
+
 const add = (a, b) => ({ played: a.played + b.played, won: a.won + b.won });
 const zero = () => ({ played: 0, won: 0 });
 
-/** What the index says about one team, from its team file (`report`) and its last lineup. */
-export function indexEntry(report, lineup) {
+/** What the index says about one team, from its team file (`report`), its last lineup and its maps in play. */
+export function indexEntry(report, lineup, current_maps = []) {
   const attack = report.maps.reduce((s, m) => add(s, m.rounds.attack), zero());
   const defense = report.maps.reduce((s, m) => add(s, m.rounds.defense), zero());
   const pistol = report.maps.reduce((s, m) => add(s, m.pistol), zero());
@@ -73,21 +135,25 @@ export function indexEntry(report, lineup) {
     pistol,
     maps: report.maps.map((m) => ({ map: m.map, n_games: m.n_games, n_wins: m.n_wins, rounds: add(m.rounds.attack, m.rounds.defense) })),
     lineup,
+    current_maps,
   };
 }
 
 /** The whole index.json object: teams by league, then most maps first. */
-export function buildIndex(entries, generatedAt) {
+export function buildIndex(entries, generatedAt, last = new Map()) {
   const order = (c) => {
     const i = CATEGORY_ORDER.indexOf(c);
     return i < 0 ? CATEGORY_ORDER.length : i;
   };
   const teams = [...entries].sort((a, b) => order(a.category) - order(b.category) || b.n_games - a.n_games);
+  const categories = CATEGORY_ORDER.filter((c) => teams.some((t) => t.category === c));
+  const leagues = categories.filter((c) => last.has(c)).map((category) => ({ category, ...last.get(category) }));
   return {
     schema_version: INDEX_SCHEMA,
     is_example: false,
     generated_at: generatedAt,
-    categories: CATEGORY_ORDER.filter((c) => teams.some((t) => t.category === c)),
+    categories,
+    leagues,
     teams,
   };
 }

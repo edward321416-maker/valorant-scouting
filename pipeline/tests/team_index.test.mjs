@@ -1,13 +1,13 @@
-// The team list (index.json, schema 3): its rules with invented rows, and that the committed index agrees with the
+// The team list (index.json, schema 4): its rules with invented rows, and that the committed index agrees with the
 // committed team files.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildIndex, indexEntry, indexText, lastLineup, playedRows, validGames } from "../team_index.mjs";
+import { buildIndex, currentMaps, eventsOf, indexEntry, indexText, lastEvents, lastLineup, playedRows, validGames } from "../team_index.mjs";
 
-const g = (id, t1, t2, at, n = "1", valid = "True") => ({ title: "val", game_id: id, game_number: n, team1_id: t1, team2_id: t2, started_at: at, session_valid: valid });
+const g = (id, t1, t2, at, n = "1", valid = "True", extra = {}) => ({ title: "val", game_id: id, game_number: n, team1_id: t1, team2_id: t2, started_at: at, session_valid: valid, ...extra });
 const r = (game, team, player, status = "active", name = `n-${player}`) => ({ title: "val", game_id: game, team_id: team, player_id: player, player_name: name, participation_status: status });
 const five = (game, team, ids) => ids.map((p) => r(game, team, p));
 
@@ -57,7 +57,7 @@ const report = (id, category, nGames, maps) => ({
 });
 
 test("index entry: sums over the maps, the maps in the file's order, the old fields as before", () => {
-  const e = indexEntry(report("7", "VCT Americas", 5, [map("lotus", 3, 2, [20, 36], [18, 30], [4, 6]), map("bind", 2, 0, [8, 24], [9, 20], [1, 4])]), null);
+  const e = indexEntry(report("7", "VCT Americas", 5, [map("lotus", 3, 2, [20, 36], [18, 30], [4, 6]), map("bind", 2, 0, [8, 24], [9, 20], [1, 4])]), null, ["bind", "lotus"]);
   assert.deepEqual(e, {
     team_id: "7",
     name: "Team 7",
@@ -75,31 +75,121 @@ test("index entry: sums over the maps, the maps in the file's order, the old fie
       { map: "bind", n_games: 2, n_wins: 0, rounds: { played: 44, won: 17 } },
     ],
     lineup: null,
+    current_maps: ["bind", "lotus"],
   });
 });
 
-test("index: schema 3, leagues in their order, most maps first, and the text reads back", () => {
-  const e = (id, c, n) => indexEntry(report(id, c, n, [map("lotus", n, 1, [1, 2], [1, 2], [1, 2])]), null);
-  const idx = buildIndex([e("1", "Game Changers NA", 4), e("2", "VCT Americas", 3), e("3", "VCT Americas", 9)], "2026-12-24T00:00:00Z");
-  assert.equal(idx.schema_version, 3);
+test("index: schema 4, leagues in their order, most maps first, and the text reads back", () => {
+  const e = (id, c, n) => indexEntry(report(id, c, n, [map("lotus", n, 1, [1, 2], [1, 2], [1, 2])]), null, ["lotus"]);
+  const last = new Map([
+    ["Game Changers NA", { event: "Game Changers NA - Stage 2", last_played: "2025-09-01", maps: ["haven", "lotus"] }],
+    ["VCT Americas", { event: "VCT Americas - Stage 2", last_played: "2025-08-30", maps: ["bind", "lotus"] }],
+    ["Masters Toronto", { event: "Masters Toronto", last_played: "2025-06-20", maps: ["ascent"] }],
+  ]);
+  const idx = buildIndex([e("1", "Game Changers NA", 4), e("2", "VCT Americas", 3), e("3", "VCT Americas", 9)], "2026-12-24T00:00:00Z", last);
+  assert.equal(idx.schema_version, 4);
   assert.deepEqual(idx.categories, ["VCT Americas", "Game Changers NA"]);
+  assert.deepEqual(idx.leagues, [
+    { category: "VCT Americas", event: "VCT Americas - Stage 2", last_played: "2025-08-30", maps: ["bind", "lotus"] },
+    { category: "Game Changers NA", event: "Game Changers NA - Stage 2", last_played: "2025-09-01", maps: ["haven", "lotus"] },
+  ]);
   assert.deepEqual(idx.teams.map((t) => t.team_id), ["3", "2", "1"]);
   assert.deepEqual(JSON.parse(indexText(idx)), idx);
+});
+
+test("eventsOf and lastEvents: latest event per league, other leagues do not interfere, tie goes to first event name", () => {
+  const raw = [
+    g("g1", "T1", "T2", "2025-03-01T10:00:00Z", "1", "True", { series_id: "s1", map: "Lotus" }),
+    g("g2", "T1", "T2", "2025-03-02T10:00:00Z", "1", "True", { series_id: "s2", map: "Ascent" }),
+    g("g3", "T3", "T4", "2025-08-01T10:00:00Z", "1", "True", { series_id: "s3", map: "Haven" }),
+    g("g4", "T3", "T4", "2025-08-01T10:00:00Z", "1", "True", { series_id: "s4", map: "Bind" }),
+    g("g5", "T5", "T6", "2025-10-01T10:00:00Z", "1", "True", { series_id: "s5", map: "Split" }),
+    g("g6", "T1", "T2", "2025-11-01T10:00:00Z", "1", "False", { series_id: "s6", map: "Fracture" }),
+    g("g7", "T1", "T2", "2025-09-01T10:00:00Z", "1", "True", { series_id: "s_unknown", map: "Pearl" }),
+  ];
+  const eventMap = {
+    s1: "VCT Americas - Stage 1",
+    s2: "VCT Americas - Stage 2",
+    s3: "Game Changers NA - Stage 2 B",
+    s4: "Game Changers NA - Stage 2 A",
+    s5: "Masters Toronto",
+    s6: "VCT Americas - Stage 2",
+  };
+  const games = validGames(raw);
+  const events = eventsOf(games, (sid) => eventMap[sid]);
+  assert.equal(events.has(undefined), false);
+  assert.deepEqual(events.get("VCT Americas - Stage 2"), {
+    league: "VCT Americas",
+    last: "2025-03-02T10:00:00Z",
+    maps: ["ascent"], // Fracture from invalid g6 does not count
+  });
+  const last = lastEvents(events);
+  assert.deepEqual(last.get("VCT Americas"), { event: "VCT Americas - Stage 2", last_played: "2025-03-02", maps: ["ascent"] });
+  // Masters Toronto (2025-10-01) is later, but belongs to another league and does not affect VCT Americas or GC NA.
+  assert.deepEqual(last.get("Masters Toronto"), { event: "Masters Toronto", last_played: "2025-10-01", maps: ["split"] });
+  // Same timestamp on s3 and s4: "Stage 2 A" sorts before "Stage 2 B".
+  assert.deepEqual(last.get("Game Changers NA"), { event: "Game Changers NA - Stage 2 A", last_played: "2025-08-01", maps: ["bind"] });
+});
+
+test("currentMaps: older team event adds only played maps of its league's latest event; invalid games excluded; game 10 after 9", () => {
+  const raw = [
+    // Team T played in Stage 1 (lotus, bind) and also played haven once in an older kickoff, never played sunset.
+    g("g0", "T", "U", "2025-01-10T10:00:00Z", "1", "True", { series_id: "s0", map: "Haven" }),
+    g("g1", "T", "U", "2025-03-01T10:00:00Z", "1", "True", { series_id: "s1", map: "Lotus" }),
+    g("g2", "U", "V", "2025-03-02T10:00:00Z", "1", "True", { series_id: "s1", map: "Bind" }),
+    // Stage 2 is the league's latest event with maps [haven, sunset]; T did not play in Stage 2.
+    g("g3", "U", "V", "2025-08-05T10:00:00Z", "1", "True", { series_id: "s2", map: "Haven" }),
+    g("g4", "U", "V", "2025-08-06T10:00:00Z", "1", "True", { series_id: "s2", map: "Sunset" }),
+    // Invalid game where T played sunset: must not count.
+    g("g5", "T", "U", "2025-08-07T10:00:00Z", "1", "False", { series_id: "s2", map: "Sunset" }),
+    // Team W has game 9 in s1 and game 10 in s2 at the exact same timestamp -> game 10 is latest (Stage 2).
+    g("g9", "W", "U", "2025-08-02T10:00:00Z", "9", "True", { series_id: "s1", map: "Lotus" }),
+    g("g10", "W", "U", "2025-08-02T10:00:00Z", "10", "True", { series_id: "s2", map: "Sunset" }),
+  ];
+  const eventMap = {
+    s0: "VCT Americas - Kickoff",
+    s1: "VCT Americas - Stage 1",
+    s2: "VCT Americas - Stage 2",
+  };
+  const eventOf = (sid) => eventMap[sid];
+  const games = validGames(raw);
+  const events = eventsOf(games, eventOf);
+  const last = lastEvents(events);
+
+  // T's latest event is Stage 1 (bind, lotus); from Stage 2 (haven, sunset), T has played haven (in s0) but not sunset (g5 invalid).
+  assert.deepEqual(currentMaps("T", "VCT Americas", games, eventOf, events, last), ["bind", "haven", "lotus"]);
+  // W's latest game is game 10 (Stage 2: haven, sunset); W played lotus in s1, which is not in Stage 2.
+  assert.deepEqual(currentMaps("W", "VCT Americas", games, eventOf, events, last), ["haven", "sunset"]);
+  // Team with no valid game gets [].
+  assert.deepEqual(currentMaps("NONE", "VCT Americas", games, eventOf, events, last), []);
 });
 
 // ---- the committed files
 const DATA = join(resolve(dirname(fileURLToPath(import.meta.url)), "..", ".."), "web", "public", "data");
 const FIX = "Rebuild it with `node pipeline/build_team_index.mjs` (needs STL_DATA_DIR for the lineups), or `node pipeline/build_web_snapshots.mjs` after a change of the team files.";
 
+const isSortedLower = (xs) =>
+  Array.isArray(xs) &&
+  xs.every((m) => typeof m === "string" && m.length > 0 && m === m.toLowerCase()) &&
+  xs.every((m, i) => i === 0 || xs[i - 1] < m);
+
 test("index.json agrees with every committed team file", () => {
   const index = JSON.parse(readFileSync(join(DATA, "index.json"), "utf8"));
-  assert.equal(index.schema_version, 3, `index.json is not schema 3. ${FIX}`);
+  assert.equal(index.schema_version, 4, `index.json is not schema 4. ${FIX}`);
+  assert.ok(Array.isArray(index.leagues), `index.json has no leagues list. ${FIX}`);
+  assert.deepEqual(index.leagues.map((l) => l.category), index.categories, `index.json leagues do not match categories. ${FIX}`);
+  const leagueMaps = new Map();
+  for (const l of index.leagues) {
+    assert.ok(l.maps.length >= 1, `league ${l.category} has no maps. ${FIX}`);
+    assert.ok(isSortedLower(l.maps), `league ${l.category} maps are not lower-case sorted. ${FIX}`);
+    leagueMaps.set(l.category, new Set(l.maps));
+  }
   const ids = readdirSync(join(DATA, "teams")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
   assert.deepEqual(index.teams.map((t) => t.team_id).sort(), [...ids].sort(), `index.json and teams/ list different teams. ${FIX}`);
   for (const t of index.teams) {
     const file = JSON.parse(readFileSync(join(DATA, "teams", `${t.team_id}.json`), "utf8"));
-    const { lineup, ...rest } = t;
-    const { lineup: _, ...want } = indexEntry(file, null);
+    const { lineup, current_maps, ...rest } = t;
+    const { lineup: _, current_maps: _cm, ...want } = indexEntry(file, null);
     assert.deepEqual(rest, want, `index.json disagrees with teams/${t.team_id}.json (${file.name}). ${FIX}`);
     assert.ok(lineup && lineup.player_ids.length > 0, `teams/${t.team_id}.json (${file.name}) has no lineup in index.json. ${FIX}`);
     const players = new Set(file.maps.flatMap((m) => m.players.map((p) => p.player_id)));
@@ -107,5 +197,12 @@ test("index.json agrees with every committed team file", () => {
     assert.ok(Array.isArray(lineup.names) && lineup.names.length === lineup.player_ids.length && lineup.names.every((n) => typeof n === "string" && n), `lineup names of ${file.name} do not match its player ids. ${FIX}`);
     assert.ok(lineup.n_games >= 1 && lineup.n_games <= file.n_games, `lineup of ${file.name}: ${lineup.n_games} of ${file.n_games} maps. ${FIX}`);
     assert.ok(lineup.date >= file.date_range.from && lineup.date <= file.date_range.to, `lineup date of ${file.name} is outside its maps. ${FIX}`);
+    assert.ok(Array.isArray(current_maps) && current_maps.length >= 1, `teams/${t.team_id}.json (${file.name}) has no current_maps in index.json. ${FIX}`);
+    assert.ok(isSortedLower(current_maps), `current_maps of ${file.name} are not lower-case sorted. ${FIX}`);
+    const cmSet = new Set(current_maps);
+    const lm = leagueMaps.get(t.category) ?? new Set();
+    for (const m of t.maps) {
+      if (lm.has(m.map)) assert.ok(cmSet.has(m.map), `current_maps of ${file.name} is missing league map ${m.map}. ${FIX}`);
+    }
   }
 });
