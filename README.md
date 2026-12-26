@@ -83,6 +83,6 @@ How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md) (Korean). Rules for AI age
 
 ## License
 
-Code: [MIT](LICENSE). The GRID data belongs to GRID eSports GmbH, Riot Games, Inc. and Cloud9 Esports, Inc. under its own license.
+Code: [MIT](LICENSE). The map models in `web/public/models/` are not under the MIT licence; see the note there. The GRID data belongs to GRID eSports GmbH, Riot Games, Inc. and Cloud9 Esports, Inc. under its own license.
 
 valorant-scouting isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

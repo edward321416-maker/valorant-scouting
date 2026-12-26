@@ -45,8 +45,9 @@ old layout, `match_prep.json` directly inside) gets one warning in the log that 
 - Without it, `npm run dev` still runs the team app. It shows no match prep card and no "Match prep" link, and the
   match prep page itself says it could not load the match data.
 - `npm run build` never copies match data or map pictures into `dist/`: the data server runs only in dev, and
-  `web/public/` holds team snapshots only (`tests/buildConfig.test.ts` checks both and the served paths). Map art is
-  Riot's, so no picture file is in the repository.
+  `web/public/` holds the team snapshots and the models (`tests/buildConfig.test.ts` checks both and the served paths).
+  The only pictures in the repository are our own models of the maps in `web/public/models/`. Riot's own pictures
+  (minimaps, agents, player cards) are never committed; the app loads them from valorant-api.com.
 - With the data, an opponent's team page has a button to its match, and its map page a slim card that opens its own
   match (on that map when the match has it); Cloud9's pages lead to the opponents.
 
@@ -131,14 +132,15 @@ during a search, "Overview" and Back from a map, "Show more" and the chosen leag
 Built beside `index.html` and `prep.html` without changing them: one sentence, one picture and one next step per screen (opponents, a match's map plan, the five agents on a map, one screen per player to watch, and the numbers or video behind them).
 
 - **Addresses** (`src/path/route.ts`): `?` (opponents), `?match=<series>` (maps), `?match=<series>&show=why` (round rates), `?match=<series>&map=<map>` (the five agents), `?match=<series>&map=<map>&show=why` (recent games and "Also seen here"), `?match=<series>&map=<map>&habit=<player>` (one player's habit on the map), `&show=why` (game-by-game rounds), and `&show=clip` or `&show=clip&clip=<series>-<game>-<round>` (the video). Unknown matches, maps, players or clips, or `show=clip` without clips, settle to the closest valid screen and update the URL.
-- **Files**: `path.html` and `src/path/` (`main.tsx`, `Frame.tsx`, `parts.tsx`, `Opponents.tsx`, `Maps.tsx`, `WhyMaps.tsx`, `Five.tsx`, `Habit.tsx`, `MapPicture.tsx`, `HabitWhy.tsx`, `Clip.tsx`, `State.tsx`, `load.ts`, `path.css`, `fonts/`, and pure modules `names.ts`, `shelf.ts`, `matchPath.ts`, `route.ts`, `five.ts`, `habits.ts`, `habitWords.ts`, `abilities.ts`, `marks.ts`). Shared fetch, loading and video helpers live in `src/prep/files.ts`, `src/prep/useLoad.ts`, `src/prep/scenes.ts`, `src/prep/recordings.ts` and `src/prep/YouTube.tsx`.
+- **Files**: `path.html`, `public/models/`, and `src/path/` (`main.tsx`, `Frame.tsx`, `parts.tsx`, `Opponents.tsx`, `Maps.tsx`, `WhyMaps.tsx`, `Five.tsx`, `Habit.tsx`, `MapPicture.tsx`, `HabitWhy.tsx`, `Clip.tsx`, `State.tsx`, `load.ts`, `path.css`, `fonts/`, `models.json`, and pure modules `names.ts`, `shelf.ts`, `matchPath.ts`, `route.ts`, `five.ts`, `habits.ts`, `habitWords.ts`, `abilities.ts`, `marks.ts`, `models.ts`). Shared fetch, loading and video helpers live in `src/prep/files.ts`, `src/prep/useLoad.ts`, `src/prep/scenes.ts`, `src/prep/recordings.ts` and `src/prep/YouTube.tsx`.
+- **Map models**: for maps with a model in `public/models/`, `models.ts` reads the map's camera and 128 x 128 visible-floor height grid from `models.json` and projects each minimap coordinate `(u, v)` onto the picture, snapping any hidden or off-floor spot to the nearest visible floor cell. `marks.ts` then places the player mark, teammate pieces and site letters so nothing overlaps and every piece stands on visible floor. A map without a model falls back to `FLAT` and stays on the grey top-down minimap from valorant-api.com.
 - **Data files**: reads `matches.json` and per match `match_prep.json` (required) plus `match_path.json`, `reminder_candidates.json` and `match_scenes.json` (all optional). Each clip's start second is computed by `prep/scenes.ts` from the broadcast offset and corrections in `prep/recordings.ts` (plus any browser-saved recordings) and the round's time in `match_scenes.json`, starting 5 seconds before a cast or 3 seconds before the round.
 - **Trying it with invented matches** (no GRID data needed):
   ```bash
   node web/tests/browser/made-up.mjs D:/Temp/path-made-up
   PREP_DATA_DIR=D:/Temp/path-made-up npm run dev    # open http://localhost:5173/path.html
   ```
-- **Browser check**: `tests/browser/path-screens.check.js` visits every screen of every match (including habit maps, rounds and videos) across seven viewport sizes and checks layout, text bounds, mark overlaps, left-column stability, word/number budgets, keyboard navigation, Back/Forward, video controls and Escape (with a local stand-in; nothing is opened on YouTube), blocked YouTube, wrong addresses, missing optional files, failed loads, and offline pictures. Point `PATH_BASE` at a running dev server with `PREP_DATA_DIR` set and run the exported Playwright function against a page.
+- **Browser check**: `tests/browser/path-screens.check.js` visits every screen of every match (including habit maps, rounds and videos) across seven viewport sizes and checks layout, text bounds, mark overlaps, model presence (no map drawn flat when a model exists), island framing inside its box, visible-floor placement for the player and every teammate piece, left-column stability, word/number budgets, keyboard navigation, Back/Forward, video controls and Escape (with a local stand-in; nothing is opened on YouTube), blocked YouTube, wrong addresses, missing optional files, failed loads, and offline pictures. Point `PATH_BASE` at a running dev server with `PREP_DATA_DIR` set and run the exported Playwright function against a page.
 - **Font**: Geist (`src/path/fonts/geist-latin-*.woff2`), licensed under the SIL Open Font License 1.1 (`src/path/fonts/geist-LICENSE.txt`).
 
 ## Data
