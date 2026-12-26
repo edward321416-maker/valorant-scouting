@@ -16,7 +16,7 @@
 // blocked YouTube, matches without match_path.json, reminder_candidates.json or match_scenes.json, a failed file and "Try
 // again", and pictures that never come; writing, changing and taking off a line, the example, a copied link, storage that
 // is full, two tabs, and the lines of prep.html. Nothing is loaded from YouTube.
-// Prints the problems; an empty list is a pass.
+// Prints the problems; an empty list is a pass. "skipped" names what the matches at hand could not show.
 //
 // It is a Playwright function `async (page) => ...` like teams-screens.check.js. Make matches with
 // `node tests/browser/made-up.mjs <folder outside the repo>` (or use real ones), start the page with PREP_DATA_DIR set to
@@ -30,6 +30,7 @@ async (page) => {
   const started = Date.now();
   const problems = [];
   const bad = (where, what) => problems.push(`${where}: ${what}`);
+  const skipped = []; // what these matches cannot show; the made-up ones show everything
 
   // YouTube stays out of it: an empty player and a script that never answers, unless a check below brings its own.
   const YOUTUBE = /https:\/\/(www\.)?youtube\.com\//;
@@ -693,7 +694,7 @@ async (page) => {
       await p.waitForSelector(".tell__wrong");
       if (!(await p.innerText(".tell__wrong")).includes("OXY already has three lines on")) bad("problem 3", `unexpected error: ${await p.innerText(".tell__wrong")}`);
     } else {
-      bad("four lines on one map", "no map with 4 habit screens in dataset");
+      skipped.push("a fourth line for a player on one map: no map here has four habits");
     }
   });
 
@@ -945,5 +946,5 @@ async (page) => {
   });
 
   await Promise.all(singles);
-  return { problems, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
+  return { problems, skipped, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
 };
