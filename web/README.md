@@ -19,10 +19,10 @@ npm run typecheck      # type-check the tests
 
 ### Match prep data: `PREP_DATA_DIR`
 
-Match prep reads as-of snapshots of matches: for each match `match_prep.json` and six more files, one list of the
-matches, `matches.json`, and per-team season paths under `paths/<team id>.json`. It is GRID data, so it lives outside
-the repo. `pipeline/build_opponents.mjs` writes the whole folder (see [pipeline/README.md](../pipeline/README.md));
-point `PREP_DATA_DIR` at it:
+Match prep reads as-of snapshots of matches: for each match `match_prep.json` and six more files, and one list of the
+matches, `matches.json`. It is GRID data, so it lives outside the repo. `pipeline/build_opponents.mjs` writes the whole
+folder (see [pipeline/README.md](../pipeline/README.md)); point `PREP_DATA_DIR` at it. The dev server also serves
+`paths/<team id>.json` (a team's whole season, written by a later step):
 
 ```bash
 PREP_DATA_DIR=D:/path/to/matches npm run dev        # PowerShell: $env:PREP_DATA_DIR="D:/path/to/matches"; npm run dev
@@ -34,7 +34,7 @@ matches/
 ├── 2843069/                 one folder per match: match_prep.json, reminder_candidates.json, match_outcome.json,
 │                            reminder_outcome.json, match_scenes.json, match_starts.json, match_path.json
 │                            (and own_habits.json, never served)
-├── paths/<team id>.json     per-team season paths
+├── paths/<team id>.json     a team's whole season (written by a later step, also served by the dev server)
 └── art/<map>.webp           optional map pictures (pipeline/build_map_art.py); without them the page uses valorant-api.com
 ```
 
