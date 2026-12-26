@@ -1,6 +1,7 @@
-// Match loader for path.html: match_prep.json is required, every other file is optional. Loaded matches stay in memory for
-// this visit so Back and Forward are instant.
-import { getJson, getOptional } from "../prep/files";
+// The files of path.html: the list of matches, one match (match_prep.json is required, every other file is optional), the
+// table of all teams and one team of it. What was loaded stays in memory for this visit so Back and Forward are instant.
+import { readMatchList, type MatchEntry } from "../matchLink";
+import { fileUrl, getJson, getOptional } from "../prep/files";
 import type { Habit } from "../prep/habit";
 import { LoadError } from "../prep/loadState";
 import type { MatchPrep } from "../prep/model";
@@ -9,6 +10,8 @@ import { readAfter, type After } from "./after";
 import { readHabits } from "./habits";
 import { readExampleLines, type ExampleLine } from "./lines";
 import { readMatchPath, type MatchPath } from "./matchPath";
+import { readTable, type Table } from "./table";
+import { readTeamPath, type TeamPath } from "./teamPath";
 
 export interface LoadedMatch {
   prep: MatchPrep;
@@ -59,4 +62,59 @@ export async function loadMatch(series: string): Promise<LoadedMatch> {
   } finally {
     inFlight.delete(series);
   }
+}
+
+/** Fetch a file that has to be there; `name` is what the page says when it fails. */
+async function get(url: string, name: string): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch {
+    throw new LoadError(name, null, "network");
+  }
+  return res;
+}
+
+/** The matches, newest first. None when there is no match data here (the code as it comes from GitHub): no list, or a page in
+ *  its place. Any other failure is one. */
+export async function loadMatches(): Promise<readonly MatchEntry[]> {
+  const name = "matches.json";
+  const res = await get(fileUrl(name), name);
+  if (res.status === 404) return [];
+  if (!res.ok) throw new LoadError(name, res.status, "status");
+  const type = res.headers.get("content-type") ?? "";
+  const body = await res.text();
+  const list = readMatchList(type, body);
+  if (list) return list;
+  if (/html/i.test(type) || /^\s*(<|\[\s*\]\s*$)/.test(body)) return [];
+  throw new LoadError(name, res.status, "unreadable");
+}
+
+let table: Promise<Table> | null = null;
+
+/** The table of all teams, from the committed data/index.json. */
+export function loadTable(): Promise<Table> {
+  const name = "data/index.json";
+  table ??= (async () => {
+    const res = await get(`${import.meta.env.BASE_URL}${name}`, name);
+    if (!res.ok) throw new LoadError(name, res.status, "status");
+    const read = readTable(await res.json().catch(() => null));
+    if (!read) throw new LoadError(name, res.status, "unreadable");
+    return read;
+  })().catch((e: unknown) => {
+    table = null; // so that "Try again" does
+    throw e;
+  });
+  return table;
+}
+
+const teams = new Map<string, TeamPath>();
+
+/** The fives and habits of a team of the table; null when there is no file for it. Not kept then, so that it is asked for again. */
+export async function loadTeam(id: string): Promise<{ team: TeamPath | null }> {
+  const hit = teams.get(id);
+  if (hit) return { team: hit };
+  const team = readTeamPath(await getOptional(`paths/${id}.json`), id);
+  if (team) teams.set(id, team);
+  return { team };
 }

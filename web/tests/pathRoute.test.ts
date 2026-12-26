@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hrefOf, readPlace, settle, type MatchFacts, type Place } from "../src/path/route.ts";
+import { hrefOf, readPlace, settle, settleTeams, type MatchFacts, type Place, type TableFacts } from "../src/path/route.ts";
 
 /** A place with only these parts set. */
-const at = (parts: Partial<Place> = {}): Place => ({ match: null, map: null, habit: null, show: null, clip: null, view: null, player: null, ...parts });
+const at = (parts: Partial<Place> = {}): Place => ({ match: null, map: null, habit: null, show: null, clip: null, view: null, player: null, team: null, teams: null, ...parts });
 const match = "900001";
+const team = "5001";
 const map = "lotus";
 const habit = "971";
 
@@ -27,6 +28,16 @@ test("readPlace and hrefOf round-trip every valid address", () => {
     ["?match=900001&view=after&show=why", at({ match, view: "after", show: "why" })],
     ["?match=900001&view=after-maps", at({ match, view: "after-maps" })],
     ["?match=900001&view=after-maps&show=why", at({ match, view: "after-maps", show: "why" })],
+    ["?teams=", at({ teams: "" })],
+    ["?teams=gc-asia-pacific", at({ teams: "gc-asia-pacific" })],
+    ["?teams=gc-asia-pacific&show=why", at({ teams: "gc-asia-pacific", show: "why" })],
+    ["?team=5001", at({ team })],
+    ["?team=5001&show=why", at({ team, show: "why" })],
+    ["?team=5001&map=lotus", at({ team, map })],
+    ["?team=5001&map=lotus&show=why", at({ team, map, show: "why" })],
+    ["?team=5001&map=lotus&habit=971", at({ team, map, habit })],
+    ["?team=5001&map=lotus&habit=971&show=why", at({ team, map, habit, show: "why" })],
+    ["?team=5001&map=lotus&habit=971&show=clip&clip=2748744-3-12", at({ team, map, habit, show: "clip", clip: "2748744-3-12" })],
   ];
   for (const [href, place] of cases) {
     assert.deepEqual(readPlace(href), place);
@@ -69,6 +80,20 @@ test("readPlace rejects bad values and drops parameters that depend on missing o
     ["?match=900001&view=After", { match }],
     ["?match=900001&view=after&map=lotus&habit=971&show=clip&clip=1-1-1&player=OXY", { match, view: "after" }],
     ["?match=900001&view=after-maps&show=tell", { match, view: "after-maps" }],
+    // The match counts, then the team, then the league.
+    ["?match=900001&team=5001&teams=masters-toronto", { match }],
+    ["?match=abc&team=5001", { team }],
+    ["?team=5001&teams=masters-toronto", { team }],
+    ["?team=abc&teams=masters-toronto", { teams: "masters-toronto" }],
+    ["?team=abc", {}],
+    // A team has no lines to tell, no sheet and nothing after a match.
+    ["?team=5001&map=lotus&habit=971&show=tell&clip=1-1-1", { team, map, habit }],
+    ["?team=5001&view=sheet&player=OXY", { team }],
+    ["?team=5001&view=after&show=why", { team, show: "why" }],
+    ["?team=5001&map=lotus&view=after", { team, map }],
+    // The table has numbers, and nothing else.
+    ["?teams=%20GC-Brazil%20&map=lotus&habit=971&show=clip&clip=1-1-1", { teams: "gc-brazil" }],
+    ["?teams=gc-brazil&show=tell", { teams: "gc-brazil" }],
   ];
   for (const [href, parts] of cases) assert.deepEqual(readPlace(href), at(parts), href);
 });
@@ -86,6 +111,14 @@ test("hrefOf omits dependent parts that do not count", () => {
   assert.equal(hrefOf({ match, map, habit, show: "tell", view: "sheet" }), "?match=900001&view=sheet");
   assert.equal(hrefOf({ view: "after", show: "why" }), "?");
   assert.equal(hrefOf({ match, map, habit, show: "clip", clip: "1-1-1", view: "after", player: "OXY" }), "?match=900001&view=after");
+  assert.equal(hrefOf({ team, map, habit, show: "tell", clip: "1-1-1" }), "?team=5001&map=lotus&habit=971");
+  assert.equal(hrefOf({ team, view: "sheet", player: "OXY" }), "?team=5001");
+  assert.equal(hrefOf({ team, view: "after", show: "why" }), "?team=5001&show=why");
+  assert.equal(hrefOf({ match, team, teams: "gc-brazil" }), "?match=900001");
+  assert.equal(hrefOf({ team, teams: "gc-brazil" }), "?team=5001");
+  assert.equal(hrefOf({ teams: "gc-brazil", map, habit, show: "clip", clip: "1-1-1" }), "?teams=gc-brazil");
+  assert.equal(hrefOf({ teams: "a&b=c" }), "?teams=a%26b%3Dc");
+  assert.equal(hrefOf({ show: "why" }), "?");
 });
 
 test("settle resolves every invalid or missing screen to the closest valid one", () => {
@@ -131,4 +164,51 @@ test("settle resolves every invalid or missing screen to the closest valid one",
     goes({ match, view, show: "why" }, { match, view: other }, { ...facts, after: [other] });
     goes({ match, view, show: "why" }, { match }, { ...facts, after: [] });
   }
+});
+
+test("settle treats a team like a match, without a sheet and without anything after it", () => {
+  const facts: MatchFacts = {
+    maps: ["ascent", "lotus"],
+    games: () => 2,
+    habits: (m) => (m === "lotus" ? ["971"] : []),
+    clips: () => ["801001-1-4"],
+    sheet: false,
+    players: [],
+    after: [],
+    numbers: true,
+  };
+  const goes = (from: Partial<Place>, to: Partial<Place>, f: MatchFacts | null = facts) => assert.deepEqual(settle(at(from), f), at(to));
+  goes({ team }, { team });
+  goes({ team, show: "why" }, { team, show: "why" });
+  goes({ team, map: "nowhere", show: "why" }, { team });
+  goes({ team, map, habit, show: "clip", clip: "801001-1-4" }, { team, map, habit, show: "clip", clip: "801001-1-4" });
+  goes({ team, map: "ascent", habit }, { team, map: "ascent" });
+  goes({ team, map }, {}, null);
+  // The numbers of a team come from the table: they are there without a map that opens, and may be missing with one.
+  goes({ team, show: "why" }, { team, show: "why" }, { ...facts, maps: [] });
+  goes({ team, map, show: "why" }, { team }, { ...facts, maps: [] });
+  goes({ team, show: "why" }, { team }, { ...facts, numbers: false });
+});
+
+test("settleTeams leads to the screen that says most about a team, and to the table for an unknown address", () => {
+  const facts: TableFacts = {
+    leagues: ["vct-americas", "gc-brazil"],
+    home: "vct-americas",
+    leagueOf: (id) => ({ "79": "vct-americas", "5001": "gc-brazil", "5002": "vct-americas" })[id] ?? null,
+    ours: (id) => id === "79",
+    matchOf: (id) => (id === "5002" ? match : null),
+  };
+  const goes = (from: Partial<Place>, to: Partial<Place>) => assert.deepEqual(settleTeams(at(from), facts), at(to));
+  goes({ teams: "gc-brazil" }, { teams: "gc-brazil" });
+  goes({ teams: "gc-brazil", show: "why" }, { teams: "gc-brazil", show: "why" });
+  // No league, an unknown one, and the start without match data: the table as it opens.
+  for (const teams of ["", "nowhere", null]) goes({ teams }, { teams: "vct-americas" });
+  goes({ teams: "nowhere", show: "why" }, { teams: "vct-americas", show: "why" });
+  goes({ team }, { team });
+  goes({ team, map, habit, show: "clip", clip: "1-1-1" }, { team, map, habit, show: "clip", clip: "1-1-1" });
+  // An unknown team: the table. Our own team: its league. A team we have a match against: the same screen of the match.
+  goes({ team: "999", map }, { teams: "vct-americas" });
+  goes({ team: "79", map, show: "why" }, { teams: "vct-americas" });
+  goes({ team: "5002" }, { match });
+  goes({ team: "5002", map, habit, show: "why" }, { match, map, habit, show: "why" });
 });

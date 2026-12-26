@@ -8,12 +8,19 @@
 // Writes matches.json and, per match, match_prep.json, reminder_candidates.json, match_scenes.json and match_path.json,
 // and how the match went: match_outcome.json and reminder_outcome.json (match_path and reminder_outcome are built by the
 // pipeline's own code); the first match also has example_lines.json. Three matches have a file or two less on purpose.
+// Also paths/<team id>.json for a few teams of the made-up table (made-up-teams.mjs, which has the table itself).
 // It never writes inside the repository: the data guard blocks these file names there, made up or not.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crowdOf } from "../../../pipeline/path/crowd.mjs";
+import { latestLineup, mapFive, teamGames } from "../../../pipeline/path/five.mjs";
+import { pathHabits } from "../../../pipeline/path/habits.mjs";
 import { buildMatchPath } from "../../../pipeline/path/match_path.mjs";
+import { TEAM_PATH_KIND, TEAM_PATH_SCHEMA_VERSION } from "../../../pipeline/path/team_path.mjs";
 import { buildOutcome } from "../../../pipeline/reminders/outcome.mjs";
+import { habitKey } from "../../../pipeline/reminders/scenes.mjs";
+import { madeUpIndex, SHOWN } from "./made-up-teams.mjs";
 
 const DAY = 86400000;
 const US = { id: "79", name: "Cloud9" };
@@ -29,6 +36,13 @@ const TEAMS = {
   281: { name: "Green Moths eSports", now: ["fern", "Moss", "reed", "clover", "ivy"], before: ["sedge"] },
   99: { name: "Night Cats", now: ["orion", "Vega", "lyra", "rigel", "nova"], before: ["mira", "Altair"] },
   900: { name: "White Storks (1)", now: ["north", "Gale", "breeze", "zephyr", "squall"], before: ["mist"] },
+  // Teams of the table without a match.
+  6101: { name: "Copper Jays", now: ["pepper", "Clover", "anise", "cumin", "saffron"], before: [] },
+  6102: { name: "Thunder Valley Salamanders", now: ["comet", "Pulsar", "quasar", "nebula", "Meteor"], before: ["halo", "corona", "Eclipse", "zenith", "umbra"] },
+  6103: { name: "Ivory Magpies", now: ["linen", "Velvet", "tweed", "denim", "satin"], before: [] },
+  6104: { name: "Pale Kestrels", now: ["cello", "Viola", "banjo", "lute", "harp"], before: [] },
+  6105: { name: "Winter Sparrows", now: ["almond", "Hazel", "pecan", "walnut", "cashew"], before: [] },
+  6106: { name: "Dusty Swifts", now: ["arrow", "Quiver", "bolt", "shaft", "nock"], before: [] },
 };
 
 // The plan of each match, newest first. `rate`: share of rounds won by Cloud9 and by the opponent, with their games.
@@ -56,7 +70,7 @@ const MATCHES = [
 
 // Five agents per map; the sixth takes the place of the last one in games before the line-up was settled.
 const COMPS = {
-  abyss: ["jett", "sova", "omen", "cypher", "kay/o", "astra"], ascent: ["jett", "sova", "omen", "killjoy", "kay/o", "phoenix"], bind: ["raze", "brimstone", "viper", "skye", "cypher", "gekko"],
+  abyss: ["jett", "sova", "omen", "cypher", "kay/o", "astra"], breeze: ["jett", "sova", "viper", "cypher", "kay/o", "skye"], ascent: ["jett", "sova", "omen", "killjoy", "kay/o", "phoenix"], bind: ["raze", "brimstone", "viper", "skye", "cypher", "gekko"],
   corrode: ["waylay", "sova", "viper", "vyse", "omen", "breach"], fracture: ["neon", "breach", "brimstone", "chamber", "fade", "raze"], haven: ["neon", "sova", "omen", "killjoy", "breach", "iso"],
   icebox: ["jett", "sova", "viper", "killjoy", "harbor", "sage"], lotus: ["raze", "fade", "omen", "vyse", "viper", "clove"], pearl: ["yoru", "fade", "astra", "deadlock", "kay/o", "tejo"],
   split: ["raze", "skye", "clove", "cypher", "breach", "viper"], sunset: ["neon", "gekko", "omen", "cypher", "breach", "reyna"],
@@ -107,6 +121,11 @@ const HABITS = {
   "900005 sunset 0": { league: [0.55, 21], kind: "mixed", games: [[9, 10], [11, 12], [10, 10]] },
   "900006 haven 1": { near: "0010", league: [0.06, 17] },
   "900006 haven 3": { near: "0", league: [0.08, 17] },
+  "6101 ascent 0": { league: [0.07, 14], near: "0010", videos: 2 },
+  "6101 haven 1": { league: [0.12, 19], near: "1101", videos: 3 },
+  "6101 lotus 0": { league: [0.22, 24], near: "3343", spike: "AAC", videos: 1 },
+  "6102 pearl 1": { games: [[7, 12], [6, 9], [9, 11]], league: [0.18, 9], kind: "unknown", near: "0121" },
+  "6104 haven 0": { games: [[3, 6], [4, 9], [3, 7]], league: [0.05, 21], near: "00010" },
 };
 // Seen as well, but not on the path (`common`: most others do it too): player, side, window, ability, place.
 const ALSO = {
@@ -302,6 +321,27 @@ export function madeUpMatch(m, mi) {
 
 export const madeUp = () => MATCHES.map(madeUpMatch);
 
+/** The files of the teams in made-up-teams.mjs that have one, put together like pipeline/path/team_path.mjs does. */
+export function madeUpTeams() {
+  const { teams } = madeUpIndex([]);
+  return SHOWN.filter((t) => t.five).map(({ id, to, maps: played, five }) => {
+    const m = { series: id, them: id, day: to, pick: [], practice: [], ban: [], usual: [], hold: Object.keys(played), five: Object.fromEntries(Object.entries(played).map(([map, [games]]) => [map, [games, ...five[map]]])) };
+    const { list, starts, scenes } = habits(m);
+    const { games, rosters } = tables(m, Date.parse(`${to}T21:00:00Z`));
+    const { games: own } = teamGames({ games, rosters, teamId: id, season: null });
+    const lineup = latestLineup(own);
+    const maps = {};
+    const crowd = {};
+    for (const map of teams.find((t) => t.team_id === id).current_maps) {
+      const onMap = mapFive(own, map, lineup);
+      const chosen = pathHabits(list, map, onMap.recent[0]?.five ?? []);
+      maps[map] = { ...onMap, habits: chosen.map(habitKey) };
+      for (const h of chosen) crowd[habitKey(h)] = crowdOf(h.side, starts[habitKey(h)]);
+    }
+    return { id, file: { schema_version: TEAM_PATH_SCHEMA_VERSION, kind: TEAM_PATH_KIND, team_id: id, from: own.at(-1).date, to: own[0].date, lineup, maps, crowd, habits: list, scenes: { series: {}, habits: scenes } } };
+  });
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const out = process.argv[2] && resolve(process.argv[2]);
   const repo = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
@@ -316,5 +356,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const [name, body] of Object.entries(files)) writeFileSync(join(out, entry.series, name), JSON.stringify(body));
   }
   writeFileSync(join(out, "matches.json"), JSON.stringify(all.map((x) => x.entry)));
-  console.log(`${all.length} made-up matches -> ${out}`);
+  const teams = madeUpTeams();
+  mkdirSync(join(out, "paths"), { recursive: true });
+  for (const { id, file } of teams) writeFileSync(join(out, "paths", `${id}.json`), JSON.stringify(file));
+  console.log(`${all.length} made-up matches and ${teams.length} teams -> ${out}`);
 }

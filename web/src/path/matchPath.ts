@@ -57,6 +57,9 @@ export interface MatchPath {
   crowd: Record<string, PathCrowd>;
 }
 
+/** What the screens of the five and of a habit read: the same for a match and for a team of the table. */
+export type PathParts = Pick<MatchPath, "lineup" | "maps" | "crowd">;
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Validate a fetched match_path.json for this series; a wrong or malformed file counts as missing (null). */

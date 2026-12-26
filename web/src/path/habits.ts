@@ -3,7 +3,7 @@ import type { Habit } from "../prep/habit.ts";
 import { habitId } from "../prep/noteSync.ts";
 import { scenesOf, type MatchScenes, type Recordings, type Scene } from "../prep/scenes.ts";
 import { WINDOW_SETUP } from "../prep/windows.ts";
-import type { MatchPath } from "./matchPath.ts";
+import type { PathParts } from "./matchPath.ts";
 import { shortTeam } from "./names.ts";
 
 export interface Clip {
@@ -44,16 +44,18 @@ function isValidHabit(v: unknown): v is Habit {
   return true;
 }
 
+/** The rows that have everything a screen needs; the others are left out. */
+export const habitRows = (v: unknown): Habit[] => (Array.isArray(v) ? v.filter(isValidHabit) : []);
+
 /** The habits in reminder_candidates.json. A file of another match or kind counts as missing: []. */
 export function readHabits(v: unknown, series: string): Habit[] {
   if (!isObj(v) || v.kind !== "reminder_candidates") return [];
   if (!isObj(v.as_of) || v.as_of.target_series_id !== series) return [];
-  if (!Array.isArray(v.candidates)) return [];
-  return v.candidates.filter(isValidHabit);
+  return habitRows(v.candidates);
 }
 
-/** The habits with a screen of their own on a map: in the order of match_path.json, one per player, nobody who is gone, only with a spot. */
-export function habitsOn(map: string, path: MatchPath | null, habits: readonly Habit[]): Habit[] {
+/** The habits with a screen of their own on a map: in the order of the file, one per player, nobody who is gone, only with a spot. */
+export function habitsOn(map: string, path: PathParts | null, habits: readonly Habit[]): Habit[] {
   const data = path?.maps[map];
   if (!data) return [];
   const gone = new Set(data.gone.map((p) => p.id));
@@ -70,7 +72,7 @@ export function habitsOn(map: string, path: MatchPath | null, habits: readonly H
 }
 
 /** "Also seen here": of each player of the last five who is not gone, the most frequent habit on this map, with the same agent, that has no screen. In the order of the five. */
-export function alsoSeen(map: string, path: MatchPath | null, habits: readonly Habit[]): Habit[] {
+export function alsoSeen(map: string, path: PathParts | null, habits: readonly Habit[]): Habit[] {
   const data = path?.maps[map];
   if (!data || !data.recent.length) return [];
   const gone = new Set(data.gone.map((p) => p.id));

@@ -16,9 +16,13 @@ export interface Place {
   view: "sheet" | AfterView | null;
   /** On the sheet: the one of our players whose page is on screen. */
   player: string | null;
+  /** Instead of a match: a team of the table. Its maps, fives and habits have the same addresses as those of a match. */
+  team: string | null;
+  /** Instead of a match: the table of all teams, with the short name of a league ("": the one it opens with). */
+  teams: string | null;
 }
 
-/** What exists for a match, so that a wrong address can be corrected. */
+/** What exists for a match or a team, so that a wrong address can be corrected. */
 export interface MatchFacts {
   maps: readonly string[];
   games(map: string): number;
@@ -32,20 +36,44 @@ export interface MatchFacts {
   players: readonly string[];
   /** The screens after the match that have something to say, in order. */
   after: readonly AfterView[];
+  /** The maps have numbers behind them. Not said: when there are maps. */
+  numbers?: boolean;
+}
+
+/** What the table knows, to correct an address before a team or a league is on screen. */
+export interface TableFacts {
+  /** The short names of the leagues; the table opens with `home`. */
+  leagues: readonly string[];
+  home: string;
+  /** The league a team stands in; null when there is no such team. */
+  leagueOf(team: string): string | null;
+  /** One of our own two: a row of the table without a page. */
+  ours(team: string): boolean;
+  /** Cloud9's match against this team, when there is one: its screens say more. */
+  matchOf(team: string): string | null;
 }
 
 const ID_RE = /^\d{1,12}$/;
 const CLIP_RE = /^\d{1,12}-\d{1,2}-\d{1,2}$/;
 
-const NONE: Place = { match: null, map: null, habit: null, show: null, clip: null, view: null, player: null };
+const NONE: Place = { match: null, map: null, habit: null, show: null, clip: null, view: null, player: null, team: null, teams: null };
 
 /** Parse ?match=<1-12 digits> with &map=<lower>&habit=<1-12 digits>&show=why|clip|tell&clip=<s-g-r>, with &view=sheet&player=<ours>,
- *  or with &view=after|after-maps&show=why. */
+ *  or with &view=after|after-maps&show=why; ?team=<1-12 digits> with a map and a habit, but without a line to tell; or
+ *  ?teams=<league>&show=why. */
 export function readPlace(search: string): Place {
   const q = new URLSearchParams(search);
-  const match = q.get("match");
-  if (!match || !ID_RE.test(match)) return { ...NONE };
-  const view = q.get("view");
+  const id = (name: string) => {
+    const v = q.get(name);
+    return v && ID_RE.test(v) ? v : null;
+  };
+  const match = id("match");
+  const team = match ? null : id("team");
+  if (!match && !team) {
+    const teams = q.get("teams")?.trim().toLowerCase() ?? null;
+    return { ...NONE, teams, show: teams !== null && q.get("show") === "why" ? "why" : null };
+  }
+  const view = match ? q.get("view") : null;
   if (view === "after" || view === "after-maps") return { ...NONE, match, view, show: q.get("show") === "why" ? "why" : null };
   if (view === "sheet") {
     const player = C9_PLAYERS.find((p) => p === q.get("player")) ?? null;
@@ -55,22 +83,22 @@ export function readPlace(search: string): Place {
   const rawHabit = q.get("habit");
   const habit = map && rawHabit && ID_RE.test(rawHabit) ? rawHabit : null;
   const rawShow = q.get("show");
-  const show = rawShow === "why" || (habit && (rawShow === "clip" || rawShow === "tell")) ? rawShow : null;
+  const show = rawShow === "why" || (habit && (rawShow === "clip" || (rawShow === "tell" && match))) ? rawShow : null;
   const rawClip = q.get("clip");
   const clip = (show === "clip" || show === "tell") && rawClip && CLIP_RE.test(rawClip) ? rawClip : null;
-  return { ...NONE, match, map, habit, show, clip };
+  return { ...NONE, match, team, map, habit, show, clip };
 }
 
 /** Canonical query string for a place in fixed parameter order, dropping parts that do not count. */
 export function hrefOf(p: Partial<Place>): string {
-  if (!p.match) return "?";
-  if (p.view === "sheet") return `?match=${p.match}&view=sheet${p.player ? `&player=${p.player}` : ""}`;
-  if (p.view) return `?match=${p.match}&view=${p.view}${p.show === "why" ? "&show=why" : ""}`;
+  if (!p.match && !p.team) return typeof p.teams === "string" ? `?teams=${encodeURIComponent(p.teams)}${p.show === "why" ? "&show=why" : ""}` : "?";
+  if (p.match && p.view === "sheet") return `?match=${p.match}&view=sheet${p.player ? `&player=${p.player}` : ""}`;
+  if (p.match && p.view) return `?match=${p.match}&view=${p.view}${p.show === "why" ? "&show=why" : ""}`;
   const map = p.map ? p.map.toLowerCase() : null;
   const habit = map && p.habit ? p.habit : null;
-  const show = p.show === "why" || (habit && (p.show === "clip" || p.show === "tell")) ? p.show : null;
+  const show = p.show === "why" || (habit && (p.show === "clip" || (p.show === "tell" && p.match))) ? p.show : null;
   const clip = (show === "clip" || show === "tell") && p.clip ? p.clip : null;
-  let out = `?match=${p.match}`;
+  let out = p.match ? `?match=${p.match}` : `?team=${p.team}`;
   if (map) out += `&map=${map}`;
   if (habit) out += `&habit=${habit}`;
   if (show) out += `&show=${show}`;
@@ -78,14 +106,28 @@ export function hrefOf(p: Partial<Place>): string {
   return out;
 }
 
-/** The closest screen that exists. `match`: null when the list has no such match. */
+/** Where an address of the table or of a team leads: a team we have a match against to that match, our own teams to their row,
+ *  an unknown team or league to the table as it opens. */
+export function settleTeams(p: Place, table: TableFacts): Place {
+  if (p.team) {
+    const league = table.leagueOf(p.team);
+    if (!league) return { ...NONE, teams: table.home };
+    if (table.ours(p.team)) return { ...NONE, teams: league };
+    const match = table.matchOf(p.team);
+    return match ? { ...p, team: null, match } : p;
+  }
+  const known = p.teams !== null && table.leagues.includes(p.teams);
+  return { ...NONE, teams: known ? p.teams : table.home, show: p.show === "why" ? "why" : null };
+}
+
+/** The closest screen of this match or team that exists. `match`: null when there is no such match. */
 export function settle(p: Place, match: MatchFacts | null): Place {
-  if (!p.match || !match) return { ...NONE };
-  const at = (rest: Partial<Place>): Place => ({ ...NONE, match: p.match, ...rest });
+  if ((!p.match && !p.team) || !match) return { ...NONE };
+  const at = (rest: Partial<Place>): Place => ({ ...NONE, match: p.match, team: p.team, ...rest });
   if (p.view === "sheet") return match.sheet ? at({ view: "sheet", player: p.player && match.players.includes(p.player) ? p.player : null }) : at({});
   // One of the two may have nothing to say: then the other one.
   if (p.view) return match.after.includes(p.view) ? at({ view: p.view, show: p.show === "why" ? "why" : null }) : at({ view: match.after[0] ?? null });
-  if (!p.map) return at({ show: p.show === "why" && !p.habit && match.maps.length > 0 ? "why" : null });
+  if (!p.map) return at({ show: p.show === "why" && !p.habit && (match.numbers ?? match.maps.length > 0) ? "why" : null });
   const { map, habit } = p;
   if (!match.maps.includes(map)) return at({});
   if (!habit) return at({ map, show: p.show === "why" && match.games(map) > 0 ? "why" : null });

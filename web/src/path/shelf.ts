@@ -74,9 +74,13 @@ export function pathMaps(groups: PlanGroups, watched: (map: string) => number): 
   return withPlayers.length ? withPlayers : all;
 }
 
-/** The map after this one on the path; the first one when this map is not on it; null after the last. */
+/** The map after this one; the first one when this map is not among them; null after the last. */
+export function mapAfter(maps: readonly string[], map: string): string | null {
+  const at = maps.indexOf(map);
+  return at < 0 ? (maps[0] ?? null) : (maps[at + 1] ?? null);
+}
+
+/** The map after this one on the path of a match. */
 export function nextMap(groups: PlanGroups, watched: (map: string) => number, map: string): string | null {
-  const walk = pathMaps(groups, watched);
-  const at = walk.indexOf(map);
-  return at < 0 ? (walk[0] ?? null) : (walk[at + 1] ?? null);
+  return mapAfter(pathMaps(groups, watched), map);
 }
