@@ -4,10 +4,10 @@ import { readdirSync } from "node:fs";
 import config, { PREP_FILES, prepDataFile } from "../vite.config.ts";
 
 // Match prep data is GRID data: the dev server may serve it from PREP_DATA_DIR, but a build must never take it in.
-test("the build takes only the two pages, and the match data is served by the dev server alone", () => {
+test("the build takes only the three pages, and the match data is served by the dev server alone", () => {
   const c = config as { build?: { rolldownOptions?: { input?: Record<string, string> } }; plugins?: unknown[]; publicDir?: unknown };
   const input = Object.values(c.build?.rolldownOptions?.input ?? {}).map((p) => p.replace(/\\/g, "/"));
-  assert.deepEqual(input.map((p) => p.split("/").pop()).sort(), ["index.html", "prep.html"]);
+  assert.deepEqual(input.map((p) => p.split("/").pop()).sort(), ["index.html", "path.html", "prep.html"]);
   for (const p of input) assert.ok(!/prep-data|stl-hackathon|PREP_DATA_DIR/i.test(p), p);
   assert.equal(c.publicDir, undefined); // web/public, checked below
   const plugins = (c.plugins ?? []).flat(Infinity as 1) as { name?: string; apply?: unknown }[];

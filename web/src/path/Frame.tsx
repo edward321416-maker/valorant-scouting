@@ -1,0 +1,63 @@
+// Outer frame of every path screen: top bar, main screen area, legal footer and "Data and notices" popover.
+import { useLayoutEffect, type ReactNode } from "react";
+import { stepShown } from "../prep/nav";
+import { TEAM_COUNT } from "./names";
+import { hrefOf } from "./route";
+import { Go } from "./parts";
+
+const NOTICE = `Opponent Scout was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.`;
+
+export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "state";
+
+export function Frame({
+  title,
+  kind,
+  entry,
+  children,
+}: {
+  title: string;
+  kind: ScreenKind;
+  /** History entry id once a real screen is drawn; pass null while loading so focus/scroll waits for the real screen. */
+  entry: string | null;
+  children: ReactNode;
+}) {
+  useLayoutEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  useLayoutEffect(() => {
+    if (entry) stepShown(entry);
+  });
+
+  return (
+    <div className="app">
+      <header className="bar">
+        <Go className="bar__home" href={hrefOf({ match: null, map: null, why: false })}>
+          Opponent Scout
+        </Go>
+        <a className="bar__all" href={import.meta.env.BASE_URL}>
+          All {TEAM_COUNT} teams
+        </a>
+      </header>
+      <main className={`screen screen--${kind}`}>{children}</main>
+      <footer className="legal">
+        <p>{NOTICE}</p>
+        <button type="button" popoverTarget="about">
+          Data and notices
+        </button>
+      </footer>
+      <div className="about" id="about" popover="auto" aria-labelledby="about-title">
+        <h2 id="about-title">Data and notices</h2>
+        <p>Match data: GRID hackathon dataset, as of the match cutoff. Game art and map callouts: valorant-api.com.</p>
+        <p>
+          Opponent Scout isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in
+          producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+        </p>
+        <p>{NOTICE}</p>
+        <button type="button" className="btn" popoverTarget="about" popoverTargetAction="hide">
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}
