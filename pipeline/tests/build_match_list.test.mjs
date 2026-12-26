@@ -98,7 +98,7 @@ test("build_opponents takes the latest series against each opponent in the leagu
 
 test("build_opponents runs the steps in the order of calc.sh, each on the right data", () => {
   const steps = stepsFor({ series: "1", us: "79", them: "97", league: "VCT Americas", season: 2025, data: "F", meta: "M", view: "V", dir: "O" });
-  assert.deepEqual(steps.map((s) => s.name), ["as-of view", "match prep", "habits", "scenes", "starts"]);
+  assert.deepEqual(steps.map((s) => s.name), ["as-of view", "match prep", "habits", "scenes", "starts", "path"]);
   assert.equal(steps[0].env.STL_DATA_DIR, "F");
   assert.equal(steps[1].env.STL_DATA_DIR, "V");
   assert.ok(steps[2].args.includes("97=reminder_candidates.json") && steps[2].args.includes("79=own_habits.json"));
@@ -116,9 +116,11 @@ test("build_opponents runs the steps in the order of calc.sh, each on the right 
     assert.equal(steps[i].env.STL_DATA_DIR, undefined, steps[i].name);
   }
   // The full data (F) appears nowhere else: anywhere else it would let later matches into the preparation.
+  // Path uses --full-data because international events are not in the as-of view of one league, and five.mjs drops
+  // every game that did not start before the cutoff.
   const uses = steps.flatMap((step) => [
     ...Object.entries(step.env).filter(([, v]) => v === "F").map(([k]) => `${step.name} env ${k}`),
     ...step.args.flatMap((a, i) => (a === "F" ? [`${step.name} ${step.args[i - 1]}`] : [])),
   ]);
-  assert.deepEqual(uses, ["as-of view env STL_DATA_DIR", "match prep --full-data", "habits --outcome-data"]);
+  assert.deepEqual(uses, ["as-of view env STL_DATA_DIR", "match prep --full-data", "habits --outcome-data", "path --full-data"]);
 });

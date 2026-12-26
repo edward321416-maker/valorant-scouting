@@ -11,6 +11,7 @@
 //   3. build_reminder_candidates.mjs    reminder_candidates.json (them), own_habits.json (us), reminder_outcome.json
 //   4. build_match_scenes.mjs           match_scenes.json
 //   5. build_match_starts.mjs           match_starts.json
+//   6. build_match_path.mjs             match_path.json
 // A match is built in <out>/<series>.building and moved to <out>/<series> only when every step worked. The list is
 // written last, from all match folders in <out>, and only when every match worked: if one fails the exit code is 1 and
 // matches.json stays as it was. Each match's output goes to <views>/<series>.log. Refuses --out or --views inside this
@@ -61,6 +62,7 @@ export function stepsFor({ series, us, them, league, season, data, meta, view, d
     },
     { name: "scenes", env: {}, args: [s("build_match_scenes.mjs"), "--data", view, "--candidates", join(dir, "reminder_candidates.json"), "--meta-dir", meta, "--out", dir] },
     { name: "starts", env: {}, args: [s("build_match_starts.mjs"), "--data", view, "--candidates", join(dir, "reminder_candidates.json"), "--meta-dir", meta, "--out", dir] },
+    { name: "path", env: {}, args: [s("build_match_path.mjs"), "--full-data", data, "--match", dir, "--out", dir] },
   ];
 }
 

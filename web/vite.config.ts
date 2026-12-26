@@ -4,6 +4,7 @@
 // folder of all matches (written by pipeline/build_opponents.mjs), and the dev server serves only these paths of it:
 //   /prep-data/matches.json                 the list of matches
 //   /prep-data/<series>/<one of PREP_FILES> one match
+//   /prep-data/paths/<team id>.json         one team's season path
 //   /prep-data/art/<map>.webp               map pictures (optional, pipeline/build_map_art.py; Riot's art, never in git)
 // Everything else answers 404. Nothing of it is copied into the repo, web/public or dist (the plugin runs only in
 // `vite` dev, not in `vite build`). Without PREP_DATA_DIR the team app works as before: no match prep link.
@@ -16,7 +17,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The only files of a match that /prep-data serves (match_scenes.json and match_starts.json are optional). */
+/** The only files of a match that /prep-data serves (match_scenes.json, match_starts.json and match_path.json are optional). */
 export const PREP_FILES = new Set([
   "match_prep.json",
   "reminder_candidates.json",
@@ -24,6 +25,7 @@ export const PREP_FILES = new Set([
   "reminder_outcome.json",
   "match_scenes.json",
   "match_starts.json",
+  "match_path.json",
 ]);
 
 /**
@@ -35,6 +37,8 @@ export function prepDataFile(url: string): { parts: string[]; type: string } | n
   if (path === "matches.json") return { parts: [path], type: "application/json" };
   const match = /^(\d{1,12})\/([a-z_]+\.json)$/.exec(path);
   if (match && PREP_FILES.has(match[2])) return { parts: [match[1], match[2]], type: "application/json" };
+  const teamPath = /^paths\/(\d{1,12})\.json$/.exec(path);
+  if (teamPath) return { parts: ["paths", `${teamPath[1]}.json`], type: "application/json" };
   const art = /^art\/([a-z][a-z0-9-]{0,30})\.webp$/.exec(path);
   if (art) return { parts: ["art", `${art[1]}.webp`], type: "image/webp" };
   return null;
