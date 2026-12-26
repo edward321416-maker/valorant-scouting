@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { dayOf, type MatchEntry } from "../matchLink";
 import type { PrepAssets } from "../prep/assets";
 import { habitId } from "../prep/noteSync";
-import { NO_CHANCE, afterMaps, againWords, chanceLine, hadChance, type AfterMap, type Judged } from "./after";
+import { afterMaps, againWords, chanceLine, hadChance, noChance, type AfterMap, type Judged } from "./after";
 import { Frame } from "./Frame";
 import { doesLine } from "./habitWords";
 import { MapGround, Mark, n2 } from "./MapPicture";
@@ -119,7 +119,8 @@ export function After({
             {date}
           </p>
           <ol>
-            {judged.map(({ habit: h, result: r }) => {
+            {judged.map((x) => {
+              const { habit: h, result: r } = x;
               const icon = assets?.agentIcon[h.agent.toLowerCase()];
               return (
                 <li key={habitId(h)}>
@@ -142,7 +143,7 @@ export function After({
                     </>
                   ) : (
                     <b className="again__none">
-                      <span className="sr">{day}</span> {NO_CHANCE[r.is]}
+                      <span className="sr">{day}</span> {noChance(x)}
                     </b>
                   )}
                 </li>

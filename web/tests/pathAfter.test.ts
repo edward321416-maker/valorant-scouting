@@ -13,6 +13,7 @@ import {
   judge,
   lookBack,
   mapAdvice,
+  noChance,
   readAfter,
   resultLine,
   type After,
@@ -72,7 +73,7 @@ test("readAfter: scores from Cloud9's side, picks and bans by us or them, and no
   assert.deepEqual(after?.veto.map((v) => [v.map, v.action, v.by]), [["icebox", "ban", "them"], ["haven", "ban", "us"], ["lotus", "pick", "them"], ["pearl", "pick", "us"], ["ascent", "ban", "them"], ["bind", "ban", "us"], ["split", "decider", null]]);
 
   assert.equal(readAfter(outcome([played("lotus", 13, 5)]), null, "900002", US, THEM), null);
-  for (const nothing of [null, undefined, "x", [], {}, outcome([]), outcome([{ map: "lotus" }]), outcome([{ ...played("lotus", 13, 5), team1_id: "1", team2_id: "2" }]), outcome([{ ...played("lotus", 13, 5), team1_score: "13" }])]) {
+  for (const nothing of [null, undefined, "x", [], {}, outcome([]), outcome([{ map: "lotus" }]), outcome([{ ...played("lotus", 13, 5), team1_id: "1", team2_id: "2" }]), outcome([{ ...played("lotus", 13, 5), team2_id: "2" }]), outcome([{ ...played("lotus", 13, 5, "them"), team1_id: "2" }]), outcome([{ ...played("lotus", 13, 5), team1_score: "13" }])]) {
     assert.equal(readAfter(nothing, null, SERIES, US, THEM), null, JSON.stringify(nothing));
   }
 });
@@ -101,8 +102,8 @@ test("readAfter: the pipeline's words about a habit become one of five results",
   assert.deepEqual(result({ result: "appeared", in_25pct: false, new_rounds: 1, new_eligible: 12 }), not);
   assert.deepEqual(result({ result: "did not appear", new_rounds: 0, new_eligible: 11 }), { is: "not", rounds: 0, of: 11 });
   assert.deepEqual(result({ result: "map not played" }), { is: "map" });
-  assert.deepEqual(result({ result: "no chance (other agent or player)" }), { is: "agent" });
-  assert.deepEqual(result({ result: "no chance (under 8 rounds)" }), { is: "short" });
+  assert.deepEqual(result({ result: "no chance (other agent or side)" }), { is: "agent" });
+  assert.deepEqual(result({ result: "no chance (7 eligible rounds)" }), { is: "short" });
   // Unknown words, a count that is missing, another list, a file of another match: no result.
   assert.equal(result({ result: "perhaps" }), undefined);
   assert.equal(result({ result: "appeared", in_25pct: true, new_rounds: 5 }), undefined);
@@ -145,6 +146,8 @@ test("chanceLine says who had no chance and why, and what a check means only whe
   assert.equal(chanceLine(judged(["ash", "lotus", agent], ["Birch", "pearl", agent], ["ash", "pearl", agent])), "ash and Birch did not play the same agents.");
   assert.equal(chanceLine(judged(["ash", "lotus", short])), "ash had too few rounds on Lotus to tell.");
   assert.equal(chanceLine(judged(["ash", "lotus", short], ["Birch", "pearl", short])), "ash and Birch had too few rounds to tell.");
+  // The words of the last column. The data does not tell another agent from a player who was not there.
+  assert.deepEqual(judged(["ash", "bind", map], ["ash", "lotus", agent, "kay/o"], ["ash", "pearl", short]).map(noChance), ["not played", "not on KAY/O", "too few rounds"]);
 });
 
 test("afterMaps: only maps where somebody had a chance; without any, three maps at most and why", () => {
@@ -162,6 +165,11 @@ test("afterMaps: only maps where somebody had a chance; without any, three maps 
     ],
   );
   assert.deepEqual(afterMaps([]), []);
+  // Up to five maps can be played; the ones without a picture are named.
+  const five = judged(["ash", "lotus", back], ["ash", "pearl", back], ["ash", "split", back], ["ash", "bind", not], ["Birch", "bind", back], ["ash", "haven", back]);
+  assert.deepEqual(afterMaps(five).map((m) => m.map), ["lotus", "pearl", "split"]);
+  assert.equal(chanceLine(five), "Bind and Haven are listed under “Why we say this”. A check means at least one round in four.");
+  assert.equal(chanceLine(five.slice(0, 5)), "Bind is listed under “Why we say this”. A check means at least one round in four.");
 });
 
 /** As a reader sees it: the characters that keep a score in one piece are not of interest. */
@@ -183,6 +191,8 @@ test("mapAdvice: a map from the ban list comes first, then one to pick, then one
   assert.deepEqual(say(plan({ ban: ["lotus"], practice: ["bind", "haven", "icebox"] })), ["Lotus was on the ban list.", "lotus", "5–13", "Cloud9's score on it. None of the three maps to practice was played."]);
   assert.deepEqual(say(plan({ ban: ["lotus"], practice: ["pearl", "split", "icebox"] })), ["Lotus was on the ban list.", "lotus", "5–13", "Cloud9's score on it. Pearl and Split, two of the three maps to practice, were played."]);
   assert.deepEqual(say(plan({ pick: ["haven"], ban: ["icebox"] })), ["Nothing on our list was played.", "haven", null, "We said: Pick Lotus."]);
+  // Of the whole list only a map that we usually ban was played.
+  assert.deepEqual(say(plan({ pick: ["haven"], practice: ["bind"], ban: ["icebox"], our_usual_bans: ["split"] })), ["Split is one of our usual bans.", "split", "11–13", "Cloud9's score on it. Bind, the map to practice, was not played."]);
   // We advised nothing: our usual bans and the maps we could not tell about are no advice.
   assert.equal(say(plan({ our_usual_bans: ["lotus"], hold: ["pearl"] })), null);
   assert.equal(say(plan({ no_recommendation: ["lotus", "pearl"] })), null);

@@ -180,7 +180,7 @@ async (page) => {
             `${q}&map=${h.map}&habit=${h.player.id}`,
             {
               before: `${h.rounds_seen} of ${h.eligible_rounds} rounds`,
-              after: r.is === "back" || r.is === "not" ? `${r.rounds} of ${r.of} rounds` : { map: "not played", agent: "another agent", short: "too few rounds" }[r.is],
+              after: r.is === "back" || r.is === "not" ? `${r.rounds} of ${r.of} rounds` : { map: "not played", agent: `not on ${h.agent === "kay/o" ? "KAY/O" : h.agent[0].toUpperCase() + h.agent.slice(1)}`, short: "too few rounds" }[r.is],
               sign: r.is === "back" ? "back" : r.is === "not" ? "not" : null,
             },
           ]),

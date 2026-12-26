@@ -47,12 +47,12 @@ export interface Judged {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const count = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 
-function readPlayed(v: unknown, usId: string): PlayedMap[] {
+function readPlayed(v: unknown, usId: string, themId: string): PlayedMap[] {
   if (!Array.isArray(v)) return [];
   return v.flatMap((m) => {
     if (!isObj(m) || typeof m.map !== "string" || !m.map || !count(m.team1_score) || !count(m.team2_score)) return [];
-    if (m.team1_id !== usId && m.team2_id !== usId) return [];
     const first = m.team1_id === usId;
+    if ((first ? m.team2_id : m.team1_id) !== themId || (first ? m.team1_id : m.team2_id) !== usId) return [];
     return [{ map: m.map.toLowerCase(), us: first ? m.team1_score : m.team2_score, them: first ? m.team2_score : m.team1_score }];
   });
 }
@@ -66,7 +66,7 @@ function readResult(row: Record<string, unknown>): Result | null {
   }
   if (result === "map not played") return { is: "map" };
   if (typeof result !== "string" || !result.startsWith("no chance")) return null;
-  return { is: /\d/.test(result) ? "short" : "agent" };
+  return { is: /^no chance \(\d+ eligible rounds\)$/.test(result) ? "short" : "agent" };
 }
 
 const STEPS = ["ban", "pick", "decider"] as const;
@@ -74,7 +74,7 @@ const STEPS = ["ban", "pick", "decider"] as const;
 /** match_outcome.json and reminder_outcome.json of this match. null: nothing is known about how it went. */
 export function readAfter(outcome: unknown, rows: unknown, series: string, usId: string, themId: string): After | null {
   if (!isObj(outcome) || outcome.target_series_id !== series) return null;
-  const played = readPlayed(outcome.maps, usId);
+  const played = readPlayed(outcome.maps, usId, themId);
   if (!played.length) return null;
 
   const raw = isObj(outcome.veto) && Array.isArray(outcome.veto.actions) ? outcome.veto : { actions: [] };
@@ -134,7 +134,10 @@ export function againWords(list: readonly Judged[]): string {
   return `${who} did it again.`;
 }
 
-/** Who had no chance and why, and what a check means. */
+/** More pictures than these do not fit beside each other. A match of up to five maps can have more. */
+const PICTURES = 3;
+
+/** Who had no chance and why, which maps have no picture, and what a check means. */
 export function chanceLine(list: readonly Judged[]): string {
   const out: string[] = [];
   const of = (is: Result["is"]) => list.filter((x) => x.result.is === is).map((x) => x.habit);
@@ -147,7 +150,10 @@ export function chanceLine(list: readonly Judged[]): string {
   else if (other.length) out.push(`${names(other)} did not play the same agents.`);
   const few = of("short");
   if (few.length) out.push(`${names(few)} had too few rounds${few.length === 1 ? ` on ${mapName(few[0].map)}` : ""} to tell.`);
-  if (list.some((x) => hadChance(x.result))) out.push("A check means at least one round in four.");
+  const had = list.filter((x) => hadChance(x.result));
+  const more = unique(had.map((x) => mapName(x.habit.map))).slice(PICTURES);
+  if (more.length) out.push(`${listWords(more, "and")} ${more.length === 1 ? "is" : "are"} listed under “Why we say this”.`);
+  if (had.length) out.push("A check means at least one round in four.");
   return out.join(" ");
 }
 
@@ -160,11 +166,11 @@ export interface AfterMap {
   says: string;
 }
 
-/** The pictures: the maps where a habit had a chance. When none had one: the maps the habits are from, three at most. */
+/** The pictures: the maps where a habit had a chance. When none had one: the maps the habits are from. */
 export function afterMaps(list: readonly Judged[]): AfterMap[] {
   const had = list.filter((x) => hadChance(x.result));
   const shown = had.length ? had : list;
-  return unique(shown.map((x) => x.habit.map)).slice(0, 3).map((map) => {
+  return unique(shown.map((x) => x.habit.map)).slice(0, PICTURES).map((map) => {
     const marks = shown.filter((x) => x.habit.map === map);
     const names = (is: Result["is"]) => listWords(marks.filter((x) => x.result.is === is).map((x) => x.habit.player.name), "and");
     const from = `${mapName(map)} from above`;
@@ -180,8 +186,11 @@ export function afterMaps(list: readonly Judged[]): AfterMap[] {
   });
 }
 
-/** The last column of the table with the numbers, where there is no share to show. */
-export const NO_CHANCE: Record<"map" | "agent" | "short", string> = { map: "not played", agent: "another agent", short: "too few rounds" };
+/** The last column of the table with the numbers, where there is no share to show. The data does not say whether the player
+ *  was on another agent or not there at all: "not on Raze" is true for both. */
+export function noChance({ habit, result }: Judged): string {
+  return result.is === "map" ? "not played" : result.is === "short" ? "too few rounds" : `not on ${agentName(habit.agent)}`;
+}
 
 // ---- the maps
 
@@ -210,19 +219,21 @@ const endedAt = (ms: readonly PlayedMap[]) => `ended\u00a0${listWords(ms.map((m)
 /** Our list of maps next to what happened. null: there was no advice. `said` is the title of the maps screen. */
 export function mapAdvice(groups: PlanGroups, after: After, us: string, them: string, said: string): Advice | null {
   const list = (key: string) => groups.filter((g) => g.group === key).flatMap((g) => g.maps);
-  const lists = { ban: list("ban"), pick: list("pick"), practice: list("practice") };
+  // What we usually ban is on the list, but no advice of its own.
+  const lists = { ban: list("ban"), pick: list("pick"), practice: list("practice"), usual: list("our_usual_bans") };
   if (!lists.ban.length && !lists.pick.length && !lists.practice.length) return null;
 
   const playedOn = (maps: readonly string[]) => after.played.filter((m) => maps.includes(m.map));
-  // The picture: a map from the ban list, else one to pick, else one to practice; the clearest result of them, won or lost.
-  const key = (["ban", "pick", "practice"] as const).find((k) => playedOn(lists[k]).length > 0);
+  // The picture: a map from the ban list, else one to pick, to practice, or of our usual bans; the clearest result of them,
+  // won or lost.
+  const key = (["ban", "pick", "practice", "usual"] as const).find((k) => playedOn(lists[k]).length > 0);
   const rows = adviceRows(groups, after, us, them);
   if (!key) {
     const map = [...lists.pick, ...lists.practice, ...lists.ban][0];
     return { title: "Nothing on our list was played.", map, score: null, text: `We said: ${said}`, groups: rows };
   }
   const [top, ...rest] = [...playedOn(lists[key])].sort((a, b) => Math.abs(b.us - b.them) - Math.abs(a.us - a.them));
-  const title = `${mapName(top.map)} ${{ ban: "was on the ban list", pick: "was on the pick list", practice: "was a map to practice" }[key]}.`;
+  const title = `${mapName(top.map)} ${{ ban: "was on the ban list", pick: "was on the pick list", practice: "was a map to practice", usual: "is one of our usual bans" }[key]}.`;
 
   const text = [`${us}'s score on it.`];
   const names = (ms: readonly PlayedMap[]) => listWords(ms.map((m) => mapName(m.map)), "and");
