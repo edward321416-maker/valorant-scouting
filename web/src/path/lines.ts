@@ -124,7 +124,7 @@ export function inRows<T>(cards: readonly T[]): T[][] {
 
 // ---- a sheet of the coach's own
 
-const startedKey = (series: string): string => `c9path.own.v1:${series}`;
+export const startedKey = (series: string): string => `c9path.own.v1:${series}`;
 
 /** Has the coach left the example of this match in this browser? */
 export function hasStarted(storage: StorageLike | null, series: string): boolean {

@@ -1,18 +1,18 @@
 // The lines for our players while a match is on screen: the example of the match until the coach has written something,
 // then the coach's own. Both are notes as the old page keeps them (../prep/notes.ts), and the own ones are the same saved
 // ones, so nothing written there is lost. Used once per match, above its screens, so that every screen shows the same.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MatchEntry } from "../matchLink";
 import type { Habit } from "../prep/habit";
 import type { SceneResolver } from "../prep/noteSync";
 import { useNotes } from "../prep/notes";
 import { sceneAt, type MatchScenes, type Recordings } from "../prep/scenes";
-import { browserStorage, storeKey } from "../prep/store";
+import { browserStorage, storeKey, watchSaved } from "../prep/store";
 import { WINDOW_SETUP } from "../prep/windows";
 import type { CoachNote, NoteScene, PlayerReminder } from "../reminders/approval";
 import { clipsOf } from "./habits";
 import type { Doubt } from "./lineWords";
-import { exampleSeed, hasStarted, keepStarted, type ExampleLine, type Seed } from "./lines";
+import { exampleSeed, hasStarted, keepStarted, startedKey, type ExampleLine, type Seed } from "./lines";
 
 /** A line on its habit's screen. `doubt`: it is off the sheet until the coach looks at it again. */
 export interface Told {
@@ -63,6 +63,8 @@ export function useLines(entry: MatchEntry, habits: readonly Habit[], example: r
   const [storage] = useState(browserStorage);
   const [seed] = useState(() => exampleSeed(example, habits, (h) => clipsOf(h, scenes, recordings)));
   const [started, setStarted] = useState(() => hasStarted(storage, entry.series));
+  // Left in another tab: then here too, as useNotes does with the lines.
+  useEffect(() => watchSaved(startedKey(entry.series), () => setStarted((was) => was || hasStarted(storage, entry.series))), [storage, entry.series]);
   const persist = useMemo(() => ({ storage, key: storeKey(entry.series, team) }), [storage, entry.series, team]);
   // Where the clip of a saved line is with the recordings of now, as on the old page: the last part of a habit's id is its
   // window. Without the file of the rounds nothing is asked, so a file that failed to load takes no line off the sheet.

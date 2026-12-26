@@ -6,7 +6,7 @@ import { approve, isLive, playerView, reopen, type NoteScene, type PlayerReminde
 import type { Habit } from "./model";
 import { signature } from "./link";
 import { EXAMPLE_MARK, approveHabit, countNotes, draftFor, foldScenes, reconcile, type NoteBook, type SceneResolver } from "./noteSync";
-import { canWrite, clearSaved, loadSaved, saveSaved, type StorageLike } from "./store";
+import { canWrite, clearSaved, loadSaved, saveSaved, watchSaved, type StorageLike } from "./store";
 
 export const REVIEWER = "Coach";
 export { EXAMPLE_MARK };
@@ -50,6 +50,23 @@ export interface NotesState {
   linkState: (player: string) => "never" | "current" | "changed";
 }
 
+interface Kept {
+  book: NoteBook;
+  gone: NoteBook;
+  changed: ReadonlySet<string>;
+  moved: ReadonlySet<string>;
+  copied: Record<string, string>;
+  unreadable: number;
+  broken: boolean;
+}
+
+/** What this browser has saved, tied to the habits on the page. */
+function readKept(persist: Persist, teamId: string, habits: readonly Habit[], resolve?: SceneResolver): Kept {
+  const l = loadSaved(persist.storage, persist.key, teamId);
+  const r = reconcile(l.notes, habits, teamId, l.changed, resolve, l.moved);
+  return { book: r.book, gone: r.gone, changed: new Set(r.changed), moved: new Set(r.moved), copied: l.copied, unreadable: l.unreadable, broken: l.broken };
+}
+
 export function useNotes(
   teamId: string,
   habits: readonly Habit[],
@@ -58,26 +75,21 @@ export function useNotes(
   /** Where each note's scene is with the current recordings. Changes when a recording changes. */
   resolve?: SceneResolver,
 ): NotesState {
-  const [first] = useState(() => {
-    if (persist) {
-      const l = loadSaved(persist.storage, persist.key, teamId);
-      const r = reconcile(l.notes, habits, teamId, l.changed, resolve, l.moved);
-      return { book: r.book, gone: r.gone, changed: r.changed, moved: r.moved, copied: l.copied, unreadable: l.unreadable, broken: l.broken };
-    }
+  // As it was read last: on opening the page, and again when another tab saved something.
+  const [read, setRead] = useState<Kept>(() => {
+    if (persist) return readKept(persist, teamId, habits, resolve);
     const b: NoteBook = {};
     for (const s of seed) {
       const n = draftFor(s.habit, teamId, { text: s.text, forPlayer: s.player, drill: s.drill ?? null, coachText: EXAMPLE_MARK, scene: s.scene ?? null });
       b[n.id] = approve(n, REVIEWER, new Date().toISOString(), Object.values(b));
     }
-    return { book: b, gone: {} as NoteBook, changed: [] as string[], moved: [] as string[], copied: {} as Record<string, string>, unreadable: 0, broken: false };
+    return { book: b, gone: {}, changed: new Set(), moved: new Set(), copied: {}, unreadable: 0, broken: false };
   });
-  const [book, setBook] = useState<NoteBook>(first.book);
-  const [gone, setGone] = useState<NoteBook>(first.gone);
-  const [firstChanged] = useState<ReadonlySet<string>>(() => new Set(first.changed));
-  const [changed, setChanged] = useState<ReadonlySet<string>>(firstChanged);
-  const [copied, setCopied] = useState<Record<string, string>>(first.copied);
-  const [firstMoved] = useState<ReadonlySet<string>>(() => new Set(first.moved));
-  const [moved, setMoved] = useState<ReadonlySet<string>>(firstMoved);
+  const [book, setBook] = useState<NoteBook>(read.book);
+  const [gone, setGone] = useState<NoteBook>(read.gone);
+  const [changed, setChanged] = useState<ReadonlySet<string>>(read.changed);
+  const [copied, setCopied] = useState<Record<string, string>>(read.copied);
+  const [moved, setMoved] = useState<ReadonlySet<string>>(read.moved);
   const [firstResolve] = useState(() => resolve);
 
   // A recording changed: scenes that moved take their approval back, like any other edit.
@@ -89,10 +101,25 @@ export function useNotes(
   }, [resolve]); // only a changed recording folds
   const [stored, setStored] = useState(() => canWrite(persist?.storage ?? null));
 
+  // Another tab saved something: show it here too, or the next save of this tab would put the old notes back. Notes this
+  // browser could not save are only here, so they stay as they are.
+  useEffect(() => {
+    if (!persist || !stored) return;
+    return watchSaved(persist.key, () => {
+      const now = readKept(persist, teamId, habits, resolve);
+      setRead(now);
+      setBook(now.book);
+      setGone(now.gone);
+      setChanged(now.changed);
+      setMoved(now.moved);
+      setCopied(now.copied);
+    });
+  }, [persist, stored, teamId, habits, resolve]);
+
   // Save after every change (not on load, so a damaged entry stays until the coach changes something). Notes about
   // habits that are gone are saved too, until the coach removes them. Nothing left removes the entry.
   useEffect(() => {
-    if (!persist || (book === first.book && copied === first.copied && gone === first.gone && changed === firstChanged && moved === firstMoved)) return;
+    if (!persist || (book === read.book && copied === read.copied && gone === read.gone && changed === read.changed && moved === read.moved)) return;
     setStored(saveSaved(persist.storage, persist.key, { notes: { ...gone, ...book }, copied, changed: [...changed], moved: [...moved] }));
   }, [book, copied, gone, changed, moved, persist]);
 
@@ -138,7 +165,7 @@ export function useNotes(
     removeGone: () => setGone({}),
     save: !persist
       ? { mode: "example" }
-      : { mode: stored ? "saved" : "unsaved", unreadable: first.unreadable, broken: first.broken },
+      : { mode: stored ? "saved" : "unsaved", unreadable: read.unreadable, broken: read.broken },
     clearAll: () => {
       setBook({});
       setGone({});

@@ -65,6 +65,26 @@ export function canWrite(s: StorageLike | null): boolean {
   }
 }
 
+/**
+ * Calls `changed` when what is saved under `key` may have changed outside this page: another tab saved or cleared it, or
+ * the browser brought this page back as it was (Back), and it heard nothing meanwhile. Returns how to stop.
+ */
+export function watchSaved(key: string, changed: () => void, on: EventTarget = window): () => void {
+  const other = (e: Event) => {
+    const k = (e as StorageEvent).key;
+    if (k === key || k === null) changed();
+  };
+  const back = (e: Event) => {
+    if ((e as PageTransitionEvent).persisted) changed();
+  };
+  on.addEventListener("storage", other);
+  on.addEventListener("pageshow", back);
+  return () => {
+    on.removeEventListener("storage", other);
+    on.removeEventListener("pageshow", back);
+  };
+}
+
 const NOTE_KEYS = [
   "ability", "approvedAt", "approvedBy", "approvedFingerprint", "coachText", "evidence", "evidenceSummary", "forPlayer", "id", "map",
   "opponentTeamId", "playerName", "reminderText", "scrimDrill", "side", "status",

@@ -109,7 +109,8 @@ export function navigate(href: string) {
 export function leaveFor(href: string) {
   const to = new URL(href, window.location.href).href;
   const from = (window.history.state as { from?: string } | null)?.from;
-  if (from && same(from, to)) {
+  // One entry only: there is nothing to go back to, whatever the entry says.
+  if (from && same(from, to) && window.history.length > 1) {
     window.history.back();
     return;
   }

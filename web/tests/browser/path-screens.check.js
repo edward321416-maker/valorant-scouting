@@ -14,7 +14,8 @@
 // Then, once each: from the opponents to the last map with the keyboard alone, Back and Forward, wrong addresses (they
 // open the closest screen above and correct the address), the video's buttons and Escape with a stand-in for YouTube, a
 // blocked YouTube, matches without match_path.json, reminder_candidates.json or match_scenes.json, a failed file and "Try
-// again", and pictures that never come. Nothing is loaded from YouTube.
+// again", and pictures that never come; writing, changing and taking off a line, the example, a copied link, storage that
+// is full, two tabs, and the lines of prep.html. Nothing is loaded from YouTube.
 // Prints the problems; an empty list is a pass.
 //
 // It is a Playwright function `async (page) => ...` like teams-screens.check.js. Make matches with
@@ -63,12 +64,6 @@ async (page) => {
       });
   };
   const list = await get("matches.json");
-  const { readExampleLines, exampleSeed } = await page.evaluate(async () => {
-    const m = await import(new URL("src/path/lines.ts", window.location.href).href);
-    return { readExampleLines: m.readExampleLines.toString(), exampleSeed: m.exampleSeed.toString() };
-  });
-  void readExampleLines;
-  void exampleSeed;
   const screens = [{ at: "?", kind: "opponents" }];
   const mapsOf = new Map();
   const exampleMatch = { series: null, firstHabit: null };
@@ -816,6 +811,33 @@ async (page) => {
     if (!fallbackUrl.includes("#p=1.")) bad("blocked clipboard", `fallback input value: ${fallbackUrl}`);
     await p.evaluate(() => document.querySelector(".row__more input").dispatchEvent(new Event("copy", { bubbles: true })));
     await p.waitForFunction(() => (document.querySelector(".row__link small")?.textContent ?? "") === "Copied");
+  });
+
+  onceFresh("two tabs", async (p, ctx) => {
+    // Both are open before anything is written, so neither has read what the other writes.
+    const q = await ctx.newPage();
+    q.setDefaultTimeout(8000);
+    const [one, two] = screens.filter((s) => s.kind === "habit" && s.at.startsWith(`?match=${exSeries}&`)).map((s) => s.at);
+    if (!two) return bad("two tabs", "no match with two habits");
+    const write = async (tab, player, line) => {
+      await tab.waitForSelector("form.tell");
+      await tab.click(`.chips label:has(input[value="${player}"])`);
+      await tab.fill("#tell-line", line);
+      await tab.click('button[type="submit"]');
+      await tab.waitForSelector(".told");
+    };
+    await Promise.all([p.goto(`${BASE}/path.html${one}&show=tell`), q.goto(`${BASE}/path.html${two}&show=tell`)]);
+    await Promise.all([p, q].map((tab) => tab.waitForSelector("form.tell")));
+    await write(p, "OXY", "Written in the first tab.");
+    await write(q, "v1c", "Written in the second tab.");
+    await p.goto(`${BASE}/path.html?match=${exSeries}&view=sheet`);
+    await p.waitForSelector(".paper");
+    const both = await p.innerText(".paper");
+    if (!both.includes("Written in the first tab.") || !both.includes("Written in the second tab.")) bad("two tabs", "the second tab wrote over the line of the first");
+    // The sheet that is open follows, without a reload.
+    await q.goto(`${BASE}/path.html${two}&show=tell`);
+    await write(q, "v1c", "Changed in the second tab.");
+    await p.waitForFunction(() => document.querySelector(".paper").innerText.includes("Changed in the second tab."), { timeout: 3000 }).catch(() => bad("two tabs", "an open sheet does not follow the other tab"));
   });
 
   onceFresh("full storage notice", async (p, ctx) => {

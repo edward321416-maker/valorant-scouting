@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approve, edit, isLive, newDraft } from "../src/reminders/approval.ts";
 import type { CoachNote } from "../src/reminders/approval.ts";
-import { MAX_SIG_CHARS, STORE_VERSION, browserStorage, canWrite, clearSaved, loadSaved, readNote, saveSaved, storeKey, type StorageLike } from "../src/prep/store.ts";
+import { MAX_SIG_CHARS, STORE_VERSION, browserStorage, canWrite, clearSaved, loadSaved, readNote, saveSaved, storeKey, watchSaved, type StorageLike } from "../src/prep/store.ts";
 
 const NOW = "2026-01-01T00:00:00Z";
 const KEY = storeKey("2843069", "T1");
@@ -168,4 +168,25 @@ test("a copy signature as long as a valid link allows survives a reload", () => 
   const sig = "x".repeat(MAX_SIG_CHARS);
   saveSaved(s, KEY, { notes: { a: ok("a") }, copied: { OXY: sig } });
   assert.equal(loadSaved(s, KEY, "T1").copied.OXY, sig);
+});
+
+test("a page hears when another tab saves, and when the browser brings it back as it was", () => {
+  const on = new EventTarget();
+  let heard = 0;
+  const stop = watchSaved(KEY, () => heard++, on);
+  const tell = (type: string, what: object) => on.dispatchEvent(Object.assign(new Event(type), what));
+  tell("storage", { key: KEY });
+  assert.equal(heard, 1);
+  tell("storage", { key: `${KEY}0` }); // another match
+  assert.equal(heard, 1);
+  tell("storage", { key: null }); // everything cleared
+  assert.equal(heard, 2);
+  tell("pageshow", { persisted: false }); // just opened
+  assert.equal(heard, 2);
+  tell("pageshow", { persisted: true });
+  assert.equal(heard, 3);
+  stop();
+  tell("storage", { key: KEY });
+  tell("pageshow", { persisted: true });
+  assert.equal(heard, 3);
 });
