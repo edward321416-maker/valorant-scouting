@@ -43,6 +43,12 @@ const ART: Readonly<Record<string, { code: string; card: string; logo: string }>
 export const teamArt = (id: string) => {
   const a = ART[id];
   return a
-    ? { code: a.code, wide: `https://media.valorant-api.com/playercards/${a.card}/wideart.png`, face: `https://media.valorant-api.com/playercards/${a.card}/smallart.png`, logo: `https://media.valorant-api.com/sprays/${a.logo}/fulltransparenticon.png` }
+    ? {
+        code: a.code,
+        wide: `https://media.valorant-api.com/playercards/${a.card}/wideart.png`,
+        tall: `https://media.valorant-api.com/playercards/${a.card}/largeart.png`,
+        face: `https://media.valorant-api.com/playercards/${a.card}/smallart.png`,
+        logo: `https://media.valorant-api.com/sprays/${a.logo}/fulltransparenticon.png`,
+      }
     : null;
 };
