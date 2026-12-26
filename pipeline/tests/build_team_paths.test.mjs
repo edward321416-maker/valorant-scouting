@@ -390,6 +390,19 @@ test("build_team_paths end-to-end: files, habit math, --team, guards, stale clea
     assert.equal(rMissing.status, 1);
     assert.equal(existsSync(outMissing), false);
 
+    // A feed that cannot be read, or is gone while the cache still knows the series: exit 1 with the series id, nothing written.
+    const feed2 = join(dataDir, "val", "events_s2_grid.jsonl.zst");
+    const bytes2 = readFileSync(feed2);
+    const outBroken = join(root, "out-broken");
+    for (const spoil of [() => writeFileSync(feed2, "not a feed"), () => rmSync(feed2)]) {
+      spoil();
+      const r = runCli(["--data", dataDir, "--meta-dir", metaDir, "--out", outBroken, "--index", indexPath, "--cache", cache1]);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /^series s2: /);
+      assert.equal(existsSync(outBroken), false);
+    }
+    writeFileSync(feed2, bytes2);
+
     // Index without current_maps exits 1 and writes nothing.
     const oldIndex = join(root, "old-index.json");
     writeFileSync(oldIndex, JSON.stringify({ schema_version: 3, teams: [{ team_id: "10", name: "Red" }] }));

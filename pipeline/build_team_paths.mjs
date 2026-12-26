@@ -171,10 +171,9 @@ async function main() {
   const roundsBySeries = {};
   const startJobs = [];
   for (const [sid, keys] of wantedRounds) {
-    const sr = seriesById.get(sid);
-    if (!sr) continue;
-    const feedPath = join(dir, sr.file);
-    if (!existsSync(feedPath)) continue;
+    const feedPath = join(dir, seriesById.get(sid).file);
+    // The cache may still know a series whose feed is gone: without the feed its habits would lose their rounds in silence.
+    if (!existsSync(feedPath)) throw new Error(`series ${sid}: feed not found: ${feedPath}`);
     startJobs.push({ kind: "starts", seriesId: sid, feedPath, wanted: [...keys] });
   }
   await runFeedJobs(startJobs, jobs, (m) => {
@@ -192,9 +191,7 @@ async function main() {
     gamesBySeries.get(g.series_id).push({ game_id: g.game_id, game_number: Number(g.game_number), map: g.map });
   }
   for (const [sid, playerSet] of wantedPlayers) {
-    const sr = seriesById.get(sid);
-    if (!sr) continue;
-    const s = await cachedSeries(cacheDir, dir, sr);
+    const s = await cachedSeries(cacheDir, dir, seriesById.get(sid));
     sceneSeries[sid] = {
       games: gamesBySeries.get(sid) ?? [],
       rounds: s.rounds.map((r) => ({ g: r.g, n: r.n, fe: r.fe })),
