@@ -4,6 +4,7 @@ import type { PrepAssets } from "../prep/assets";
 import type { Habit } from "../prep/habit";
 import { inPage, navigate } from "../prep/nav";
 import { hrefOf } from "./route";
+import type { Walk } from "./walk";
 
 export function Go({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   const go = inPage(() => navigate(href));
@@ -77,13 +78,13 @@ export function Sign({ back, className, label }: { back: boolean; className?: st
 }
 
 export function Faces({
-  series,
+  at,
   map,
   habits,
   current,
   assets,
 }: {
-  series: string;
+  at: Walk["at"];
   map: string;
   habits: readonly Habit[];
   current: string | null;
@@ -97,7 +98,7 @@ export function Faces({
         return (
           <Go
             key={h.player.id}
-            href={hrefOf({ match: series, map, habit: h.player.id })}
+            href={hrefOf({ ...at, map, habit: h.player.id })}
             aria-current={h.player.id === current ? "page" : undefined}
             aria-label={h.player.name}
             title={h.player.name}

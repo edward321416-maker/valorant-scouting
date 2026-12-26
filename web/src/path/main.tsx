@@ -2,9 +2,9 @@
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./path.css";
-import type { MatchEntry } from "../matchLink";
+import { lineupNote, type MatchEntry } from "../matchLink";
 import { usePrepAssets, type PrepAssets } from "../prep/assets";
-import { loadList } from "../prep/files";
+import { mapGroups } from "../prep/groups";
 import { hashChangeNeedsReload } from "../prep/link";
 import { C9_PLAYERS } from "../prep/names";
 import { NAV_EVENT, entryNow, watchSteps } from "../prep/nav";
@@ -18,7 +18,7 @@ import { Five } from "./Five.tsx";
 import { Habit } from "./Habit.tsx";
 import { LinkPage } from "./LinkPage";
 import { lookBack } from "./after.ts";
-import { loadMatch, type LoadedMatch } from "./load";
+import { loadMatch, loadMatches, type LoadedMatch } from "./load";
 import { Maps } from "./Maps";
 import { Opponents } from "./Opponents";
 import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
@@ -27,6 +27,7 @@ import { hrefOf, readPlace, settle, type Place } from "./route";
 import { Sheet } from "./Sheet";
 import { State } from "./State";
 import { useLines } from "./useLines";
+import { matchWalk } from "./walk";
 import { WhyMaps } from "./WhyMaps";
 
 function Root() {
@@ -60,7 +61,7 @@ function PathRoot() {
     };
   }, []);
 
-  const loadedList = useLoad(loadList);
+  const loadedList = useLoad(loadMatches);
   if (!loadedList.data) return <State view={loadedList.view} retry={loadedList.retry} entryId={entryId} />;
 
   const list = loadedList.data;
@@ -117,6 +118,10 @@ function MatchReady({
   const hasSheet = data.habits.length > 0 && (maps.some((m) => habitsOn(m, data.path, data.habits).length > 0) || lines.hasSaved);
   const players = C9_PLAYERS.filter((p) => lines.of(p).length > 0);
 
+  const walk = useMemo(
+    () => matchWalk(entry, mapGroups(data.prep), data.path, hasSheet),
+    [entry, data.prep, data.path, hasSheet],
+  );
   const look = useMemo(
     () => lookBack(data.after, data.prep, data.path, data.habits, shortTeam(entry.us.name), shortTeam(entry.them.name)),
     [data.after, data.prep, data.path, data.habits, entry.us.name, entry.them.name],
@@ -191,8 +196,7 @@ function MatchReady({
         const clips = clipsOf(habit, data.scenes, recordings);
         return (
           <Habit
-            entry={entry}
-            prep={data.prep}
+            walk={walk}
             path={data.path}
             map={settled.map}
             habit={habit}
@@ -201,7 +205,6 @@ function MatchReady({
             show={settled.show}
             clipId={settled.clip}
             lines={lines}
-            hasSheet={hasSheet}
             assets={assets}
             entryId={entryId}
           />
@@ -211,14 +214,13 @@ function MatchReady({
     const extraHabits = alsoSeen(settled.map, data.path, data.habits);
     return (
       <Five
-        entry={entry}
-        prep={data.prep}
+        walk={walk}
         path={data.path}
         map={settled.map}
         why={settled.show === "why"}
         mapHabits={mapHabits}
         extraHabits={extraHabits}
-        hasSheet={hasSheet}
+        firstOfStage={lineupNote(entry) !== null}
         assets={assets}
         entryId={entryId}
       />

@@ -1,10 +1,7 @@
 // Habit screen in its four states: map picture, "Why we say this" rounds sheet, video clip, and the tell-a-player form.
 import { useEffect, useState } from "react";
-import type { MatchEntry } from "../matchLink";
 import type { PrepAssets } from "../prep/assets";
-import { mapGroups } from "../prep/groups";
 import type { Habit as HabitData } from "../prep/habit";
-import type { MatchPrep } from "../prep/model";
 import { navigate } from "../prep/nav";
 import { habitId } from "../prep/noteSync";
 import { ClipPanel } from "./Clip";
@@ -12,20 +9,18 @@ import { Frame } from "./Frame";
 import { HabitWhy } from "./HabitWhy";
 import { MapPicture } from "./MapPicture";
 import { Tell } from "./Tell";
-import { watchedOn } from "./five.ts";
 import { crowdWords, doesLine, howOften, othersLine, squaresOf, whenLine } from "./habitWords";
 import type { Clip } from "./habits";
 import { doubtWords } from "./lineWords";
-import type { MatchPath } from "./matchPath";
-import { mapName, shortTeam } from "./names";
+import type { PathParts } from "./matchPath";
+import { mapName } from "./names";
 import { Crumb, Faces, Go, Piece, Steps, Title } from "./parts";
 import { hrefOf, type Place } from "./route";
-import { nextMap } from "./shelf";
 import type { Lines } from "./useLines";
+import { stepAfter, type Walk } from "./walk";
 
 export function Habit({
-  entry,
-  prep,
+  walk,
   path,
   map,
   habit,
@@ -34,21 +29,18 @@ export function Habit({
   show,
   clipId,
   lines,
-  hasSheet,
   assets,
   entryId,
 }: {
-  entry: MatchEntry;
-  prep: MatchPrep;
-  path: MatchPath | null;
+  walk: Walk;
+  path: PathParts | null;
   map: string;
   habit: HabitData;
   mapHabits: readonly HabitData[];
   clips: readonly Clip[];
   show: Place["show"];
   clipId: string | null;
-  lines: Lines;
-  hasSheet: boolean;
+  lines: Lines | null;
   assets: PrepAssets | null;
   entryId: string;
 }) {
@@ -60,14 +52,13 @@ export function Habit({
       ? (shownClip && shownClip.key === clipKey ? shownClip.id : (clipId ?? clips[0]?.id ?? null))
       : null;
 
-  const them = shortTeam(entry.them.name);
+  const them = walk.them;
   const mapLabel = mapName(map);
-  const mapsHref = hrefOf({ match: entry.series });
-  const fiveHref = hrefOf({ match: entry.series, map });
-  const habitHref = hrefOf({ match: entry.series, map, habit: habit.player.id });
-  const whyHref = hrefOf({ match: entry.series, map, habit: habit.player.id, show: "why" });
-  const clipHref = hrefOf({ match: entry.series, map, habit: habit.player.id, show: "clip" });
-  const tellHref = hrefOf({ match: entry.series, map, habit: habit.player.id, show: "tell", clip: currentClipId });
+  const fiveHref = hrefOf({ ...walk.at, map });
+  const habitHref = hrefOf({ ...walk.at, map, habit: habit.player.id });
+  const whyHref = hrefOf({ ...walk.at, map, habit: habit.player.id, show: "why" });
+  const clipHref = hrefOf({ ...walk.at, map, habit: habit.player.id, show: "clip" });
+  const tellHref = hrefOf({ ...walk.at, map, habit: habit.player.id, show: "tell", clip: currentClipId });
 
   // Escape on the video returns to the habit map, unless the "Data and notices" popover is open.
   useEffect(() => {
@@ -85,22 +76,17 @@ export function Habit({
   const crowd = path?.crowd[id];
   const crowdInfo = crowdWords(habit, crowd);
   const filled = squaresOf(habit);
-  const told = lines.told(id);
+  const told = lines ? lines.told(id) : null;
 
-  const following = nextMap(mapGroups(prep), (m) => watchedOn(path?.maps[m]), map);
-  const nextMapStep: [string, string] | null = following
-    ? [`Next map: ${mapName(following)}`, hrefOf({ match: entry.series, map: following })]
-    : hasSheet
-      ? ["Sheet for the players", hrefOf({ match: entry.series, view: "sheet" })]
-      : null;
+  const nextMapStep = stepAfter(walk, map);
 
   const idx = mapHabits.findIndex((h) => h.player.id === habit.player.id);
   const back: [string, string] =
     idx > 0
-      ? [mapHabits[idx - 1].player.name, hrefOf({ match: entry.series, map, habit: mapHabits[idx - 1].player.id })]
+      ? [mapHabits[idx - 1].player.name, hrefOf({ ...walk.at, map, habit: mapHabits[idx - 1].player.id })]
       : ["The five", fiveHref];
   const next: [string, string] | null = mapHabits[idx + 1]
-    ? [`Next: ${mapHabits[idx + 1].player.name}`, hrefOf({ match: entry.series, map, habit: mapHabits[idx + 1].player.id })]
+    ? [`Next: ${mapHabits[idx + 1].player.name}`, hrefOf({ ...walk.at, map, habit: mapHabits[idx + 1].player.id })]
     : nextMapStep;
 
   const name = `${habit.player.name} on ${mapLabel}`;
@@ -118,13 +104,13 @@ export function Habit({
     <Frame title={pageTitle} kind="habit" entry={entryId}>
       <div className="split">
         <div className="say">
-          <Crumb items={[["Opponents", hrefOf({})], [them, mapsHref], [mapLabel, fiveHref], [habit.player.name, null]]} />
+          <Crumb items={[...walk.above, [mapLabel, fiveHref], [habit.player.name, null]]} />
           <div className="say__mid">
             <p className="say__when">{whenLine(them, habit)}</p>
             <Title>
               {habit.player.name} {doesLine(habit)}
             </Title>
-            {show === "tell" ? (
+            {show === "tell" && lines ? (
               <>
                 {crowdInfo.line ? (
                   <p className="four">
@@ -160,7 +146,7 @@ export function Habit({
                     {told.doubt ? <p className="told__off">{doubtWords(told.doubt)}</p> : null}
                   </div>
                 ) : null}
-                {clips.length > 0 || !told ? (
+                {clips.length > 0 || (lines !== null && !told) ? (
                   <div className="say__do">
                     {clips.length > 0 ? (
                       <Go className="btn" href={show === "clip" ? habitHref : clipHref}>
@@ -174,7 +160,7 @@ export function Habit({
                         )}
                       </Go>
                     ) : null}
-                    {!told ? (
+                    {lines !== null && !told ? (
                       <Go className="btn btn--us" href={tellHref}>
                         Tell a player
                       </Go>
@@ -190,14 +176,14 @@ export function Habit({
         </div>
 
         {show === "why" ? (
-          <HabitWhy series={entry.series} map={map} habit={habit} clips={clips} crowdInfo={crowdInfo} />
+          <HabitWhy at={walk.at} map={map} habit={habit} clips={clips} crowdInfo={crowdInfo} />
         ) : show === "clip" && clips.length > 0 ? (
           <ClipPanel
             key={clipKey}
             playerName={habit.player.name}
             clips={clips}
             initialClipId={clipId}
-            clipHref={(cId) => hrefOf({ match: entry.series, map, habit: habit.player.id, show: "clip", clip: cId })}
+            clipHref={(cId) => hrefOf({ ...walk.at, map, habit: habit.player.id, show: "clip", clip: cId })}
             onClip={(cId) => setShownClip({ key: clipKey, id: cId })}
           />
         ) : (
@@ -207,7 +193,7 @@ export function Habit({
       <Steps
         back={back}
         next={next}
-        faces={<Faces series={entry.series} map={map} habits={mapHabits} current={habit.player.id} assets={assets} />}
+        faces={<Faces at={walk.at} map={map} habits={mapHabits} current={habit.player.id} assets={assets} />}
       />
     </Frame>
   );
