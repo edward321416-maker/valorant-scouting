@@ -63,28 +63,74 @@ async (page) => {
       });
   };
   const list = await get("matches.json");
+  const { readExampleLines, exampleSeed } = await page.evaluate(async () => {
+    const m = await import(new URL("src/path/lines.ts", window.location.href).href);
+    return { readExampleLines: m.readExampleLines.toString(), exampleSeed: m.exampleSeed.toString() };
+  });
+  void readExampleLines;
+  void exampleSeed;
   const screens = [{ at: "?", kind: "opponents" }];
   const mapsOf = new Map();
+  const exampleMatch = { series: null, firstHabit: null };
+  const fourHabitMap = { series: null, map: null, habits: [] };
   for (const m of list) {
     const prep = await get(`${m.series}/match_prep.json`);
     const path = await get(`${m.series}/match_path.json`);
     const candidates = (await get(`${m.series}/reminder_candidates.json`))?.candidates ?? [];
     const scenes = await get(`${m.series}/match_scenes.json`);
+    const rawExample = await get(`${m.series}/example_lines.json`);
     const q = `?match=${m.series}`;
     mapsOf.set(m.series, prep.maps.map((x) => x.map));
     screens.push({ at: q, kind: "maps" }, { at: `${q}&show=why`, kind: "numbers" });
+    let matchHasHabit = false;
     for (const { map } of prep.maps) {
       screens.push({ at: `${q}&map=${map}`, kind: "five" });
       if (path?.maps[map]?.games) screens.push({ at: `${q}&map=${map}&show=why`, kind: "numbers" });
-      for (const h of shownOn(path, candidates, map)) {
+      const shown = shownOn(path, candidates, map);
+      if (shown.length >= 4 && !fourHabitMap.series) {
+        fourHabitMap.series = m.series;
+        fourHabitMap.map = map;
+        fourHabitMap.habits = shown.slice(0, 4).map((h) => `${q}&map=${map}&habit=${h.player.id}`);
+      }
+      for (const h of shown) {
+        matchHasHabit = true;
         const at = `${q}&map=${map}&habit=${h.player.id}`;
+        if (!exampleMatch.firstHabit && rawExample) exampleMatch.firstHabit = at;
         const clips = clipsOf(h, scenes);
-        screens.push({ at, kind: "habit", of: at, clips, two: [1, 2].includes(h.window.index) }, { at: `${at}&show=why`, kind: "numbers", of: at, clips });
+        screens.push(
+          { at, kind: "habit", of: at, clips, two: [1, 2].includes(h.window.index) },
+          { at: `${at}&show=why`, kind: "numbers", of: at, clips },
+          { at: `${at}&show=tell`, kind: "tell", of: at, clips },
+        );
         if (clips.length) screens.push({ at: `${at}&show=clip`, kind: "clip", of: at, clips });
       }
     }
+    if (matchHasHabit) {
+      const examplePlayers = rawExample
+        ? await page.evaluate(
+            async ({ raw, series, cands, sc }) => {
+              const { readExampleLines: rd, exampleSeed: seed } = await import(new URL("src/path/lines.ts", window.location.href).href);
+              const { clipsOf: cl } = await import(new URL("src/path/habits.ts", window.location.href).href);
+              const { BUILT_IN_RECORDINGS: recs } = await import(new URL("src/prep/recordings.ts", window.location.href).href);
+              const { C9_PLAYERS } = await import(new URL("src/prep/names.ts", window.location.href).href);
+              const seeded = seed(rd(raw, series), cands, (h) => cl(h, sc, recs));
+              return C9_PLAYERS.filter((p) => seeded.some((s) => s.player === p));
+            },
+            { raw: rawExample, series: m.series, cands: candidates, sc: scenes },
+          )
+        : [];
+      if (examplePlayers.length && !exampleMatch.series) exampleMatch.series = m.series;
+      screens.push({ at: `${q}&view=sheet`, kind: "sheet", example: examplePlayers.length > 0 });
+      for (const p of examplePlayers) screens.push({ at: `${q}&view=sheet&player=${p}`, kind: "player" });
+    }
   }
-  const known = new Set(screens.flatMap((s) => [s.at, ...(s.kind === "clip" ? s.clips.map((c) => `${s.at}&clip=${c.id}`) : [])]));
+  const known = new Set(
+    screens.flatMap((s) => [
+      s.at,
+      ...(s.kind === "clip" ? s.clips.map((c) => `${s.at}&clip=${c.id}`) : []),
+      ...(s.kind === "tell" ? s.clips.map((c) => `${s.at}&clip=${c.id}`) : []),
+    ]),
+  );
 
   // ---- what every screen has to pass; runs inside the page
   const look = () => {
@@ -93,6 +139,8 @@ async (page) => {
     const wide = W > 1000;
     const app = document.querySelector(".app");
     const main = document.querySelector("main");
+    const grows = !!app.querySelector(".screen--sheet, .screen--player, .tell");
+    const one = wide && !grows;
     const out = [];
     const short = (s) => s.trim().slice(0, 40);
     const boxOf = (node) => {
@@ -100,7 +148,7 @@ async (page) => {
       range.selectNodeContents(node);
       return range.getBoundingClientRect();
     };
-    const hidden = (el) => el.closest(".sr, [popover]");
+    const hidden = (el) => el.closest(".sr, [popover], textarea");
     /** On the map of a habit: what one mark covers of another. */
     const hiddenMarks = () => {
       const map = app.querySelector(".screen--habit .spot__map");
@@ -142,7 +190,7 @@ async (page) => {
       while (getComputedStyle(block).display === "inline") block = block.parentElement;
       const r = boxOf(t);
       const b = block.getBoundingClientRect();
-      if (r.right > b.right + 2 || r.left < b.left - 2 || r.right > W + 1 || (wide && r.bottom > H + 1)) out.push(`text leaves its place: "${short(t.textContent)}"`);
+      if (r.right > b.right + 2 || r.left < b.left - 2 || r.right > W + 1 || (one && r.bottom > H + 1)) out.push(`text leaves its place: "${short(t.textContent)}"`);
       if (getComputedStyle(block).textOverflow === "ellipsis" && block.scrollWidth > block.clientWidth + 1) out.push(`cut: "${short(t.textContent)}"`);
     }
     // Two pieces of text on top of each other.
@@ -160,7 +208,7 @@ async (page) => {
     // Round pictures and rows of squares on text, or out of the window.
     for (const e of app.querySelectorAll(".faces a, .mark__face, .ten, .rounds__all")) {
       const r = e.getBoundingClientRect();
-      if (r.right > W + 1 || r.left < -1 || (wide && r.bottom > H + 1)) out.push(`${e.className || "a face"} leaves the window`);
+      if (r.right > W + 1 || r.left < -1 || (one && r.bottom > H + 1)) out.push(`${e.className || "a face"} leaves the window`);
       texts.forEach((t, i) => {
         const b = boxes[i];
         if (!e.contains(t) && !t.contains(e) && r.left < b.right - 1 && b.left < r.right - 1 && r.top < b.bottom - 2 && b.top < r.bottom - 2) out.push(`${e.className || "a face"} on "${short(t.textContent)}"`);
@@ -168,9 +216,9 @@ async (page) => {
     }
     out.push(...hiddenMarks(), ...islandOut());
     if (document.documentElement.scrollWidth > W + 1) out.push("scrolls sideways");
-    if (wide && document.documentElement.scrollHeight > H + 1) out.push("does not fit the window");
+    if (one && document.documentElement.scrollHeight > H + 1) out.push("does not fit the window");
     const end = main.getBoundingClientRect().bottom;
-    if (wide && [...main.children].some((e) => e.getBoundingClientRect().bottom > end + 1)) out.push("runs out of the screen at the bottom");
+    if (one && [...main.children].some((e) => e.getBoundingClientRect().bottom > end + 1)) out.push("runs out of the screen at the bottom");
     for (const img of main.querySelectorAll("img")) {
       const r = img.getBoundingClientRect();
       if (!img.naturalWidth) out.push(`picture did not load: ${img.src}`);
@@ -179,8 +227,9 @@ async (page) => {
     const said = main.innerText;
     for (const w of ["undefined", "NaN", "null"]) if (new RegExp(`\\b${w}\\b`).test(said)) out.push(`says "${w}"`);
     const seen = main.cloneNode(true);
-    // The letters of the sites belong to the picture of the map.
-    seen.querySelectorAll(".sr, .spot__site").forEach((e) => e.remove());
+    // The letters of the sites belong to the picture of the map; the print match line is hidden on screen;
+    // a habit's card and form field text are excluded from the screen word budgets.
+    seen.querySelectorAll(".sr, .spot__site, .paper__match, .told, textarea").forEach((e) => e.remove());
     const pieces = (root) => [...root.querySelectorAll("*")].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)).join(" ");
     const words = pieces(seen).split(/\s+/).filter((x) => /[A-Za-z0-9]/.test(x)).length;
     // Digits of a name are no numbers to read: neither inside a word ("s0m") nor in a team's name ("100 Thieves").
@@ -189,18 +238,20 @@ async (page) => {
     const numbers = (names.reduce((t, n) => t.replaceAll(n, " "), pieces(seen)).match(/\b\d+\b/g) ?? []).length;
     const focus = document.activeElement?.hasAttribute("data-step-heading") ?? false;
     const links = [...app.querySelectorAll("a")].map((a) => ({ to: a.getAttribute("href"), name: (a.getAttribute("aria-label") ?? a.textContent).trim() }));
-    // Where the words of a habit stand, and which video it shows.
+    // Where the words of a habit stand, where its map stands, and which video it shows.
     const left = [...main.querySelectorAll(".say__when, h1, .ten, .say__fact, .say__more, .four, .say__do, .why")].map((e) => `${e.className} ${Math.round(e.getBoundingClientRect().top)}`).join(", ");
+    const spotMap = main.querySelector(".screen--habit .spot__map");
+    const mapBox = spotMap ? (() => { const r = spotMap.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })() : null;
     const frame = main.querySelector("iframe");
     const video = frame ? { id: new URL(frame.src).pathname.split("/").at(-1), start: Number(new URL(frame.src).searchParams.get("start")) } : null;
-    return { out: [...new Set(out)], words, numbers, focus, links, left, video, more: [...main.querySelectorAll(".clip__row button")].some((e) => /^Next one/.test(e.textContent)), h1: main.querySelectorAll("h1").length, title: document.title };
+    return { out: [...new Set(out)], words, numbers, focus, links, left, mapBox, video, more: [...main.querySelectorAll(".clip__row button")].some((e) => /^Next one/.test(e.textContent)), h1: main.querySelectorAll("h1").length, title: document.title };
   };
 
   // The pictures, and with them the marks on the map, come from valorant-api.com: a page's first screen waits for them.
   const settled = (p) =>
     p.evaluate(async () => {
       await document.fonts.ready;
-      const waiting = () => !!document.querySelector(".screen--habit .spot__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
+      const waiting = () => !!document.querySelector(".screen--habit .spot__map:not(:has(.mark)), .cut__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
       for (let i = 0; i < 300 && waiting(); i++) await new Promise((r) => setTimeout(r, 50));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
@@ -237,7 +288,7 @@ async (page) => {
     return move;
   };
   // A match may come without one of these files. The page goes on without it, but the browser still notes the 404.
-  const MAY_BE_MISSING = /\/(match_path|match_scenes|reminder_candidates)\.json$/;
+  const MAY_BE_MISSING = /\/(match_path|match_scenes|reminder_candidates|example_lines)\.json$/;
   const listen = (p, at) => {
     p.on("console", (m) => {
       const from = m.location()?.url ?? "";
@@ -250,6 +301,7 @@ async (page) => {
   const queue = [...screens];
   const titles = new Map();
   const places = new Map(); // of a habit's words, per address and size
+  const mapBoxes = new Map(); // of a habit's map box at 1440x900 and 1366x650
   await Promise.all(
     Array.from({ length: PAGES }, async () => {
       const p = await page.context().newPage();
@@ -266,15 +318,33 @@ async (page) => {
           const r = await p.evaluate(look);
           const view = `${s.at} ${width}x${height}`;
           for (const x of r.out) bad(view, x);
-          if (!["numbers", "clip"].includes(s.kind) && (r.words > MOST.words || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
-          if (s.of) {
+          if (s.kind === "habit" && (r.words > 64 || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          else if (s.kind === "tell" && r.words > 80) bad(view, `${r.words} words on form`);
+          else if (s.kind === "sheet" && s.example && r.words > 110) bad(view, `${r.words} words on example sheet`);
+          else if (!["numbers", "clip", "habit", "tell", "sheet", "player"].includes(s.kind) && (r.words > MOST.words || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          if (s.of && s.kind !== "tell") {
             const spot = `${s.of} ${width}x${height}`;
             if (places.has(spot) && places.get(spot) !== r.left) bad(view, `the words on the left moved: ${r.left} instead of ${places.get(spot)}`);
             places.set(spot, r.left);
           }
+          if ((s.kind === "habit" || s.kind === "tell") && ((width === 1440 && height === 900) || (width === 1366 && height === 650)) && r.mapBox) {
+            const mk = `${s.of} ${width}x${height}`;
+            const prev = mapBoxes.get(mk);
+            if (prev) {
+              const diff = Math.max(
+                Math.abs(prev.left - r.mapBox.left),
+                Math.abs(prev.top - r.mapBox.top),
+                Math.abs(prev.width - r.mapBox.width),
+                Math.abs(prev.height - r.mapBox.height),
+              );
+              if (diff > 1) bad(view, `form map moved by ${diff.toFixed(1)} px from habit map`);
+            } else {
+              mapBoxes.set(mk, r.mapBox);
+            }
+          }
           if (width !== SIZES[0][0]) continue;
           for (const x of await onModel(p)) bad(s.at, x);
-          if (s.of) {
+          if (s.of && s.kind !== "tell") {
             const [first] = s.clips;
             if (r.links.some((l) => l.to === `${s.of}&show=clip`) !== (!!first && s.kind !== "clip")) bad(s.at, first ? 'no "Watch it happen"' : '"Watch it happen" without a video');
             if (!!r.video !== (s.kind === "clip")) bad(s.at, r.video ? "a video that nobody asked for" : "no video");
@@ -349,12 +419,14 @@ async (page) => {
       await press(p, ".steps a.btn");
     }
     const last = await say(p);
+    let openedWhy = false;
     if (await p.$("a.why")) {
       await press(p, "a.why");
       expect("keyboard, why these five", await where(p), `${been.at(-1)}&show=why`);
       expect("the title stays on why these five", await say(p), last);
+      openedWhy = true;
     }
-    await p.goBack();
+    if (openedWhy) await p.goBack();
     await p.goBack();
     if (been.length > 1) expect("Back twice", await where(p), been.at(-2));
     await p.goForward();
@@ -443,7 +515,7 @@ async (page) => {
     await p.goto(`${BASE}/path.html${film.at}`);
     await p.waitForSelector(".spot__map");
     expect("no match_scenes.json", await where(p), film.of);
-    if (await p.$(".say__do, iframe")) bad("no match_scenes.json", "still something to watch");
+    if (await p.$('.say__do a[href*="show=clip"], iframe')) bad("no match_scenes.json", "still something to watch");
     await p.click("a.why");
     await p.waitForSelector(".rounds");
     if (await p.$(".rounds a")) bad("no match_scenes.json", "a round still leads to a video");
@@ -515,6 +587,339 @@ async (page) => {
       for (const x of r.out) if (!/^picture did not load/.test(x)) bad(`${at} without pictures`, x);
     }
     if (crash) bad("no pictures", crash);
+  });
+
+  // ---- step 5 interactive checks, each in an isolated browser context so localStorage never leaks across checks
+  const onceFresh = (name, run) =>
+    singles.push(
+      (async () => {
+        const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+        await ctx.route(YOUTUBE, quiet);
+        const p = await ctx.newPage();
+        p.setDefaultTimeout(8000);
+        try {
+          await run(p, ctx);
+        } catch (e) {
+          bad(name, String(e.message ?? e).split("\n")[0]);
+        } finally {
+          await ctx.close();
+        }
+      })(),
+    );
+
+  const exSeries = exampleMatch.series ?? first;
+  const exHabit = exampleMatch.firstHabit ?? film.of;
+  const exMap = new URLSearchParams(exHabit).get("map");
+
+  onceFresh("keyboard tell, back, example gone after reload", async (p) => {
+    await p.goto(`${BASE}/path.html?match=${exSeries}&map=${exMap}`);
+    await p.waitForSelector(".five a");
+    const firstHabitHref = await p.getAttribute(".five a", "href");
+    await press(p, `.five a[href="${firstHabitHref}"]`);
+    expect("keyboard tell, opened habit", await where(p), firstHabitHref);
+    const tellSel = (await p.$(".told a")) ? ".told a" : ".say__do a.btn--us";
+    await press(p, tellSel);
+    expect("keyboard tell, opened form", await where(p), `${firstHabitHref}&show=tell`);
+    // Choose a player and write a line with the keyboard alone, then Enter to submit.
+    await p.keyboard.press("Tab");
+    for (let i = 0; i < 30; i++) {
+      if (await p.evaluate(() => document.activeElement?.matches('.chips input[type="radio"]') ?? false)) break;
+      await p.keyboard.press("Tab");
+    }
+    await p.keyboard.press("Space");
+    await p.keyboard.press("Tab");
+    for (let i = 0; i < 10; i++) {
+      if (await p.evaluate(() => document.activeElement?.id === "tell-line")) break;
+      await p.keyboard.press("Tab");
+    }
+    await p.keyboard.type("Hold close and trade together.");
+    await p.keyboard.press("Enter");
+    await p.waitForSelector(".told");
+    expect("keyboard tell, returned to habit", await where(p), firstHabitHref);
+    const cardText = await p.innerText(".told");
+    if (!cardText.includes("OXY") || !cardText.includes("Hold close and trade together.")) bad("keyboard tell", `card says "${cardText}"`);
+    await p.goBack();
+    await p.waitForSelector(".five");
+    expect("keyboard tell, Back goes before habit", await where(p), `?match=${exSeries}&map=${exMap}`);
+    // Example is gone from the sheet and stays gone after a reload.
+    await p.goto(`${BASE}/path.html?match=${exSeries}&view=sheet`);
+    await p.waitForSelector(".paper");
+    const sheetText = await p.innerText("main");
+    if (sheetText.includes("Example lines.") || !sheetText.includes("Hold close and trade together.")) bad("example gone", "sheet did not replace example with own line");
+    await p.reload();
+    await p.waitForSelector(".paper");
+    const afterReload = await p.innerText("main");
+    if (afterReload.includes("Example lines.") || !afterReload.includes("Hold close and trade together.")) bad("example gone after reload", "example returned or own line lost");
+  });
+
+  if (exampleMatch.series) {
+    onceFresh("see the example on empty sheet", async (p) => {
+      await p.goto(`${BASE}/path.html?match=${exampleMatch.series}&view=sheet`);
+      await p.waitForSelector(".steps__mid button");
+      await p.click(".steps__mid button");
+      await p.waitForSelector(".blank button.why");
+      if (!(await p.innerText(".blank")).includes("See the example")) bad("see the example", "button missing on empty sheet");
+      await p.click(".blank button.why");
+      await p.waitForSelector(".row a.card");
+      if (!(await p.innerText(".steps__mid")).includes("Example lines.")) bad("see the example", "example did not return");
+    });
+  }
+
+  onceFresh("three problems and four lines on one map", async (p) => {
+    const target = fourHabitMap.habits.length >= 4 ? fourHabitMap.habits : [exHabit];
+    await p.goto(`${BASE}/path.html${target[0]}&show=tell`);
+    await p.waitForSelector("form.tell");
+    // Problem 1: no player chosen -> focus goes to first player radio.
+    await p.click('button[type="submit"]');
+    await p.waitForSelector(".tell__wrong");
+    expect("problem 1 text", await p.innerText(".tell__wrong"), "Choose a player first.");
+    if (!(await p.evaluate(() => document.activeElement?.matches('.chips input[value="OXY"]') ?? false))) bad("problem 1", "focus did not move to first player");
+    // Problem 2: player chosen, blank line -> focus goes to #tell-line.
+    await p.click('.chips label:has(input[value="OXY"])');
+    await p.click('button[type="submit"]');
+    await p.waitForSelector(".tell__wrong");
+    expect("problem 2 text", await p.innerText(".tell__wrong"), "Write what they should do.");
+    if (!(await p.evaluate(() => document.activeElement?.id === "tell-line"))) bad("problem 2", "focus did not move to line field");
+    // Write three lines for OXY on the same map, then try a fourth -> Problem 3.
+    if (target.length >= 4) {
+      for (let i = 0; i < 3; i++) {
+        await p.goto(`${BASE}/path.html${target[i]}&show=tell`);
+        await p.waitForSelector("form.tell");
+        await p.click('.chips label:has(input[value="OXY"])');
+        await p.fill("#tell-line", `Line ${i + 1} on this map.`);
+        await p.click('button[type="submit"]');
+        await p.waitForSelector(".told");
+      }
+      await p.goto(`${BASE}/path.html${target[3]}&show=tell`);
+      await p.waitForSelector("form.tell");
+      await p.click('.chips label:has(input[value="OXY"])');
+      await p.fill("#tell-line", "Fourth line on the same map.");
+      await p.click('button[type="submit"]');
+      await p.waitForSelector(".tell__wrong");
+      if (!(await p.innerText(".tell__wrong")).includes("OXY already has three lines on")) bad("problem 3", `unexpected error: ${await p.innerText(".tell__wrong")}`);
+    } else {
+      bad("four lines on one map", "no map with 4 habit screens in dataset");
+    }
+  });
+
+  onceFresh("change line and clip from video, take off, escape", async (p) => {
+    await p.goto(`${BASE}/path.html${film.of}&show=tell`);
+    await p.waitForSelector("form.tell");
+    // Escape without changes leaves the form.
+    await p.keyboard.press("Escape");
+    await p.waitForSelector(".ten");
+    expect("Escape without change", await where(p), film.of);
+    // Open again, type something, Escape must stay on the form.
+    await p.goto(`${BASE}/path.html${film.of}&show=tell`);
+    await p.waitForSelector("form.tell");
+    await p.fill("#tell-line", "Draft text");
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(150);
+    expect("Escape with change stays on form", await where(p), `${film.of}&show=tell`);
+    // Save initial line (clip 0).
+    await p.click('.chips label:has(input[value="OXY"])');
+    await p.fill("#tell-line", "First version of line.");
+    await p.click('button[type="submit"]');
+    await p.waitForSelector(".told");
+    // Go to video, click Next one (clip 1), then click Change in .told -> carries clip 1.
+    await p.click('.say__do a[href*="show=clip"]');
+    await p.waitForSelector(".clip__row button");
+    await p.locator(".clip__row button", { hasText: "Next one" }).click();
+    const secondClip = film.clips[1];
+    await p.waitForFunction((id) => window.location.search.endsWith(`&clip=${id}`), secondClip.id);
+    await p.click(".told a");
+    await p.waitForSelector("form.tell");
+    expect("change from video carries clip", await where(p), `${film.of}&show=tell&clip=${secondClip.id}`);
+    await p.fill("#tell-line", "Updated line with second clip.");
+    await p.click('button[type="submit"]');
+    await p.waitForSelector(".told");
+    if (!(await p.innerText(".told__line")).includes("Updated line with second clip.")) bad("change line", "updated line not shown");
+    // Verify the saved clip on OXY's preview page starts at secondClip.start.
+    const filmSeries = new URLSearchParams(film.of).get("match");
+    await p.goto(`${BASE}/path.html?match=${filmSeries}&view=sheet&player=OXY`);
+    await p.waitForSelector(".do button.btn");
+    await p.click(".do button.btn");
+    await p.waitForSelector(".do iframe");
+    expect("changed clip start", await p.evaluate(() => new URL(document.querySelector(".do iframe").src).searchParams.get("start")), String(Math.floor(secondClip.start)));
+    // Take it off the sheet, then reopen form and find the words again.
+    await p.goto(`${BASE}/path.html${film.of}&show=tell`);
+    await p.waitForSelector("form.tell");
+    await p.locator("form.tell > button.why", { hasText: "Take it off the sheet" }).click();
+    await p.waitForSelector(".say__do a.btn--us");
+    if (await p.$(".told")) bad("take off", "card still visible after take off");
+    await p.click(".say__do a.btn--us");
+    await p.waitForSelector("#tell-line");
+    expect("words kept after take off", await p.inputValue("#tell-line"), "Updated line with second clip.");
+  });
+
+  onceFresh("copy link, new context, changed since copied, blocked clipboard", async (p, ctx) => {
+    await ctx.addInitScript(() => {
+      window.__copied = [];
+      window.__blockClipboard = false;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            if (window.__blockClipboard) throw new Error("blocked");
+            window.__copied.push(text);
+          },
+        },
+      });
+    });
+    await p.goto(`${BASE}/path.html${exHabit}&show=tell`);
+    await p.waitForSelector("form.tell");
+    await p.click('.chips label:has(input[value="OXY"])');
+    await p.fill("#tell-line", "Bait the flash, then swing.");
+    await p.click('button[type="submit"]');
+    await p.waitForSelector(".told");
+    await p.goto(`${BASE}/path.html?match=${exSeries}&view=sheet`);
+    await p.waitForSelector(".row__link button");
+    await p.click(".row__link button");
+    await p.waitForFunction(() => (document.querySelector(".row__link small")?.textContent ?? "") === "Copied");
+    const copiedUrl = await p.evaluate(() => window.__copied.at(-1));
+    if (!copiedUrl || !copiedUrl.includes("#p=1.")) throw new Error(`bad copied url: ${copiedUrl}`);
+    // Open the copied link in a brand new context: right lines, no /prep-data/ requests, no saved lines.
+    const linkCtx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+    await linkCtx.route(YOUTUBE, quiet);
+    const prepReqs = [];
+    linkCtx.on("request", (req) => {
+      if (req.url().includes("/prep-data/")) prepReqs.push(req.url());
+    });
+    try {
+      const lp = await linkCtx.newPage();
+      await lp.goto(copiedUrl);
+      await lp.waitForSelector(".do__line");
+      expect("link page heading", await lp.innerText("main h1"), "OXY, one thing to do");
+      expect("link page line", await lp.innerText(".do__line"), "Bait the flash, then swing.");
+      if (prepReqs.length) bad("link page", `requested /prep-data/: ${prepReqs.join(", ")}`);
+      const lsCount = await lp.evaluate(() => localStorage.length);
+      if (lsCount !== 0) bad("link page", `localStorage has ${lsCount} entries`);
+    } finally {
+      await linkCtx.close();
+    }
+    // Change the line -> sheet shows "Changed since you copied it".
+    await p.goto(`${BASE}/path.html${exHabit}&show=tell`);
+    await p.waitForSelector("#tell-line");
+    await p.fill("#tell-line", "Wait for the flash, then peek.");
+    await p.click('button[type="submit"]');
+    await p.waitForSelector(".told");
+    await p.goto(`${BASE}/path.html?match=${exSeries}&view=sheet`);
+    await p.waitForSelector(".row__link small");
+    expect("changed since copied", await p.innerText(".row__link small"), "Changed since you copied it");
+    // Blocked clipboard shows readonly input; copying from it marks as Copied.
+    await p.evaluate(() => {
+      window.__blockClipboard = true;
+    });
+    await p.click(".row__link button");
+    await p.waitForSelector(".row__more input[readonly]");
+    const fallbackUrl = await p.inputValue(".row__more input[readonly]");
+    if (!fallbackUrl.includes("#p=1.")) bad("blocked clipboard", `fallback input value: ${fallbackUrl}`);
+    await p.evaluate(() => document.querySelector(".row__more input").dispatchEvent(new Event("copy", { bubbles: true })));
+    await p.waitForFunction(() => (document.querySelector(".row__link small")?.textContent ?? "") === "Copied");
+  });
+
+  onceFresh("full storage notice", async (p, ctx) => {
+    await ctx.addInitScript(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException("full", "QuotaExceededError");
+      };
+    });
+    await p.goto(`${BASE}/path.html${exHabit}&show=tell`);
+    await p.waitForSelector("form.tell");
+    await p.click('.chips label:has(input[value="OXY"])');
+    await p.fill("#tell-line", "Hold the corner.");
+    await p.click('button[type="submit"]');
+    await p.waitForSelector(".told");
+    await p.click('.crumb a[href*="match="]');
+    await p.waitForSelector("a.door");
+    await p.click("a.door");
+    await p.waitForSelector(".notices");
+    const notice = await p.innerText(".notices");
+    if (!notice.includes("This browser does not save your lines")) bad("full storage", `notice says "${notice}"`);
+  });
+
+  onceFresh("prep.html and path.html share saved lines both ways", async (p) => {
+    // Made-up matches do not include the post-match outcome files that prep.html also loads.
+    await p.route(/\/(match_outcome|reminder_outcome)\.json$/, async (r) => {
+      const res = await r.fetch();
+      if (res.ok()) return r.fulfill({ response: res });
+      const body = r.request().url().endsWith("match_outcome.json") ? '{"vetoes":[],"maps":[]}' : '{"rows":[]}';
+      return r.fulfill({ status: 200, contentType: "application/json", body });
+    });
+    // 1. Write a line on path.html -> verify it shows on prep.html.
+    await p.goto(`${BASE}/path.html${exHabit}&show=tell`);
+    await p.waitForSelector("form.tell");
+    await p.click('.chips label:has(input[value="v1c"])');
+    await p.fill("#tell-line", "Written on path screen.");
+    await p.click('button[type="submit"]');
+    await p.waitForSelector(".told");
+    await p.goto(`${BASE}/prep.html?match=${exSeries}&view=sheet`);
+    await p.waitForSelector(".prep");
+    await p.waitForFunction(() => document.body.innerText.includes("Written on path screen."), { timeout: 6000 });
+    // 2. Write a line on prep.html (for a habit on another map of the same match) -> verify it shows on path.html.
+    const otherHabit = screens.find((s) => s.kind === "habit" && s.at.startsWith(`?match=${exSeries}&`) && !s.at.includes(`&map=${exMap}&`));
+    const otherMap = otherHabit ? new URLSearchParams(otherHabit.at).get("map") : exMap;
+    await p.goto(`${BASE}/prep.html?match=${exSeries}&map=${otherMap}`);
+    await p.waitForSelector(".panel button.hr, .ap textarea");
+    if (await p.$(".panel button.hr")) {
+      await p.locator(".panel button.hr").first().click();
+      await p.waitForSelector(".ap textarea");
+    }
+    await p.locator(".ap textarea").first().fill("Written on prep screen.");
+    await p.locator(".ap select").selectOption("mitch");
+    await p.locator('.ap button[type="submit"]').click();
+    await p.waitForSelector(".st--live");
+    await p.goto(`${BASE}/path.html?match=${exSeries}&view=sheet`);
+    await p.waitForSelector(".paper");
+    const pathSheet = await p.innerText(".paper");
+    if (!pathSheet.includes("Written on path screen.") || !pathSheet.includes("Written on prep screen.")) {
+      bad("prep sync", "path.html sheet did not show both lines");
+    }
+  });
+
+  onceFresh("player card video starts at right second and second stops first", async (p) => {
+    await p.route(/youtube\.com\/iframe_api/, (r) => r.fulfill({ contentType: "text/javascript", body: PLAYER }));
+    // Find two habits with clips in the same match and write lines for OXY on both.
+    const withClips = screens.filter((s) => s.kind === "clip");
+    const byMatch = new Map();
+    for (const s of withClips) {
+      const m = new URLSearchParams(s.of).get("match");
+      byMatch.set(m, [...(byMatch.get(m) ?? []), s]);
+    }
+    const pair = [...byMatch.values()].find((arr) => arr.length >= 2);
+    if (!pair) {
+      bad("card video", "no match with two habits that have clips");
+      return;
+    }
+    const [h1, h2] = pair;
+    const matchId = new URLSearchParams(h1.of).get("match");
+    for (const [h, line] of [[h1, "First card line."], [h2, "Second card line."]]) {
+      await p.goto(`${BASE}/path.html${h.of}&show=tell`);
+      await p.waitForSelector("form.tell");
+      await p.click('.chips label:has(input[value="OXY"])');
+      await p.fill("#tell-line", line);
+      await p.click('button[type="submit"]');
+      await p.waitForSelector(".told");
+    }
+    await p.goto(`${BASE}/path.html?match=${matchId}&view=sheet&player=OXY`);
+    await p.waitForSelector(".do button.btn");
+    const btns = p.locator(".do button.btn");
+    if ((await btns.count()) < 2) throw new Error("expected two Watch it happen buttons");
+    const wantStarts = await p.evaluate(
+      ([l1, l2, s1, s2]) => {
+        const texts = [...document.querySelectorAll(".do__line")].map((e) => e.textContent);
+        return texts[0] === l1 ? [s1, s2] : [s2, s1];
+      },
+      ["First card line.", "Second card line.", Math.floor(h1.clips[0].start), Math.floor(h2.clips[0].start)],
+    );
+    await btns.nth(0).click();
+    await p.waitForSelector(".do iframe");
+    expect("first card video start", await p.evaluate(() => new URL(document.querySelector(".do iframe").src).searchParams.get("start")), String(wantStarts[0]));
+    expect("first card button label", await btns.nth(0).innerText(), "Play again");
+    await btns.nth(1).click();
+    await p.waitForFunction(() => document.querySelectorAll(".do iframe").length === 1 && !document.querySelectorAll(".do")[0].querySelector("iframe"));
+    expect("second card video start", await p.evaluate(() => new URL(document.querySelector(".do iframe").src).searchParams.get("start")), String(wantStarts[1]));
+    expect("first card back to Watch it happen", (await btns.nth(0).innerText()).trim(), "Watch it happen");
   });
 
   await Promise.all(singles);
