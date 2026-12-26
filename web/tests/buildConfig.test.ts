@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import config, { PREP_FILES, prepDataFile } from "../vite.config.ts";
+import models from "../src/path/models.json" with { type: "json" };
 
 // Match prep data is GRID data: the dev server may serve it from PREP_DATA_DIR, but a build must never take it in.
 test("the build takes only the three pages, and the match data is served by the dev server alone", () => {
@@ -24,9 +25,26 @@ test("web/public holds none of the match prep files", () => {
     assert.ok(!PREP_FILES.has(name), `public/${f}`);
     assert.ok(!f.split("/").includes("prep-data"), `public/${f}`);
     assert.ok(!f.split("/").includes("paths"), `public/${f}`);
-    // Map art is Riot's: it is served from PREP_DATA_DIR in dev, never shipped.
-    assert.ok(!/\.webp$/i.test(name) && !f.split("/").includes("art"), `public/${f}`);
+    assert.ok(!f.split("/").includes("art"), `public/${f}`);
     assert.ok(name !== "matches.json", `public/${f}`);
+  }
+});
+
+// Riot's own pictures come from valorant-api.com (map art in dev also from PREP_DATA_DIR) and are never shipped.
+test("the only pictures in web/public are our own models of the maps, a large and a small one of each", () => {
+  const dir = new URL("../public/", import.meta.url);
+  const files = readdirSync(dir, { recursive: true }).map((f) => String(f).replace(/\\/g, "/"));
+  const pictures = files.filter((f) => /\.(webp|png|jpe?g|gif|avif|svg|bmp)$/i.test(f)).sort();
+  assert.deepEqual(pictures, Object.keys(models).flatMap((m) => [`models/${m}.webp`, `models/small/${m}.webp`]).sort());
+  const sizes = pictures.map((f) => statSync(new URL(f, dir)).size);
+  sizes.forEach((size, i) => assert.ok(size > 10_000 && size < 1_000_000, `public/${pictures[i]}: ${size} bytes`));
+  assert.ok(sizes.reduce((a, b) => a + b, 0) < 5_000_000);
+  // models.ts and path.css count on large pictures that are 10 wide and 7 high (the size stands in a WebP file's first bytes).
+  for (const m of Object.keys(models)) {
+    const head = readFileSync(new URL(`models/${m}.webp`, dir), "latin1").slice(0, 30);
+    const side = (at: number) => 1 + head.charCodeAt(at) + 256 * head.charCodeAt(at + 1) + 65536 * head.charCodeAt(at + 2);
+    assert.equal(head.slice(8, 16), "WEBPVP8X", `models/${m}.webp`);
+    assert.equal(side(24) * 7, side(27) * 10, `models/${m}.webp: ${side(24)} x ${side(27)}`);
   }
 });
 

@@ -48,7 +48,7 @@ export function Frame({
       </footer>
       <div className="about" id="about" popover="auto" aria-labelledby="about-title">
         <h2 id="about-title">Data and notices</h2>
-        <p>Match data: GRID hackathon dataset, as of the match cutoff. Game art and map callouts: valorant-api.com.</p>
+        <p>Match data: GRID hackathon dataset, as of the match cutoff. Game art and map callouts: valorant-api.com. The map models were drawn for this project after Riot&apos;s maps.</p>
         <p>
           Opponent Scout isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in
           producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

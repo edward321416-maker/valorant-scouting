@@ -9,6 +9,8 @@
 //  - the focus on the screen's title, a page title of its own, and links that lead to a screen of the page
 //  - on a habit: a face, label, piece or letter that hides another, words on the left that move between the map, the
 //    video and the reasons, a video that starts at the wrong second, "Watch it happen" without a video or missing
+//  - a map drawn flat although there is a model of it; on a model an island that leaves its place, and a player or a
+//    piece that does not stand on floor that can be seen
 // Then, once each: from the opponents to the last map with the keyboard alone, Back and Forward, wrong addresses (they
 // open the closest screen above and correct the address), the video's buttons and Escape with a stand-in for YouTube, a
 // blocked YouTube, matches without match_path.json, reminder_candidates.json or match_scenes.json, a failed file and "Try
@@ -101,7 +103,7 @@ async (page) => {
     const hidden = (el) => el.closest(".sr, [popover]");
     /** On the map of a habit: what one mark covers of another. */
     const hiddenMarks = () => {
-      const map = app.querySelector(".spot__map");
+      const map = app.querySelector(".screen--habit .spot__map");
       if (!map) return [];
       const all = (s) => [...map.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
       const [[face], [foot], [place]] = [all(".mark__face"), all(".mark__foot"), all(".mark__place")];
@@ -120,6 +122,17 @@ async (page) => {
       const m = map.getBoundingClientRect();
       if (place.left < m.left - 1 || place.right > m.right + 1) bad.push("the name of the place leaves the map");
       return bad;
+    };
+    /** The island of a model fills its place on the screen; only the air and the shadow around it may lie outside. */
+    const islandOut = () => {
+      const map = app.querySelector(".spot--model .spot__map");
+      if (!map) return [];
+      const [l, t, r, b] = ["--l", "--t", "--r", "--b"].map((v) => Number(getComputedStyle(map).getPropertyValue(v)));
+      if (!(r > l && b > t)) return ["the model does not say where its island is"];
+      const m = map.getBoundingClientRect();
+      const place = map.parentElement.getBoundingClientRect();
+      const sideways = m.left + l * m.width < Math.max(0, place.left) - 1 || m.left + r * m.width > Math.min(W, place.right) + 1;
+      return sideways || m.top + t * m.height < place.top - 1 || m.top + b * m.height > place.bottom + 1 ? ["the model leaves its place"] : [];
     };
     // Text that leaves its block or the window.
     const walk = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
@@ -153,7 +166,7 @@ async (page) => {
         if (!e.contains(t) && !t.contains(e) && r.left < b.right - 1 && b.left < r.right - 1 && r.top < b.bottom - 2 && b.top < r.bottom - 2) out.push(`${e.className || "a face"} on "${short(t.textContent)}"`);
       });
     }
-    out.push(...hiddenMarks());
+    out.push(...hiddenMarks(), ...islandOut());
     if (document.documentElement.scrollWidth > W + 1) out.push("scrolls sideways");
     if (wide && document.documentElement.scrollHeight > H + 1) out.push("does not fit the window");
     const end = main.getBoundingClientRect().bottom;
@@ -187,11 +200,27 @@ async (page) => {
   const settled = (p) =>
     p.evaluate(async () => {
       await document.fonts.ready;
-      const waiting = () => !!document.querySelector(".spot__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
+      const waiting = () => !!document.querySelector(".screen--habit .spot__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
       for (let i = 0; i < 300 && waiting(); i++) await new Promise((r) => setTimeout(r, 50));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
   const where = (p) => p.evaluate(() => window.location.search || "?");
+  /** A map with a model has to show it, on every screen with maps, and everybody on it stands on floor that can be seen. */
+  const onModel = (p) =>
+    p.evaluate(async () => {
+      const { hasModel, modelOf } = await import(new URL("src/path/models.ts", window.location.href).href);
+      const flat = "the flat map although there is a model";
+      const shelf = [...document.querySelectorAll("a.map")];
+      if (shelf.length) return shelf.filter((a) => hasModel(new URL(a.href).searchParams.get("map")) === !!a.querySelector(".map__pic--flat")).map((a) => `${flat}, or the other way round: ${a.textContent}`);
+      const ground = modelOf(new URLSearchParams(window.location.search).get("map"));
+      if (!ground || document.querySelector(".five, .sheet, .clip")) return [];
+      const map = document.querySelector(".spot--model .spot__map");
+      if (!map) return [flat];
+      // The page rounds to two decimals: look a hair around the point.
+      const hair = [-0.02, 0, 0.02];
+      const stands = (e) => hair.some((dx) => hair.some((dy) => ground.isFloor({ x: parseFloat(e.style.left) + dx, y: parseFloat(e.style.top) * ground.tall + dy })));
+      return [...map.querySelectorAll(".mark, .spot__piece")].filter((e) => !stands(e)).map((e) => `${e.matches(".mark") ? "the player" : "a piece"} does not stand on floor that can be seen`);
+    });
   // Another screen of the same page, as Back or Forward would open it: one page load for many screens. Every screen has
   // a page title of its own, so a new one says that the screen has changed. False: the page was there already.
   const show = async (p, at) => {
@@ -244,6 +273,7 @@ async (page) => {
             places.set(spot, r.left);
           }
           if (width !== SIZES[0][0]) continue;
+          for (const x of await onModel(p)) bad(s.at, x);
           if (s.of) {
             const [first] = s.clips;
             if (r.links.some((l) => l.to === `${s.of}&show=clip`) !== (!!first && s.kind !== "clip")) bad(s.at, first ? 'no "Watch it happen"' : '"Watch it happen" without a video');

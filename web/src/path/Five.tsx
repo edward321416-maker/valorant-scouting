@@ -1,4 +1,5 @@
 // Five-agents screen and its "Why we say this" recent-games view for one map.
+import { useEffect } from "react";
 import { dayOf, lineupNote, type MatchEntry } from "../matchLink";
 import type { PrepAssets } from "../prep/assets";
 import { mapGroups } from "../prep/groups";
@@ -6,9 +7,11 @@ import type { Habit } from "../prep/habit";
 import type { MatchPrep } from "../prep/model";
 import { habitId } from "../prep/noteSync";
 import { Frame } from "./Frame";
+import { MapGround, modelSrc } from "./MapPicture";
 import { fiveOf, watchedOn } from "./five.ts";
 import { doesLine } from "./habitWords";
 import type { MatchPath } from "./matchPath";
+import { hasModel } from "./models";
 import { agentName, dayKey, mapName, shortTeam } from "./names";
 import { Crumb, Faces, Go, Stand, Steps, Title } from "./parts";
 import { hrefOf } from "./route";
@@ -51,6 +54,13 @@ export function Five({
 
   const mapsHref = hrefOf({ match: entry.series });
   const minimap = assets?.maps[map]?.minimap ?? null;
+  const model = hasModel(map);
+
+  // Preload the large model picture while the five are on screen so the first habit screen does not start empty.
+  useEffect(() => {
+    if (showWhy || view.cards.length === 0 || mapHabits.length === 0 || !model) return;
+    new Image().src = modelSrc(map);
+  }, [showWhy, view.cards.length, mapHabits.length, model, map]);
 
   const pageTitle = showWhy
     ? `${mapLabel}: why these five · ${them} · Opponent Scout`
@@ -139,6 +149,8 @@ export function Five({
               );
             })}
           </ul>
+        ) : model ? (
+          <MapGround map={map} ariaLabel={`${mapLabel} from above`} />
         ) : (
           <div className="alone">{minimap ? <img src={minimap} alt={`${mapLabel} from above`} /> : null}</div>
         )}

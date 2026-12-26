@@ -15,8 +15,9 @@ declare module "node:assert/strict" {
   export default assert;
 }
 declare module "node:fs" {
-  export function readFileSync(path: URL | string, encoding: "utf8"): string;
+  export function readFileSync(path: URL | string, encoding: "utf8" | "latin1"): string;
   export function readdirSync(path: URL | string, options: { recursive: true }): (string | { toString(): string })[];
+  export function statSync(path: URL | string): { size: number };
   export function existsSync(path: string): boolean;
 }
 // Used by vite.config.ts (dev server only), which the build's type check also reads.
