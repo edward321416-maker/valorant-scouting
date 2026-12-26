@@ -123,6 +123,7 @@ function MatchReady({
     },
     sheet: hasSheet,
     players,
+    after: [],
   });
   const want = hrefOf(settled);
 

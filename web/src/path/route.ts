@@ -1,6 +1,8 @@
 // Address parsing, formatting and settling for path.html. Pure, so it can be tested.
 import { C9_PLAYERS } from "../prep/names.ts";
 
+export type AfterView = "after" | "after-maps";
+
 /** Which screen the address means. Nothing set: the opponents. */
 export interface Place {
   match: string | null;
@@ -10,8 +12,8 @@ export interface Place {
   show: "why" | "clip" | "tell" | null;
   /** The clip the video starts with, or the one that goes along with a line, "<series>-<game>-<round>"; null: the usual one. */
   clip: string | null;
-  /** The sheet for our players, instead of a map. */
-  view: "sheet" | null;
+  /** Instead of a map: the sheet for our players, or after the match what became of the habits and of the maps we advised. */
+  view: "sheet" | AfterView | null;
   /** On the sheet: the one of our players whose page is on screen. */
   player: string | null;
 }
@@ -28,6 +30,8 @@ export interface MatchFacts {
   sheet: boolean;
   /** The ones of our players who have a line. */
   players: readonly string[];
+  /** The screens after the match that have something to say, in order. */
+  after: readonly AfterView[];
 }
 
 const ID_RE = /^\d{1,12}$/;
@@ -35,14 +39,17 @@ const CLIP_RE = /^\d{1,12}-\d{1,2}-\d{1,2}$/;
 
 const NONE: Place = { match: null, map: null, habit: null, show: null, clip: null, view: null, player: null };
 
-/** Parse ?match=<1-12 digits> with &map=<lower>&habit=<1-12 digits>&show=why|clip|tell&clip=<s-g-r>, or with &view=sheet&player=<ours>. */
+/** Parse ?match=<1-12 digits> with &map=<lower>&habit=<1-12 digits>&show=why|clip|tell&clip=<s-g-r>, with &view=sheet&player=<ours>,
+ *  or with &view=after|after-maps&show=why. */
 export function readPlace(search: string): Place {
   const q = new URLSearchParams(search);
   const match = q.get("match");
   if (!match || !ID_RE.test(match)) return { ...NONE };
-  if (q.get("view") === "sheet") {
+  const view = q.get("view");
+  if (view === "after" || view === "after-maps") return { ...NONE, match, view, show: q.get("show") === "why" ? "why" : null };
+  if (view === "sheet") {
     const player = C9_PLAYERS.find((p) => p === q.get("player")) ?? null;
-    return { ...NONE, match, view: "sheet", player };
+    return { ...NONE, match, view, player };
   }
   const map = q.get("map")?.trim().toLowerCase() || null;
   const rawHabit = q.get("habit");
@@ -58,6 +65,7 @@ export function readPlace(search: string): Place {
 export function hrefOf(p: Partial<Place>): string {
   if (!p.match) return "?";
   if (p.view === "sheet") return `?match=${p.match}&view=sheet${p.player ? `&player=${p.player}` : ""}`;
+  if (p.view) return `?match=${p.match}&view=${p.view}${p.show === "why" ? "&show=why" : ""}`;
   const map = p.map ? p.map.toLowerCase() : null;
   const habit = map && p.habit ? p.habit : null;
   const show = p.show === "why" || (habit && (p.show === "clip" || p.show === "tell")) ? p.show : null;
@@ -75,6 +83,8 @@ export function settle(p: Place, match: MatchFacts | null): Place {
   if (!p.match || !match) return { ...NONE };
   const at = (rest: Partial<Place>): Place => ({ ...NONE, match: p.match, ...rest });
   if (p.view === "sheet") return match.sheet ? at({ view: "sheet", player: p.player && match.players.includes(p.player) ? p.player : null }) : at({});
+  // One of the two may have nothing to say: then the other one.
+  if (p.view) return match.after.includes(p.view) ? at({ view: p.view, show: p.show === "why" ? "why" : null }) : at({ view: match.after[0] ?? null });
   if (!p.map) return at({ show: p.show === "why" && !p.habit && match.maps.length > 0 ? "why" : null });
   const { map, habit } = p;
   if (!match.maps.includes(map)) return at({});

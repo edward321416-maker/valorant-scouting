@@ -1,5 +1,6 @@
 // Where the marks stand on a picture of a map, so that none of them hides another: the player to watch (a face on a
-// stalk, with the name of the place), the other four (grey pieces) and the site letters. Pure, so it can be tested.
+// stalk, with the name of the place), the other four (grey pieces) and the site letters. After the match (layFaces)
+// several players stand on one map, each with a name and a check or a cross. Pure, so it can be tested.
 //
 // Everything is in percent of the picture's width, downwards too; `h` is how far down marks may stand, in the same unit
 // (100 for the flat map). `k` is how large the marks are drawn, and path.css draws them with the same number (--k). The
@@ -118,15 +119,22 @@ function apart(input: MarkInput): Point[] {
   return done;
 }
 
+/** Where a face is from its foot: the stalk runs from one to the other. */
+interface Stalk {
+  foot: Point;
+  right: number;
+  up: number;
+}
+
 /** The letters: at their site, else at the nearest free place around it; on a model on the floor there, if it has room. */
-function placeSites(input: Omit<MarkInput, "place" | "others">, right: number, up: number, marks: readonly Box[]): Site[] {
-  const { k, foot, sites, isFloor = () => true } = input;
+function placeSites(input: Pick<MarkInput, "h" | "k" | "sides" | "sites" | "isFloor">, stalks: readonly Stalk[], marks: readonly Box[]): Site[] {
+  const { k, sites, isFloor = () => true } = input;
   const taken = [...marks];
   const radii = Array.from({ length: 14 }, (_, i) => (1.5 + i * 1.25) * k);
   return sites.map((s) => {
     const free = (q: Point) => {
       const b = letterBox(q, k);
-      return outside(b, input) === 0 && !taken.some((t) => overlap(b, t) > 0) && !stalkThrough(foot, right, up, b);
+      return outside(b, input) === 0 && !taken.some((t) => overlap(b, t) > 0) && !stalks.some((s) => stalkThrough(s.foot, s.right, s.up, b));
     };
     const places = around(s, radii).filter(free);
     const q = places.find(isFloor) ?? places[0] ?? s;
@@ -188,7 +196,7 @@ export function layMarks(input: MarkInput): MarkLayout {
     face: faceAt(right, up, k),
     label: side,
     others,
-    sites: placeSites(input, right, up, [face, label, footBox(foot, k), ...pieces]),
+    sites: placeSites(input, [{ foot, right, up }], [face, label, footBox(foot, k), ...pieces]),
   };
 }
 
@@ -201,7 +209,7 @@ export function layAlone(input: Omit<MarkInput, "place" | "others" | "font">): P
   const face: Box = [foot.x - r, foot.y - up - r, foot.x + r, foot.y - up + r];
   return {
     face: faceAt(0, up, k),
-    sites: placeSites(input, 0, up, [face, footBox(foot, k)]),
+    sites: placeSites(input, [{ foot, right: 0, up }], [face, footBox(foot, k)]),
     mark: [face[0], face[1], face[2], foot.y + FOOT.h * k],
   };
 }
@@ -229,5 +237,148 @@ export function hidden(input: MarkInput, out: MarkLayout): string[] {
   if (outside(face, input, TOP) + outside(label, input) > 0.01) bad.push("the face or its label is cut at the edge");
   if (input.isFloor && !out.others.every(input.isFloor)) bad.push("a piece does not stand on floor that can be seen");
   if (input.isFloor && !input.isFloor(out.foot)) bad.push("the player does not stand on floor that can be seen");
+  return bad;
+}
+
+// ---- several players on one map
+
+/** Somebody on the map after the match: where they stand and the name on their label. */
+export interface Somebody {
+  foot: Point;
+  name: string;
+}
+export interface FacesInput extends Pick<MarkInput, "h" | "k" | "sites" | "sides" | "font" | "isFloor"> {
+  people: readonly Somebody[];
+}
+export interface FaceLayout extends Pick<MarkLayout, "foot" | "face"> {
+  label: "left" | "right";
+}
+
+/** The check or the cross: a circle on the lower right of the face, this far from its middle (path.css: .mark__sign). */
+const SIGN = { from: 0.7, to: 5.1 };
+/** Side by side on a small computer three maps are narrower than one map on a phone, so their labels are planned wider. */
+const WIDER = 1.1;
+/** How much larger than one player alone everybody is drawn there: the `k` for layFaces is the ground's times this. */
+export const LARGER = 1.1;
+
+interface Pose extends Stalk {
+  label: "left" | "right";
+  /** The face, its sign and its label. */
+  boxes: Box[];
+  /** What it costs, whatever the others do. */
+  cost: number;
+  /** Nothing of it lies outside or on anybody's foot. */
+  clear: boolean;
+}
+
+function poseOf(input: FacesInput, { foot, name }: Somebody, right: number, up: number, label: "left" | "right", homes: readonly Box[], feet: readonly Box[]): Pose {
+  const { k, font = FONT } = input;
+  const { face, label: name_ } = faceBoxes({ foot, place: name, k, font: font * WIDER }, right, up, label);
+  const cx = foot.x + right;
+  const cy = foot.y - up;
+  const sign: Box = [cx + SIGN.from * k, cy + SIGN.from * k, cx + SIGN.to * k, cy + SIGN.to * k];
+  const boxes = [face, sign, name_];
+  const cut = outside(face, input, TOP) + outside(sign, input, TOP) + outside(name_, input);
+  const onFeet = boxes.reduce((a, m) => a + feet.reduce((x, f) => x + overlap(m, f), 0), 0);
+  const cost =
+    homes.reduce((a, b) => a + 1.2 * boxes.reduce((x, m) => x + overlap(m, b), 0), 0) +
+    (onFeet > 0 ? 6 + 4 * onFeet : 0) +
+    (cut > 0 ? 6 + 8 * cut : 0) +
+    (Math.abs(right) * 0.35 + Math.abs(up - UP * k) * 0.3) / k;
+  return { foot, right, up, label, boxes, cost, clear: cut <= 0.01 && onFeet === 0 };
+}
+
+/** How much two players hide of each other. */
+function clash(a: Pose, b: Pose): number {
+  let cost = 0;
+  for (const x of a.boxes) {
+    for (const y of b.boxes) {
+      const o = overlap(x, y);
+      if (o > 0) cost += 6 + 4 * o;
+    }
+    if (stalkThrough(b.foot, b.right, b.up, x)) cost += 3;
+  }
+  for (const y of b.boxes) if (stalkThrough(a.foot, a.right, a.up, y)) cost += 3;
+  return cost;
+}
+
+/** The faces so that everybody can be seen: each straight above its foot when there is room, else the smallest step aside. */
+function pose(input: FacesInput, aside: readonly number[], lifts: readonly number[], keep: number): { poses: Pose[]; clear: boolean } {
+  const { people, k } = input;
+  const homes = input.sites.map((s) => letterBox(s, k));
+  const feet = people.map((p) => footBox(p.foot, k));
+  const choices = people.map((p) =>
+    aside.flatMap((right) =>
+      lifts.flatMap((lift) =>
+        // Lower than usual only beside the foot, so that a piece of the stalk stays in sight.
+        lift < 0 && Math.hypot(right, UP + lift) < FACE_R + 2.4
+          ? []
+          : (["right", "left"] as const).map((label) => poseOf(input, p, right * k, (UP + lift) * k, label, homes, feet)),
+      ),
+    ),
+  );
+
+  // One player after the other, from the top of the map down. The best beginnings are kept (`keep`), since the best
+  // place for the first may leave none for the last.
+  const down = people.map((_, i) => i).sort((a, b) => people[a].foot.y - people[b].foot.y || a - b);
+  let best: { cost: number; poses: Pose[] }[] = [{ cost: 0, poses: [] }];
+  for (const i of down) {
+    const next: typeof best = [];
+    let most = Infinity;
+    for (const { cost, poses } of best) {
+      for (const c of choices[i]) {
+        let sum = cost + c.cost;
+        for (let j = 0; j < poses.length && sum < most; j++) sum += clash(c, poses[j]);
+        if (sum >= most) continue;
+        next.push({ cost: sum, poses: [...poses, c] });
+        if (next.length < 2 * keep) continue;
+        next.sort((a, b) => a.cost - b.cost).length = keep;
+        most = next[keep - 1].cost;
+      }
+    }
+    best = next.sort((a, b) => a.cost - b.cost).slice(0, keep);
+  }
+  const { poses } = best[0];
+  return {
+    poses: people.map((_, i) => poses[down.indexOf(i)]),
+    clear: poses.every((p, i) => p.clear && poses.slice(i + 1).every((q) => clash(p, q) === 0)),
+  };
+}
+
+/** Several players on one map, in the order of `people`: none hides another, and the letters make room for all. */
+export function layFaces(input: FacesInput): { people: FaceLayout[]; sites: Site[] } {
+  const { k } = input;
+  const near = pose(input, [0, -2.5, 2.5, -5, 5, -7.5, 7.5, -10, 10], [0, 1.75, 3.5, 5.25, 7, -1.75, -3.5, -5.25], 40);
+  // Close to an edge, or close together, that is not enough: then a face may stand further away or hang below its foot.
+  const { poses } = near.clear ? near : pose(input, [0, -2.5, 2.5, -5, 5, -7.5, 7.5, -10, 10, -12.5, 12.5, -15, 15], [0, 1.75, 3.5, 5.25, 7, 8.75, 10.5, 12.25, 14, -1.75, -3.5, -5.25, -7, -8.75, -10.5, -12.25, -14, -15.75, -17.5], 150);
+  return {
+    people: poses.map((p) => ({ foot: p.foot, face: faceAt(p.right, p.up, k), label: p.label })),
+    sites: placeSites(input, poses, poses.flatMap((p) => [...p.boxes, footBox(p.foot, k)])),
+  };
+}
+
+/** What still hides something when several players are on the map, in words; empty when everybody can be seen. */
+export function hiddenFaces(input: FacesInput, out: ReturnType<typeof layFaces>): string[] {
+  const { k, isFloor } = input;
+  const bad: string[] = [];
+  const parts = ["face", "sign", "name"];
+  const feet = out.people.map((p) => footBox(p.foot, k));
+  const poses = out.people.map((p, i) => poseOf(input, { foot: p.foot, name: input.people[i].name }, p.face.right, p.face.up, p.label, [], []));
+  poses.forEach((p, i) => {
+    if (outside(p.boxes[0], input, TOP) + outside(p.boxes[1], input, TOP) + outside(p.boxes[2], input) > 0.01) bad.push(`player ${i + 1} is cut at the edge`);
+    if (isFloor && !isFloor(p.foot)) bad.push(`player ${i + 1} does not stand on floor that can be seen`);
+    p.boxes.forEach((b, x) => {
+      poses.forEach((q, j) => {
+        if (overlap(b, feet[j]) > 0) bad.push(`the ${parts[x]} of player ${i + 1} over the foot of player ${j + 1}`);
+        if (j > i) q.boxes.forEach((c, y) => overlap(b, c) > 0 && bad.push(`the ${parts[x]} of player ${i + 1} and the ${parts[y]} of player ${j + 1}`));
+      });
+    });
+  });
+  const taken = [...poses.flatMap((p) => p.boxes), ...feet];
+  const letters = out.sites.map((s) => letterBox(s, k));
+  letters.forEach((b, i) => {
+    if ([...taken, ...letters.slice(i + 1)].some((t) => overlap(b, t) > 0.02 * area(b))) bad.push(`the letter ${out.sites[i].letter} is not free`);
+    if (outside(b, input) > 0.01) bad.push(`the letter ${out.sites[i].letter} is outside the picture`);
+  });
   return bad;
 }
