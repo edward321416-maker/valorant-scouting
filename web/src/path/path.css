@@ -77,7 +77,7 @@ nav + .title { margin-top: 0.12em; }
 .group > h2 { font-size: 1.2em; font-weight: 700; color: var(--soft); border-top: 0.2em solid var(--rule); padding-top: 0.35em; white-space: nowrap; }
 .group--first > h2 { color: var(--us); border-color: var(--us); }
 .group--do > h2 { color: var(--ink); border-color: var(--ink); }
-.steps { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 2.65em; }
+.steps { flex: none; position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 2.65em; }
 .steps__back { justify-self: start; color: var(--soft); font-weight: 600; }
 .steps > .btn { grid-column: 3; justify-self: end; }
 /* The players to watch on this map; the one on screen in colour. */
@@ -196,6 +196,12 @@ nav + .title { margin-top: 0.12em; }
 .spot__site { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: calc(var(--k) * 4.7cqw); line-height: 0.8; text-shadow: var(--letter); }
 .spot__site::after { content: ""; width: 0.08em; height: 0.34em; margin-top: 0.03em; background: var(--ink); box-shadow: 0 0 0 0.035em var(--card); }
 .spot__piece { position: absolute; width: calc(var(--k) * 2.9cqw); transform: translate(-50%, -93%); }
+/* On our model of a map the island fills the place; the air and the shadow around it may lie outside. --l --t --r --b say
+   where the island is on the picture, 0 to 1 (models.ts); the picture is 10 wide and 7 high. */
+.spot--model { position: relative; }
+.spot--model .spot__map { --w: min(100cqw / (var(--r) - var(--l)), 100cqh / (var(--b) - var(--t)) / 0.7); position: absolute; left: calc(50cqw - var(--w) * (var(--l) + var(--r)) / 2); top: calc(50cqh - var(--w) * 0.35 * (var(--t) + var(--b))); width: var(--w); aspect-ratio: 10 / 7; pointer-events: none; }
+.spot--model .spot__pic { filter: none; }
+.screen:has(.spot--model) { overflow-x: clip; }
 .mark { position: absolute; width: 0; height: 0; }
 .mark > * { position: absolute; }
 .mark__foot { left: calc(var(--k) * -1.3cqw); top: calc(var(--k) * -1.05cqw); width: calc(var(--k) * 2.6cqw); height: calc(var(--k) * 2.1cqw); border-radius: 50%; background: var(--them); box-shadow: 0 0 0 calc(var(--k) * 0.26cqw) var(--card); }
@@ -203,6 +209,7 @@ nav + .title { margin-top: 0.12em; }
 .mark__face { left: calc(var(--right) * 1cqw - var(--k) * 3.9cqw); top: calc(var(--up) * -1cqw - var(--k) * 3.9cqw); width: calc(var(--k) * 7.8cqw); height: calc(var(--k) * 7.8cqw); overflow: hidden; border: calc(var(--k) * 0.72cqw) solid var(--them); border-radius: 50%; background: var(--light); box-shadow: 0 0 0 calc(var(--k) * 0.32cqw) var(--card), var(--shade); }
 .mark__face img { width: 100%; height: 100%; }
 .mark__place { left: 0; top: calc(var(--k) * 2cqw); transform: translateX(-50%); padding: 0.2em 0.65em; border-radius: 0.25em; background: var(--them); color: var(--card); font-weight: 700; font-size: max(2.5cqw, 11px); line-height: 1; white-space: nowrap; box-shadow: 0 0 0 0.13em var(--card); }
+.spot--model .mark__place { font-size: max(2cqw, 11px); }
 .mark--right .mark__place { left: calc(var(--right) * 1cqw); top: calc(var(--up) * -1cqw); transform: translateY(-50%); padding-left: calc(var(--k) * 4.25cqw + 0.45em); }
 .mark--left .mark__place { left: auto; right: calc(var(--right) * -1cqw); top: calc(var(--up) * -1cqw); transform: translateY(-50%); padding-right: calc(var(--k) * 4.25cqw + 0.45em); }
 
@@ -300,6 +307,8 @@ nav + .title { margin-top: 0.12em; }
   .ten i { flex: 1; width: auto; max-width: 2em; height: auto; aspect-ratio: 1; }
   .spot { margin: 1.6em 0 0; container-type: normal; }
   .spot__map { width: 100%; }
+  .spot--model { container-type: inline-size; place-items: start; }
+  .spot--model .spot__map { --w: calc(100cqw / (var(--r) - var(--l))); position: relative; left: auto; top: auto; margin: calc(var(--w) * -0.7 * var(--t)) 0 calc(var(--w) * -0.7 * (1 - var(--b))) calc(var(--w) * -1 * var(--l)); }
   .clip { align-self: stretch; margin-top: 1.6em; }
   .rounds { align-self: stretch; margin-top: 1.6em; padding: 1.1em; }
   .rounds > h2 { font-size: 1.35em; }

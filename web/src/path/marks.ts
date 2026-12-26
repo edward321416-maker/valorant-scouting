@@ -1,10 +1,10 @@
 // Where the marks stand on a picture of a map, so that none of them hides another: the player to watch (a face on a
 // stalk, with the name of the place), the other four (grey pieces) and the site letters. Pure, so it can be tested.
 //
-// Everything is in percent of the picture's width, downwards too; `h` is the picture's height in the same unit (100 for
-// the flat map). `k` is how large the marks are drawn, and path.css draws them with the same number (--k). The answer
-// does not depend on the window: the label is planned as wide as it is on a phone, where its letters are largest
-// compared with the picture.
+// Everything is in percent of the picture's width, downwards too; `h` is how far down marks may stand, in the same unit
+// (100 for the flat map). `k` is how large the marks are drawn, and path.css draws them with the same number (--k). The
+// answer does not depend on the window: the label is planned as wide as it is on a phone, where its letters are largest
+// compared with the picture. On a model of a map (models.ts) everybody stands on floor that can be seen.
 
 export interface Point {
   x: number;
@@ -22,6 +22,12 @@ export interface MarkInput {
   place: string;
   others: readonly Point[];
   sites: readonly Site[];
+  /** How far to the left and to the right marks may go. Left out: the whole picture, 0 to 100. */
+  sides?: readonly [left: number, right: number];
+  /** The label's font size on a small phone. Left out: that of the flat map. */
+  font?: number;
+  /** On a model: is there free floor to be seen at this point? Left out: everywhere, as on the flat map. */
+  isFloor?: (p: Point) => boolean;
 }
 export type LabelSide = "below" | "left" | "right";
 export interface MarkLayout {
@@ -56,13 +62,13 @@ const letterBox = (p: Point, k: number): Box => [p.x - LETTER.w * k, p.y - LETTE
 const footBox = (p: Point, k: number): Box => [p.x - FOOT.w * k, p.y - FOOT.h * k, p.x + FOOT.w * k, p.y + FOOT.h * k];
 
 /** Room the label takes. */
-const labelSize = (place: string) => ({ w: place.length * 0.58 * FONT + 1.3 * FONT, h: 1.4 * FONT });
+const labelSize = (place: string, font = FONT) => ({ w: place.length * 0.58 * font + 1.3 * font, h: 1.4 * font });
 
-function faceBoxes(foot: Point, place: string, k: number, right: number, up: number, side: LabelSide): { face: Box; label: Box } {
+function faceBoxes({ foot, place, k, font }: Pick<MarkInput, "foot" | "place" | "k" | "font">, right: number, up: number, side: LabelSide): { face: Box; label: Box } {
   const r = (FACE_R + RING) * k;
   const cx = foot.x + right;
   const cy = foot.y - up;
-  const l = labelSize(place);
+  const l = labelSize(place, font);
   const label: Box =
     side === "below"
       ? [foot.x - l.w / 2, foot.y + 2 * k, foot.x + l.w / 2, foot.y + 2 * k + l.h]
@@ -83,7 +89,9 @@ function stalkThrough(foot: Point, right: number, up: number, b: Box): boolean {
   return false;
 }
 
-const outside = (b: Box, h: number, top = 0) => Math.max(0, EDGE - b[0]) + Math.max(0, b[2] - (100 - EDGE)) + Math.max(0, top - b[1]) + Math.max(0, b[3] - h);
+/** How far a box leaves the room for marks. */
+const outside = (b: Box, { h, sides: [left, right] = [0, 100] }: Pick<MarkInput, "h" | "sides">, top = 0) =>
+  Math.max(0, left + EDGE - b[0]) + Math.max(0, b[2] - (right - EDGE)) + Math.max(0, top - b[1]) + Math.max(0, b[3] - h);
 
 /** Points around `p`, nearest first, itself included. */
 function around(p: Point, radii: readonly number[]): Point[] {
@@ -93,12 +101,14 @@ function around(p: Point, radii: readonly number[]): Point[] {
 }
 
 /** Players who stood together stand side by side, so that all four can be counted; nobody stands on the player's foot. */
-function apart(foot: Point, others: readonly Point[], h: number, k: number): Point[] {
+function apart(input: MarkInput): Point[] {
+  const { foot, others, k, isFloor = () => true } = input;
   const done: Point[] = [];
   const radii = [0.7, 1.4, 2.1, 2.8, 3.5, 4.2].map((r) => r * k);
   for (const p of others) {
     const fits = (q: Point) =>
-      outside(pieceBox(q, k), h) === 0 &&
+      isFloor(q) &&
+      outside(pieceBox(q, k), input) === 0 &&
       done.every((d) => Math.abs(d.x - q.x) >= 1.7 * k || Math.abs(d.y - q.y) >= 2.4 * k) &&
       overlap(pieceBox(q, k), footBox(foot, k)) <= 0.2 * area(footBox(foot, k));
     done.push(around(p, radii).find(fits) ?? p);
@@ -107,8 +117,8 @@ function apart(foot: Point, others: readonly Point[], h: number, k: number): Poi
 }
 
 export function layMarks(input: MarkInput): MarkLayout {
-  const { h, k, foot, place, sites } = input;
-  const others = apart(foot, input.others, h, k);
+  const { k, foot, sites, isFloor = () => true } = input;
+  const others = apart(input);
   const pieces = others.map((p) => pieceBox(p, k));
   const homes = sites.map((s) => letterBox(s, k));
 
@@ -121,8 +131,8 @@ export function layMarks(input: MarkInput): MarkLayout {
           const up = (UP + lift) * k;
           // Lower than usual (a foot near the upper edge) only beside the foot, so that a piece of the stalk stays in sight.
           if (lift < 0 && Math.hypot(right, up) < (FACE_R + 2.4) * k) continue;
-          const { face, label } = faceBoxes(foot, place, k, right, up, side);
-          const cut = outside(face, h, TOP) + outside(label, h);
+          const { face, label } = faceBoxes(input, right, up, side);
+          const cut = outside(face, input, TOP) + outside(label, input);
           const over = pieces.map((b) => overlap(face, b) + overlap(label, b));
           const onFoot = overlap(label, footBox(foot, k));
           const onFace = side === "below" ? overlap(face, label) : 0;
@@ -144,18 +154,19 @@ export function layMarks(input: MarkInput): MarkLayout {
   const near = look([0, -2.5, 2.5, -5, 5, -7.5, 7.5], [0, 1.75, 3.5, 5.25, 7, -1.75, -3.5, -5.25, -7, -8.75, -10.5]);
   // Close to the upper edge, with others around, that is not enough: then the face may also hang below the foot.
   const { right, up, side } = near.clear ? near : look([0, -5, 5, -7.5, 7.5, -10, 10, -12.5, 12.5], [-7, -8.75, -10.5, -12.25, -14, -15.75, -17.5, -19.25, -21]);
-  const { face, label } = faceBoxes(foot, place, k, right, up, side);
+  const { face, label } = faceBoxes(input, right, up, side);
 
-  // The letters: at their site, else at the nearest free place around it.
+  // The letters: at their site, else at the nearest free place around it; on a model on the floor there, if it has room.
   const taken: Box[] = [face, label, footBox(foot, k), ...pieces];
   const placed: Site[] = [];
   const radii = Array.from({ length: 14 }, (_, i) => (1.5 + i * 1.25) * k);
   for (const s of sites) {
     const free = (q: Point) => {
       const b = letterBox(q, k);
-      return outside(b, h) === 0 && !taken.some((t) => overlap(b, t) > 0) && !stalkThrough(foot, right, up, b);
+      return outside(b, input) === 0 && !taken.some((t) => overlap(b, t) > 0) && !stalkThrough(foot, right, up, b);
     };
-    const q = around(s, radii).find(free) ?? s;
+    const places = around(s, radii).filter(free);
+    const q = places.find(isFloor) ?? places[0] ?? s;
     placed.push({ letter: s.letter, x: q.x, y: q.y });
     taken.push(letterBox(q, k));
   }
@@ -172,8 +183,8 @@ export function layMarks(input: MarkInput): MarkLayout {
 
 /** What still hides something in a layout, in words; empty when every mark can be seen. */
 export function hidden(input: MarkInput, out: MarkLayout): string[] {
-  const { k, h } = input;
-  const { face, label } = faceBoxes(out.foot, input.place, k, out.face.right, out.face.up, out.label);
+  const { k } = input;
+  const { face, label } = faceBoxes({ ...input, foot: out.foot }, out.face.right, out.face.up, out.label);
   const bad: string[] = [];
   const pieces = out.others.map((p) => pieceBox(p, k));
   const letters = out.sites.map((s) => letterBox(s, k));
@@ -186,10 +197,11 @@ export function hidden(input: MarkInput, out: MarkLayout): string[] {
   });
   letters.forEach((b, i) => {
     if ([face, label, footBox(out.foot, k), ...pieces, ...letters.slice(i + 1)].some((t) => overlap(b, t) > 0.02 * area(b))) bad.push(`the letter ${out.sites[i].letter} is not free`);
-    if (outside(b, h) > 0.01) bad.push(`the letter ${out.sites[i].letter} is outside the picture`);
+    if (outside(b, input) > 0.01) bad.push(`the letter ${out.sites[i].letter} is outside the picture`);
   });
   if (overlap(label, footBox(out.foot, k)) > 0) bad.push("the label over the foot");
   if (out.label === "below" && overlap(label, face) > 0) bad.push("the label over the face");
-  if (outside(face, h, TOP) + outside(label, h) > 0.01) bad.push("the face or its label is cut at the edge");
+  if (outside(face, input, TOP) + outside(label, input) > 0.01) bad.push("the face or its label is cut at the edge");
+  if (input.isFloor && !out.others.every(input.isFloor)) bad.push("a piece does not stand on floor that can be seen");
   return bad;
 }
