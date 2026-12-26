@@ -24,6 +24,11 @@
   --shade-sheet: 0.5em 0.6em 1.4em #3a465238, 0 0 0.1em #3a465255;
   --shade-button: 0 0.2em 0.3em #5c687440;
   --piece: #434d58; /* the other four */
+  --strong: #2a323b; /* the squares of the table: dark is strong, light is weak, in blue for Cloud9 */
+  --even: #9aa5af;
+  --weak-edge: #b9c2ca;
+  --even-us: #86aee0;
+  --shade-square: 0.12em 0.16em 0.3em #3a465266;
   --letter: 0.045em 0 var(--card), -0.045em 0 var(--card), 0 0.045em var(--card), 0 -0.045em var(--card), 0.032em 0.032em var(--card), -0.032em 0.032em var(--card), 0.032em -0.032em var(--card), -0.032em -0.032em var(--card);
   --veil: #11161b66;
   --edge: clamp(28px, 3.6vw, 72px);
@@ -134,6 +139,76 @@ nav + .title { margin-top: 0.12em; }
 .door { font-weight: 700; border-bottom: 0.12em solid; padding: 0.15em 0; }
 .door + .door { margin-left: 1.8em; }
 
+/* ---- the table of all teams, one league at a time. The page grows with its teams (see "the sheet" below); the names of the
+   maps stay on top of the window and the key at its foot. --rows says how many rows there are: a short league fills the
+   window, a long one has rows as low as they may be. */
+.leagues { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6em 1em; margin-top: 0.75em; }
+.leagues nav ul { display: flex; flex-wrap: wrap; gap: 0.2em; }
+.leagues nav a { display: block; padding: 0.3em 0.68em; border-radius: 0.35em; color: var(--soft); white-space: nowrap; }
+.leagues nav a:hover { color: var(--ink); }
+.leagues nav a[aria-current] { background: var(--ink); color: var(--card); font-weight: 700; }
+.find { position: relative; flex: 1 0 8em; max-width: 13em; margin-left: auto; }
+.find input { display: block; width: 100%; font: inherit; color: inherit; background: var(--light); border: 0; border-radius: 0.35em; box-shadow: var(--shade-button); padding: 0.36em 0.9em; }
+.find input::placeholder { color: var(--soft); opacity: 1; }
+.find input::-webkit-search-cancel-button { display: none; }
+.find__hits { position: absolute; z-index: 3; top: calc(100% + 0.4em); right: 0; width: min(24em, 100vw - 2 * var(--edge)); background: var(--card); border-radius: 0.4em; box-shadow: var(--shade-sheet); padding: 0.4em; }
+.find__hits a { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; padding: 0.42em 0.7em; border-radius: 0.3em; font-weight: 700; }
+.find__hits a:hover, .find__hits a:focus-visible { background: var(--page); outline: none; }
+.find__hits small { flex: none; color: var(--soft); font-size: 0.92em; font-weight: 400; }
+.find__hits p { color: var(--soft); padding: 0.42em 0.7em; }
+.board { --row: clamp(1.9em, (max(100dvh, 640px) - 37px - 20.2em) / var(--rows), 2.65em); width: 100%; border-collapse: collapse; margin-top: 0.95em; }
+.board th, .board td { padding: 0 0.27em; text-align: left; font-weight: 400; }
+.board tbody tr { height: var(--row); }
+.board tbody th { width: 1px; padding: 0 1.4em 0 0; font-size: 1.12em; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.board tbody th a:hover { text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.18em; }
+.board thead th { position: sticky; z-index: 2; top: 0; background: var(--page); padding-bottom: 0.35em; vertical-align: bottom; text-align: center; font-weight: 700; line-height: 1.1; }
+.board__pic { display: block; width: 100%; max-width: 5.9em; aspect-ratio: 10 / 7; margin: 0 auto; }
+.board__pic img { width: 100%; height: 100%; object-fit: contain; }
+.board__pic--flat img { filter: grayscale(1) invert(1) brightness(1.1); }
+.board__name { display: block; min-width: 4.6em; }
+.board .board__end { display: none; }
+.board .board__go { width: 1.6em; padding: 0; text-align: right; }
+.board__go a { display: block; color: var(--soft); }
+.board tr:hover .board__go a { color: var(--ink); }
+.board__us th { color: var(--us); }
+.board tbody .board__group { height: auto; }
+.board .board__group th { color: var(--soft); font-size: 1em; padding: 1.1em 0 0.35em; }
+.square { position: relative; display: block; height: calc(var(--row) - 0.3em); border-radius: 0.22em; }
+.square--strong { background: var(--strong); box-shadow: var(--shade-square); }
+.square--even { background: var(--even); }
+.square--weak { background: var(--light); box-shadow: inset 0 0 0 0.07em var(--weak-edge); }
+.square--few::before { content: ""; position: absolute; inset: 0; margin: auto; width: 0.42em; height: 0.42em; border-radius: 50%; background: var(--base); }
+a.square:hover { outline: 0.17em solid var(--ink); outline-offset: 0.12em; }
+.board__us .square--strong { background: var(--us); }
+.board__us .square--even { background: var(--even-us); }
+.under { position: sticky; z-index: 2; bottom: 0; display: flex; align-items: center; gap: 1.5em; background: var(--page); box-shadow: 0 -0.2em 0.3em var(--page); color: var(--soft); margin-top: 0.45em; padding: 0.35em 0 0.5em; }
+.key { display: flex; gap: 1.5em; }
+.key li { display: flex; align-items: center; gap: 0.5em; }
+.key .square { width: 1.7em; height: 1.05em; }
+.under .why { margin-left: auto; }
+/* The same table with its numbers, on a white sheet. */
+.numbers { margin: 1.1em 0 0.9em; padding: 0.4em 1.6em 0.7em; }
+.numbers .board { margin: 0; }
+.numbers .board thead th { background: var(--card); color: var(--soft); font-weight: 400; text-align: left; padding: 0.7em 0.27em 0.5em; }
+.numbers .board thead th:first-child { padding-left: 0; }
+.numbers .board tbody tr { height: auto; }
+.numbers .board tbody th { font-size: 1em; }
+.numbers .board tbody :is(th, td) { padding-block: 0.42em; border-top: 0.09em solid var(--hair); line-height: 1.25; }
+.numbers .board .board__group th { padding-top: 1.2em; }
+.numbers small { display: inline-block; color: var(--soft); font-size: 0.86em; }
+
+/* ---- the maps of one team, from the strongest to the weakest: --of maps have room in a row, --n stand in a group */
+.ranks { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, calc((100vw - 2 * var(--edge)) * 0.7 / var(--of) + 6em)); gap: 0.7em; margin: 0.9em 0 0.6em; }
+.ranks__row { display: grid; grid-template: minmax(0, 1fr) / repeat(var(--of), minmax(0, 1fr)); column-gap: 1.6em; min-height: 0; }
+.ranks .group { grid-column: span var(--n); }
+.ranks .maps { display: grid; grid-template: minmax(0, 1fr) / repeat(var(--n), minmax(0, 1fr)); gap: 0 1.6em; }
+.ranks .maps > li { max-width: none; }
+.ranks h2 .square { display: inline-block; vertical-align: -0.12em; width: 1.3em; height: 0.92em; margin-right: 0.5em; }
+.group--strong > h2 { color: var(--ink); border-color: var(--ink); }
+.ranks .map__name { font-weight: 800; font-size: 1.5em; line-height: 1.1; letter-spacing: -0.03em; color: var(--ink); }
+.ranks .group--few .map__name { color: var(--soft); }
+.doors .quiet + .why { margin-left: auto; }
+
 /* ---- a white sheet with the numbers behind a sentence */
 .sheet { background: var(--card); box-shadow: var(--shade-sheet); padding: 1.6em 2.2em; }
 .sheet > h2 { font-size: 1.75em; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 0.6em; }
@@ -152,6 +227,10 @@ nav + .title { margin-top: 0.12em; }
 .rate i { width: calc(var(--p) * 0.13em); height: 0.95em; border-radius: 0.15em; background: currentColor; }
 .rate span { color: var(--ink); }
 .rate small { color: var(--soft); font-size: 0.86em; }
+/* Of one team: every map on the left, all maps together on the right. */
+.rates--team { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 0 3em; }
+.rates--team table + table col:first-child { width: 8.5em; }
+.rates--team table + table tbody tr:first-child td { border-top: 0.09em solid var(--hair); padding-top: 0.45em; }
 
 /* ---- a sentence on the left, one picture on the right */
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 35fr) minmax(0, 61fr); column-gap: 4%; }
@@ -322,9 +401,9 @@ nav + .title { margin-top: 0.12em; }
 .cut--model .cut__map { aspect-ratio: 10 / 7; }
 .cut--model .spot__pic { filter: none; }
 
-/* ---- the sheet: what each player does. It grows with its lines, like a player's page and the form: these pages may be
-   longer than the window. */
-.app:has(.screen--sheet, .screen--player, .tell) { height: auto; min-height: max(100dvh, 640px); }
+/* ---- the sheet: what each player does. It grows with its lines, like a player's page, the form and the table of all teams:
+   these pages may be longer than the window. */
+.app:has(.screen--sheet, .screen--player, .tell, .board, .rates--team) { height: auto; min-height: max(100dvh, 640px); }
 @media (min-width: 1001px) {
   /* Beside a long form the map stays as large as it is without it: the window without bar, steps, notices and air. */
   .split:has(.tell) > .spot { align-self: start; height: 100%; max-height: calc(max(100dvh, 640px) - 7.2em - 37px); }
@@ -391,6 +470,8 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .again { margin-top: 0.7em; padding-block: 0.6em; }
   .again li { padding-block: 0.14em; }
   .again img { width: 2.2em; height: 2.2em; }
+  .board { --row: clamp(1.75em, (max(100dvh, 640px) - 37px - 18.4em) / var(--rows), 2.65em); margin-top: 0.6em; }
+  .board__pic { max-width: 4.6em; }
 }
 
 /* ---- narrow windows and phones: one column (sentence, picture, next) that scrolls */
@@ -428,7 +509,53 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .doors { justify-content: flex-start; flex-wrap: wrap; gap: 0.8em 1.8em; margin-top: 1.2em; }
   .door + .door, .doors:has(.door + .door) .why { margin-left: 0; }
 
+  /* A league that is too long for its line can be pushed aside. Of every team only its two ends stand here. */
+  .leagues { flex-direction: column; align-items: stretch; }
+  .leagues nav { margin: 0 calc(-1 * var(--edge)); padding: 0 var(--edge); overflow-x: auto; scrollbar-width: none; }
+  .leagues nav ul { flex-wrap: nowrap; width: max-content; }
+  .find { flex: none; max-width: none; margin: 0; }
+  .find input { padding: 0.55em 0.9em; }
+  .find__hits { width: 100%; }
+  .find__hits a { padding-block: 0.6em; }
+  .board, .board tbody { display: block; }
+  .board thead { display: block; position: sticky; z-index: 2; top: 0; background: var(--page); }
+  .board tr { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) 0.9em; gap: 0 0.7em; align-items: center; position: relative; }
+  .board tbody tr { min-height: 3em; height: auto; border-top: 0.09em solid var(--hair); }
+  .board thead th { position: static; text-align: left; padding: 0.5em 0; color: var(--soft); font-weight: 400; }
+  .board th, .board td { padding: 0; }
+  .board tbody th { width: auto; padding: 0.4em 0; font-size: 1.05em; white-space: normal; overflow-wrap: anywhere; }
+  .board .board__end { display: block; }
+  .board .board__map { display: none; }
+  .board .board__go { width: auto; }
+  .board tbody th a::after { content: ""; position: absolute; inset: 0; } /* the whole row is the link */
+  .board .board__group { display: block; min-height: 0; }
+  .board .board__group th { display: block; padding: 1.4em 0 0.4em; }
+  .key { display: none; }
+  .under { position: static; padding-top: 1.2em; }
+  .under .why { margin-left: 0; }
+  .numbers { padding: 0.2em 1.1em 0.6em; }
+  .numbers .board thead { background: var(--card); }
+  .numbers .board tr { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0.5em 0; }
+  .numbers .board thead tr { padding: 0; }
+  .numbers .board thead th { padding: 0.6em 0 0.4em; }
+  .numbers .board thead th:first-child { grid-column: 1 / -1; padding-bottom: 0; } /* which games these are: a line of its own */
+  .numbers .board thead .board__map + .board__end { grid-column: 2; }
+  .numbers .board tbody :is(th, td) { padding: 0; border: 0; }
+  .numbers .board .board__group { padding-bottom: 0; }
+  .numbers .board .board__group th { padding: 0.8em 0 0.2em; }
+  .numbers small { display: block; white-space: nowrap; }
+
+  .ranks { display: flex; flex-direction: column; gap: 1.6em; }
+  .ranks__row { display: contents; }
+  .ranks .maps { display: flex; gap: 1.1em 4%; }
+  .group--on > h2 { display: none; }
+  .ranks .group--on { margin-top: -0.5em; }
+  .doors .quiet { flex-basis: 100%; }
+  .doors .quiet + .why { margin-left: 0; }
+
   .rates { padding: 0.8em 1.1em; }
+  .rates--team { display: block; }
+  .rates--team table + table { margin-top: 1.2em; }
   .rates col:first-child { width: 6.2em; }
   .rates .rates__score { width: 5.4em; }
   .rates th, .rates td { font-size: 1em; }
