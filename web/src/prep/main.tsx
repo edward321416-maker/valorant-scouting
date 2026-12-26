@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles.css";
 import "./prep.css";
@@ -7,9 +7,11 @@ import { usePrepAssets } from "./assets";
 import { AfterMatch } from "./AfterMatch";
 import { MapView } from "./MapView";
 import type { Habit, PrepData, Win } from "./model";
-import { C9_PLAYERS, WINDOW_SETUP, fileUrl, habitId, isSetup, stageLabel, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
+import { C9_PLAYERS, WINDOW_SETUP, habitId, isSetup, stageLabel, habitsFor, loadPrep, mapName, noHabitsWhy, ptDateTime, sideWords, winLabel, winOf } from "./model";
+import { loadList } from "./files";
+import { useLoad } from "./useLoad";
 import { LinkPage } from "./LinkPage";
-import { LoadError, SLOW_MS, keepAnswer, loadView, type Attempts } from "./loadState";
+import { LoadError, type LoadView } from "./loadState";
 import { hashChangeNeedsReload } from "./link";
 import { useNotes, type NotesState } from "./notes";
 import { Panel } from "./Panel";
@@ -22,7 +24,7 @@ import { landOnMap, landOnSide, startOf } from "./start";
 import { DEMO, cardHref, hrefOf, readRoute, stepOf, type Route, type Step, type View } from "./route";
 import { NAV_EVENT, entryNow, navigate, stepShown, watchSteps } from "./nav";
 import { winsOf } from "./windows";
-import { hasOwnNotes, lineupNote, prepHome, readMatchList, type MatchEntry } from "../matchLink";
+import { hasOwnNotes, lineupNote, prepHome, type MatchEntry } from "../matchLink";
 import { browserStorage, storeKey } from "./store";
 import { sameScene, type NoteScene } from "../reminders/approval";
 import type { SceneResolver } from "./noteSync";
@@ -570,83 +572,21 @@ function Root() {
 
 // ---------- loading: the list of matches, then one match ----------
 
-/** Loading, slow and failed states with a retry (./loadState.ts). A late answer is dropped once the caller is gone. */
-function useLoad<T>(load: () => Promise<T>): { data: T | null; state: ReactNode } {
-  const [data, setData] = useState<T | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [slow, setSlow] = useState(false);
-  const [attempt, setAttempt] = useState(1);
-  // Which answer goes on the page (see loadState.ts): kept in a ref so a late answer reads the newest state.
-  const tries = useRef<Attempts>({ current: 1, shown: 0, hasData: false });
-  // Is the page still there? Its own effect, so "Try again" (a new attempt) does not silence an older one: only leaving
-  // the page does. Set again on mount, so StrictMode's second mount works too.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    setSlow(false);
-    const timer = window.setTimeout(() => setSlow(true), SLOW_MS);
-    const answer = (ok: boolean, apply: () => void) => {
-      if (!mounted.current || !keepAnswer(tries.current, attempt, ok)) return;
-      tries.current.shown = attempt;
-      tries.current.hasData = ok;
-      apply();
-    };
-    load().then(
-      (x) =>
-        answer(true, () => {
-          setErr(null);
-          setData(x);
-        }),
-      (e: unknown) => answer(false, () => setErr(e instanceof Error ? e.message : String(e))),
-    );
-    // Only the timer stops: an earlier attempt's late data is still used if nothing newer has answered.
-    return () => window.clearTimeout(timer);
-  }, [attempt]);
-  const retry = () => {
-    // Counted at once, so an older error that lands before the new attempt starts is already dropped.
-    const next = tries.current.current + 1;
-    tries.current.current = next;
-    setErr(null);
-    setAttempt(next);
-  };
-  if (data) return { data, state: null };
-  const v = loadView({ error: err, slow, dev: import.meta.env.DEV });
-  return {
-    data: null,
-    state: (
-      <div className="prep-state">
-        <PrepBar />
-        <div key={v.role} className="nomaps" role={v.role}>
-          <p>{v.text}</p>
-          {v.detail ? <p className="muted small">{v.detail}</p> : null}
-          {v.retry ? (
-            <button type="button" className="ghost ghost--inline" onClick={retry}>
-              Try again
-            </button>
-          ) : null}
-        </div>
+function PrepLoadState({ view, retry }: { view: LoadView; retry: () => void }) {
+  return (
+    <div className="prep-state">
+      <PrepBar />
+      <div key={view.role} className="nomaps" role={view.role}>
+        <p>{view.text}</p>
+        {view.detail ? <p className="muted small">{view.detail}</p> : null}
+        {view.retry ? (
+          <button type="button" className="ghost ghost--inline" onClick={retry}>
+            Try again
+          </button>
+        ) : null}
       </div>
-    ),
-  };
-}
-
-async function loadList(): Promise<MatchEntry[]> {
-  const name = "matches.json";
-  let res: Response;
-  try {
-    res = await fetch(fileUrl(name));
-  } catch {
-    throw new LoadError(name, null, "network");
-  }
-  if (!res.ok) throw new LoadError(name, res.status, "status");
-  const list = readMatchList(res.headers.get("content-type"), await res.text());
-  if (!list) throw new LoadError(name, res.status, "unreadable");
-  return list;
+    </div>
+  );
 }
 
 // Loaded matches stay for this visit, so Back to a match shows it at once, where the coach left it.
@@ -677,8 +617,9 @@ function CoachRoot() {
       window.removeEventListener(NAV_EVENT, read);
     };
   }, []);
-  const { data: list, state } = useLoad(loadList);
-  if (!list) return state;
+  const loadedList = useLoad(loadList);
+  if (!loadedList.data) return <PrepLoadState view={loadedList.view} retry={loadedList.retry} />;
+  const list = loadedList.data;
   const entry = route.match ? (list.find((m) => m.series === route.match) ?? null) : null;
   if (!entry) return <OpponentsPage list={list} unknown={route.match !== null} entry={entryId} />;
   // Keyed by the match: another match starts from nothing, and a late answer of the old one has nowhere to go.
@@ -704,8 +645,9 @@ function OpponentsPage({ list, unknown, entry }: { list: MatchEntry[]; unknown: 
 }
 
 function MatchRoot({ entry, route }: { entry: MatchEntry; route: Route }) {
-  const { data: d, state } = useLoad(() => loadMatch(entry.series));
-  if (!d) return state;
+  const loadedMatch = useLoad(() => loadMatch(entry.series));
+  if (!loadedMatch.data) return <PrepLoadState view={loadedMatch.view} retry={loadedMatch.retry} />;
+  const d = loadedMatch.data;
   if (d.prep.maps.length === 0) return <NoMaps d={d} />;
   return <Prep d={d} series={entry.series} route={route} lineup={lineupNote(entry)} />;
 }

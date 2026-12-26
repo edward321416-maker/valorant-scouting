@@ -8,7 +8,8 @@ import { planItem } from "./plan";
 import { compareWords } from "./rates";
 import { readMatchScenes, type MatchScenes } from "./scenes";
 import { readMatchStarts, type MatchStarts } from "./starts";
-import { LoadError } from "./loadState";
+import { getJson, getOptional } from "./files";
+export { fileUrl } from "./files";
 import { cleanNames } from "./names";
 export { otherTeamWords, teamName } from "./names";
 
@@ -150,34 +151,6 @@ export interface PrepData {
   scenes: MatchScenes | null;
   /** Where the teammates stood when each evidence round started (match_starts.json). Null when the page has no such file. */
   starts: MatchStarts | null;
-}
-
-/** Next to the page, like the team app's data (data.ts). */
-export const fileUrl = (name: string) => `${import.meta.env.BASE_URL}prep-data/${name}`;
-
-async function getJson<T>(name: string): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(fileUrl(name));
-  } catch {
-    throw new LoadError(name, null, "network");
-  }
-  if (!res.ok) throw new LoadError(name, res.status, "status");
-  try {
-    return (await res.json()) as T;
-  } catch {
-    throw new LoadError(name, res.status, "unreadable");
-  }
-}
-
-/** Optional files: without them the page works as before. Read later against the match they are for. */
-async function getOptional(name: string): Promise<unknown> {
-  try {
-    const res = await fetch(fileUrl(name));
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
-  }
 }
 
 /** One match's files (`series` is its folder), with the team names cleaned once (see cleanNames). */

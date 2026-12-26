@@ -1,4 +1,4 @@
-// One app, two pages: the team app (index.html) and match prep (prep.html). `npm run build` builds both.
+// One app, three pages: the team app (index.html), match prep (prep.html) and path screens (path.html). `npm run build` builds all three.
 //
 // Match prep reads as-of snapshots of matches. They are GRID data and live OUTSIDE the repo: PREP_DATA_DIR is the
 // folder of all matches (written by pipeline/build_opponents.mjs), and the dev server serves only these paths of it:
@@ -82,7 +82,7 @@ export default defineConfig({
   plugins: [react(), prepData()],
   build: {
     rolldownOptions: {
-      input: { main: page("./index.html"), prep: page("./prep.html") },
+      input: { main: page("./index.html"), prep: page("./prep.html"), path: page("./path.html") },
     },
   },
 });
