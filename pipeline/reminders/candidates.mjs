@@ -16,37 +16,25 @@ const SPOT_MEANING = "where the player stood when casting (the caster position o
 const EPS = 1e-9;
 
 /**
- * @param {object} p
- * @param {string} p.teamId
- * @param {{id:string, event:string, vetoes?:string[], games:object[]}[]} p.series games carry players with `detail` (see aggregateGame)
- * @param {object} p.asOf the asof.json block of the data folder (required)
- * @param {Record<string,string>} p.names player id -> name
- * @param {(agent:string, slot:string, key:string)=>string} p.abilityName
- * @param {(map:string, x:number, y:number)=>[number,number]|null} p.toUV game units -> minimap ratio
- * @param {typeof DEFAULT_FILTER} [p.filter]
+ * Builds the shared history and evidence index once for all teams.
+ * `cutoff` is a UTC timestamp in ms; null keeps every game.
+ * Returns `{ history, seen, stage }` or null when no game is known.
  */
-export function buildCandidates({ teamId, series, asOf, names, abilityName, toUV, filter = DEFAULT_FILTER }) {
-  if (!asOf || typeof asOf.cutoff_utc !== "string" || Number.isNaN(Date.parse(asOf.cutoff_utc))) throw new Error("buildCandidates needs an as_of block with a cutoff_utc");
-  const cutoff = Date.parse(asOf.cutoff_utc);
-  const head = { schema_version: SCHEMA_VERSION, kind: KIND, team_id: teamId, as_of: asOf, filter, context: null, candidates: [], near_misses: [] };
-
-  // Only games that started before the cutoff; a series is kept with those games.
+export function knownGames(series, cutoff = null) {
+  // Only games that started before the cutoff (or every game when cutoff is null); a series is kept with those games.
   const known = [];
   for (const s of series) {
-    const games = s.games.filter((g) => Date.parse(g.started_at) < cutoff);
+    const games = cutoff == null ? s.games : s.games.filter((g) => Date.parse(g.started_at) < cutoff);
     if (!games.length) continue;
     const starts = games.map((g) => Date.parse(g.started_at));
     known.push({ ...s, games, startMs: Math.min(...starts), endMs: Math.max(...starts) }); // endMs orders matches only
   }
-  if (!known.length) return head;
+  if (!known.length) return null;
   const history = new History();
   for (const s of [...known].sort((a, b) => a.endMs - b.endMs)) history.add(s);
   const stage = known.reduce((a, s) => (s.endMs > a.endMs ? s : a)).event;
-  const ctx = lastLineupAndPool(history, teamId, stage);
-  if (!ctx) return head;
-  head.context = { last_series_id: ctx.lastSeriesId, last_lineup: [...ctx.lineup].sort(), pool_maps: [...ctx.pool].sort(), stage };
 
-  // Evidence index: every earlier game in which a player showed a setup.
+  // Evidence index: every game in which a player showed a setup, independent of which team is being scouted.
   const seen = new Map(); // "player|agent|map|side|combo" -> entries
   for (const s of known) {
     for (const g of s.games) {
@@ -55,19 +43,41 @@ export function buildCandidates({ teamId, series, asOf, names, abilityName, toUV
           const k = `${p.player_id}|${p.agent}|${g.map}|${p.side}|${combo}`;
           if (!seen.has(k)) seen.set(k, []);
           const opp = Object.entries(g.teams ?? {}).find(([id]) => id !== p.team_id);
-          // A game the player played for another team (a transfer): the evidence row says which team.
-          const team = p.team_id != null && String(p.team_id) !== String(teamId) ? { id: String(p.team_id), name: g.teams?.[p.team_id] ?? null } : null;
-          seen.get(k).push({ at: g.started_at, game_id: g.game_id, series_id: s.id, opponent: opp?.[1] ?? null, opponent_id: opp?.[0] ?? null, game_number: g.game_number ?? null, rounds: [...d.rounds].sort((a, b) => a - b), eligible_rounds: p.elig, casts: d.casts ?? [], map: g.map, team });
+          const teamId = p.team_id != null ? String(p.team_id) : null;
+          const teamName = p.team_id != null ? (g.teams?.[p.team_id] ?? null) : null;
+          seen.get(k).push({
+            at: g.started_at,
+            game_id: g.game_id,
+            series_id: s.id,
+            opponent: opp?.[1] ?? null,
+            opponent_id: opp?.[0] ?? null,
+            game_number: g.game_number ?? null,
+            rounds: [...d.rounds].sort((a, b) => a - b),
+            eligible_rounds: p.elig,
+            casts: d.casts ?? [],
+            map: g.map,
+            team_id: teamId,
+            team_name: teamName,
+          });
         }
       }
     }
   }
+  return { history, seen, stage };
+}
 
+/**
+ * Candidate and near-miss rows for one team from a shared `knownGames()` result.
+ * `lineup`: iterable of player ids; `pool`: Set of maps.
+ */
+export function candidateRows(known, { teamId, lineup, pool, names, abilityName, toUV, filter = DEFAULT_FILTER }) {
+  const { history, seen } = known;
+  const tid = String(teamId);
   const rows = [];
-  for (const player of ctx.lineup) {
+  for (const player of lineup) {
     for (const pk of history.byPlayer.get(player) ?? []) {
       const [, agent, map, side] = pk.split("|");
-      if (!ctx.pool.has(map)) continue;
+      if (!pool.has(map)) continue;
       const h = history.player.get(pk);
       if (h.elig < filter.minEligible) continue;
       for (const [combo, c] of h.combos) {
@@ -104,7 +114,16 @@ export function buildCandidates({ teamId, series, asOf, names, abilityName, toUV
             others: others.value,
             kind: others.kind,
             // `team` only on a game for another team, so evidence of the scouted team stays as it was.
-            evidence: ev.map((e) => ({ date: e.at, game_id: e.game_id, series_id: e.series_id, opponent: e.opponent, game_number: e.game_number, rounds: e.rounds, eligible_rounds: e.eligible_rounds, ...(e.team ? { team: e.team } : {}) })),
+            evidence: ev.map((e) => ({
+              date: e.at,
+              game_id: e.game_id,
+              series_id: e.series_id,
+              opponent: e.opponent,
+              game_number: e.game_number,
+              rounds: e.rounds,
+              eligible_rounds: e.eligible_rounds,
+              ...(e.team_id != null && e.team_id !== tid ? { team: { id: e.team_id, name: e.team_name } } : {}),
+            })),
             spot: spot(ev, toUV),
           },
         });
@@ -112,8 +131,35 @@ export function buildCandidates({ teamId, series, asOf, names, abilityName, toUV
     }
   }
   const order = (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.rate - a.rate || b.games - a.games || b.eligible_rounds - a.eligible_rounds || (a.player.id < b.player.id ? -1 : a.player.id > b.player.id ? 1 : 0) || (`${a.map}${a.agent}${a.side}${a.ability.key}${a.area}${a.window.index}` < `${b.map}${b.agent}${b.side}${b.ability.key}${b.area}${b.window.index}` ? -1 : 1);
-  head.candidates = rows.filter((r) => !r.fails.length).map((r) => r.row).sort(order);
-  head.near_misses = rows.filter((r) => r.fails.length).map((r) => ({ ...r.row, fails: r.fails })).sort(order);
+  return {
+    candidates: rows.filter((r) => !r.fails.length).map((r) => r.row).sort(order),
+    near_misses: rows.filter((r) => r.fails.length).map((r) => ({ ...r.row, fails: r.fails })).sort(order),
+  };
+}
+
+/**
+ * @param {object} p
+ * @param {string} p.teamId
+ * @param {{id:string, event:string, vetoes?:string[], games:object[]}[]} p.series games carry players with `detail` (see aggregateGame)
+ * @param {object} p.asOf the asof.json block of the data folder (required)
+ * @param {Record<string,string>} p.names player id -> name
+ * @param {(agent:string, slot:string, key:string)=>string} p.abilityName
+ * @param {(map:string, x:number, y:number)=>[number,number]|null} p.toUV game units -> minimap ratio
+ * @param {typeof DEFAULT_FILTER} [p.filter]
+ */
+export function buildCandidates({ teamId, series, asOf, names, abilityName, toUV, filter = DEFAULT_FILTER }) {
+  if (!asOf || typeof asOf.cutoff_utc !== "string" || Number.isNaN(Date.parse(asOf.cutoff_utc))) throw new Error("buildCandidates needs an as_of block with a cutoff_utc");
+  const cutoff = Date.parse(asOf.cutoff_utc);
+  const head = { schema_version: SCHEMA_VERSION, kind: KIND, team_id: teamId, as_of: asOf, filter, context: null, candidates: [], near_misses: [] };
+
+  const known = knownGames(series, cutoff);
+  if (!known) return head;
+  const ctx = lastLineupAndPool(known.history, teamId, known.stage);
+  if (!ctx) return head;
+  head.context = { last_series_id: ctx.lastSeriesId, last_lineup: [...ctx.lineup].sort(), pool_maps: [...ctx.pool].sort(), stage: known.stage };
+  const { candidates, near_misses } = candidateRows(known, { teamId, lineup: ctx.lineup, pool: ctx.pool, names, abilityName, toUV, filter });
+  head.candidates = candidates;
+  head.near_misses = near_misses;
   return head;
 }
 

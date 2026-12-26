@@ -1,7 +1,8 @@
 // Synthetic checks for the reminder candidate builder. Run: node --test pipeline/reminders/candidates.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FILTER, buildCandidates } from "./candidates.mjs";
+import { DEFAULT_FILTER, buildCandidates, candidateRows, knownGames } from "./candidates.mjs";
+import { lastLineupAndPool } from "./backtest_setups.mjs";
 
 const DAY = 86_400_000;
 const T0 = Date.parse("2025-06-01T12:00:00Z");
@@ -235,4 +236,50 @@ test("the setup window has its own label; the timed windows keep theirs", () => 
   assert.equal(w.to_s, 0);
   assert.match(w.label, /before the barrier/);
   assert.equal(run(three()).candidates[0].window.label, "0-20 s after the barrier drops");
+});
+
+test("knownGames + candidateRows for two teams matches two buildCandidates calls, including a transferred player", () => {
+  // p1 played s0 for U, then s1 and s2 for T; p2 played all three for U.
+  // For T: p1's s0 evidence names team U; s1 and s2 do not.
+  // For U: p2 has no transfer; if we also query U with lineup including p1, s1 and s2 name team T and s0 does not.
+  const series = [
+    ser("s0", 0, [pl("p1", "U", [1, 2, 3, 4, 5, 6]), pl("p2", "U", [1, 2, 3, 4, 5]), pl("v1", "V", [1])], {
+      games: [game("s0-g1", 0, [pl("p1", "U", [1, 2, 3, 4, 5, 6]), pl("p2", "U", [1, 2, 3, 4, 5]), pl("v1", "V", [1])], { teams: { U: "Team U", V: "Team V" } })],
+    }),
+    ...[1, 2].map((d) =>
+      ser(`s${d}`, d, [pl("p1", "T", [1, 2, 3, 4, 5, 6]), pl("p2", "U", [1, 2, 3, 4, 5]), pl("v1", "V", [1, 2])], {
+        games: [game(`s${d}-g1`, d, [pl("p1", "T", [1, 2, 3, 4, 5, 6]), pl("p2", "U", [1, 2, 3, 4, 5]), pl("v1", "V", [1, 2])], { teams: { T: "Team T", U: "Team U" } })],
+      }),
+    ),
+  ];
+  const known = knownGames(series, Date.parse(ASOF.cutoff_utc));
+  for (const tid of ["T", "U"]) {
+    const direct = buildCandidates({ ...common, teamId: tid, series });
+    const ctx = lastLineupAndPool(known.history, tid, known.stage);
+    const shared = candidateRows(known, { ...common, teamId: tid, lineup: ctx.lineup, pool: ctx.pool });
+    assert.deepEqual(shared.candidates, direct.candidates);
+    assert.deepEqual(shared.near_misses, direct.near_misses);
+  }
+  // Check transfer team tagging from both sides using the same `known`.
+  const forT = candidateRows(known, { ...common, teamId: "T", lineup: ["p1"], pool: new Set(["haven"]) });
+  const evT = forT.candidates[0].evidence;
+  assert.deepEqual(evT[0].team, { id: "U", name: "Team U" });
+  assert.equal("team" in evT[1], false);
+  assert.equal("team" in evT[2], false);
+
+  const forU = candidateRows(known, { ...common, teamId: "U", lineup: ["p1"], pool: new Set(["haven"]) });
+  const evU = forU.candidates[0].evidence;
+  assert.equal("team" in evU[0], false);
+  assert.deepEqual(evU[1].team, { id: "T", name: "Team T" });
+  assert.deepEqual(evU[2].team, { id: "T", name: "Team T" });
+});
+
+test("knownGames with cutoff null keeps the newest game (including games at or after a cutoff)", () => {
+  const series = [...three(), ser("future", 10, [pl("p1", "T", [1, 2, 3, 4, 5, 6, 7, 8]), pl("u1", "U", [1]), pl("v1", "V", [1])])];
+  const known = knownGames(series, null);
+  assert.ok(known);
+  const ctx = lastLineupAndPool(known.history, "T", known.stage);
+  const { candidates } = candidateRows(known, { ...common, teamId: "T", lineup: ctx.lineup, pool: ctx.pool });
+  assert.equal(candidates[0].games, 4);
+  assert.equal(candidates[0].last_seen, iso(10));
 });

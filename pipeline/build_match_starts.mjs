@@ -14,12 +14,11 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isInside } from "./paths.mjs";
 import { asOfProblem } from "./reminders/aggregate.mjs";
-import { lines, readCsv } from "./reminders/io.mjs";
+import { readCsv, readRoundStarts } from "./reminders/io.mjs";
 import { loadMeta } from "./reminders/meta.mjs";
-import { RoundStartReader, buildStarts } from "./reminders/starts.mjs";
+import { buildStarts } from "./reminders/starts.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NEEDLES = ["game-started-round", "round-started-freezetime", "round-ended-freezetime", "round-!ended-freezetime", "player-completed-plantBomb", "player-!completed-plantBomb"].map((t) => `"type":"${t}"`);
 
 const folder = (raw) => {
   const p = isAbsolute(raw) ? raw : resolve(REPO_ROOT, raw);
@@ -70,12 +69,7 @@ async function main() {
       missing.push(sid);
       continue;
     }
-    const reader = new RoundStartReader(keys);
-    for await (const line of lines(join(dir, sr.file))) {
-      if (!NEEDLES.some((n) => line.includes(n))) continue;
-      reader.push(JSON.parse(line));
-    }
-    rounds[sid] = reader.result();
+    rounds[sid] = await readRoundStarts(join(dir, sr.file), keys);
   }
   const { starts, stats } = buildStarts({ candidates: file.candidates, rounds, callouts: meta.callouts, toUV: meta.toUV, targetSeriesId: asOf.target_series_id });
   await mkdir(out, { recursive: true });

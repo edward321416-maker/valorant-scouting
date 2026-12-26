@@ -5,6 +5,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { createZstdDecompress } from "node:zlib";
+import { RoundStartReader } from "./starts.mjs";
 
 export const CACHE_VERSION = 5; // 2: adds vetoes. 3-4: adds setup casts (from the round's start event to the barrier drop), the start of each round, and a count of casts between rounds. 5: a cast at or after the next round's start belongs to that round; a start after the barrier drop counts as missing
 const MAX_ROUND_S = 150; // same cut-off as the v2 snapshots
@@ -166,6 +167,18 @@ export async function readSeries({ dir, seriesId, feed, supplement }) {
   return { v: CACHE_VERSION, seriesId, rounds: [...rounds.values()], casts, setup, between, betweenAfterLast, betweenByKey, vetoes };
 }
 
+
+const START_NEEDLES = ["game-started-round", "round-started-freezetime", "round-ended-freezetime", "round-!ended-freezetime", "player-completed-plantBomb", "player-!completed-plantBomb"].map((t) => `"type":"${t}"`);
+
+/** Reads the wanted rounds ("gameId:round") of one series feed with RoundStartReader. */
+export async function readRoundStarts(path, wanted) {
+  const reader = new RoundStartReader(wanted);
+  for await (const line of lines(path)) {
+    if (!START_NEEDLES.some((n) => line.includes(n))) continue;
+    reader.push(JSON.parse(line));
+  }
+  return reader.result();
+}
 
 /** readSeries() with a per-series cache file in `cacheDir` (outside the repository's tracked files). `sr` is a series.csv row. */
 export async function cachedSeries(cacheDir, dir, sr) {

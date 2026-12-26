@@ -24,7 +24,7 @@ const compKey = (five) =>
  */
 export function teamGames({ games, rosters, teamId, season, cutoff = null, exceptSeries = null }) {
   const tid = String(teamId);
-  const yr = Number(season);
+  const yr = season == null ? null : Number(season);
   const cutoffMs = cutoff == null ? null : Date.parse(cutoff);
   const skipSeries = exceptSeries == null ? null : String(exceptSeries);
 
@@ -48,7 +48,8 @@ export function teamGames({ games, rosters, teamId, season, cutoff = null, excep
     const isT2 = String(g.team2_id) === tid;
     if (!isT1 && !isT2) continue;
     const ms = Date.parse(g.started_at);
-    if (!Number.isFinite(ms) || new Date(ms).getUTCFullYear() !== yr) continue;
+    if (!Number.isFinite(ms)) continue;
+    if (yr !== null && new Date(ms).getUTCFullYear() !== yr) continue;
     if (skipSeries !== null && String(g.series_id) === skipSeries) continue;
     if (cutoffMs !== null && !(ms < cutoffMs)) continue;
 
