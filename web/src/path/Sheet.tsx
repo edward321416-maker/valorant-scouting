@@ -28,7 +28,7 @@ import { aboutOf, inPathOrder, inRows } from "./lines";
 import type { MatchPath } from "./matchPath";
 import { dayKey, mapName, shortTeam } from "./names";
 import { Crumb, Go, Steps, Title } from "./parts";
-import { hrefOf } from "./route";
+import { hrefOf, type AfterView } from "./route";
 import { shelfOf } from "./shelf";
 import type { Lines } from "./useLines";
 
@@ -271,6 +271,7 @@ export function Sheet({
   path,
   habits,
   player,
+  after,
   lines,
   assets,
   entryId,
@@ -280,6 +281,7 @@ export function Sheet({
   path: MatchPath | null;
   habits: readonly Habit[];
   player: string | null;
+  after: AfterView | null;
   lines: Lines;
   assets: PrepAssets | null;
   entryId: string;
@@ -500,7 +502,11 @@ export function Sheet({
           </div>
         )}
       </section>
-      <Steps back={["Maps", mapsHref]} faces={mid} />
+      <Steps
+        back={["Maps", mapsHref]}
+        next={after ? ["Did it come true?", hrefOf({ match: entry.series, view: after })] : null}
+        faces={mid}
+      />
     </Frame>
   );
 }

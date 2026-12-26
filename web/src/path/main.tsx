@@ -12,13 +12,17 @@ import { BUILT_IN_RECORDINGS } from "../prep/recordings";
 import { loadRecordings, recordingsKey } from "../prep/scenes";
 import { browserStorage } from "../prep/store";
 import { useLoad } from "../prep/useLoad";
+import { After } from "./After.tsx";
+import { AfterMaps } from "./AfterMaps";
 import { Five } from "./Five.tsx";
 import { Habit } from "./Habit.tsx";
 import { LinkPage } from "./LinkPage";
+import { lookBack } from "./after.ts";
 import { loadMatch, type LoadedMatch } from "./load";
 import { Maps } from "./Maps";
 import { Opponents } from "./Opponents";
 import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
+import { shortTeam } from "./names";
 import { hrefOf, readPlace, settle, type Place } from "./route";
 import { Sheet } from "./Sheet";
 import { State } from "./State";
@@ -113,6 +117,12 @@ function MatchReady({
   const hasSheet = data.habits.length > 0 && (maps.some((m) => habitsOn(m, data.path, data.habits).length > 0) || lines.hasSaved);
   const players = C9_PLAYERS.filter((p) => lines.of(p).length > 0);
 
+  const look = useMemo(
+    () => lookBack(data.after, data.prep, data.path, data.habits, shortTeam(entry.us.name), shortTeam(entry.them.name)),
+    [data.after, data.prep, data.path, data.habits, entry.us.name, entry.them.name],
+  );
+  const afterView = look?.views[0] ?? null;
+
   const settled = settle(place, {
     maps,
     games: (m) => data.path?.maps[m]?.games ?? 0,
@@ -123,7 +133,7 @@ function MatchReady({
     },
     sheet: hasSheet,
     players,
-    after: [],
+    after: look?.views ?? [],
   });
   const want = hrefOf(settled);
 
@@ -133,6 +143,31 @@ function MatchReady({
     }
   }, [want]);
 
+  if (settled.view === "after" && look && look.judged.length > 0) {
+    return (
+      <After
+        entry={entry}
+        judged={look.judged}
+        why={settled.show === "why"}
+        hasMaps={look.advice !== null}
+        assets={assets}
+        entryId={entryId}
+      />
+    );
+  }
+  if (settled.view === "after-maps" && look && look.advice) {
+    return (
+      <AfterMaps
+        entry={entry}
+        after={look.after}
+        advice={look.advice}
+        why={settled.show === "why"}
+        hasHabits={look.judged.length > 0}
+        assets={assets}
+        entryId={entryId}
+      />
+    );
+  }
   if (settled.view === "sheet") {
     return (
       <Sheet
@@ -141,6 +176,7 @@ function MatchReady({
         path={data.path}
         habits={data.habits}
         player={settled.player}
+        after={afterView}
         lines={lines}
         assets={assets}
         entryId={entryId}
@@ -189,7 +225,7 @@ function MatchReady({
     );
   }
   if (settled.show === "why") return <WhyMaps entry={entry} prep={data.prep} entryId={entryId} />;
-  return <Maps entry={entry} prep={data.prep} path={data.path} hasSheet={hasSheet} assets={assets} entryId={entryId} />;
+  return <Maps entry={entry} prep={data.prep} path={data.path} hasSheet={hasSheet} after={afterView} assets={assets} entryId={entryId} />;
 }
 
 watchSteps();
