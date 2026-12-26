@@ -4,6 +4,12 @@
 /** "MIBR (1)" -> "MIBR": the number only tells same-named teams apart in the data. */
 export const teamName = (n: string) => n.replace(/\s*\(\d+\)$/, "");
 
+/** "ALARMBOT" -> "Alarmbot", "TURRET" -> "Turret"; names with a slash (ZERO/POINT) stay as they are. */
+export function abilityName(n: string): string {
+  if (n.includes("/") || n !== n.toUpperCase()) return n;
+  return n.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+}
+
 interface NamedEvidence {
   opponent: string;
   team?: { id: string; name: string | null };

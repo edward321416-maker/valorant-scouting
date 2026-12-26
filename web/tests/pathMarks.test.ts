@@ -1,0 +1,115 @@
+// Where the marks stand on the map (src/path/marks.ts): nothing may hide anything else.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { hidden, layMarks, type MarkInput, type Site } from "../src/path/marks.ts";
+// @ts-expect-error: plain JavaScript module without type declarations
+import { madeUp } from "./browser/made-up.mjs";
+
+const K = 1.28; // as the map is drawn (MapPicture.tsx)
+const SITES: Site[] = [
+  { letter: "A", x: 72, y: 28 },
+  { letter: "B", x: 45, y: 52 },
+  { letter: "C", x: 16, y: 30 },
+];
+const input = (over: Partial<MarkInput>): MarkInput => ({ h: 100, k: K, foot: { x: 50, y: 60 }, place: "A Lobby", others: [], sites: [], ...over });
+
+test("a player alone: the face straight above the foot, the place under it", () => {
+  const i = input({});
+  const out = layMarks(i);
+  assert.equal(out.label, "below");
+  assert.equal(out.face.right, 0);
+  assert.equal(out.face.lean, 0);
+  assert.ok(out.face.up > 0 && out.face.stalk > 0 && out.face.stalk < out.face.up);
+  assert.deepEqual(out.foot, { x: 50, y: 60 });
+  assert.deepEqual([out.others, out.sites, hidden(i, out)], [[], [], []]);
+});
+
+test("the edges cut nothing off, however long the place's name is", () => {
+  for (const [x, y] of [[50, 2], [3, 50], [97, 50], [50, 98], [3, 3], [97, 97], [97, 3], [3, 97]]) {
+    for (const place of ["Mid", "A Lobby", "Defender Side Records"]) {
+      const i = input({ foot: { x, y }, place, sites: SITES });
+      assert.deepEqual(hidden(i, layMarks(i)), [], `${place} at ${x}, ${y}`);
+    }
+  }
+});
+
+test("four players on one spot stand side by side, and none of them on the player's foot", () => {
+  const at = { x: 50, y: 60 };
+  const i = input({ others: [at, at, at, at] });
+  const out = layMarks(i);
+  assert.deepEqual(hidden(i, out), []);
+  assert.equal(new Set(out.others.map((p) => `${p.x} ${p.y}`)).size, 4);
+  for (const p of out.others) assert.ok(Math.hypot(p.x - at.x, p.y - at.y) <= 4.2 * K + 1e-9, "a piece left its place");
+});
+
+test("a site letter where the face would be: one of the two steps aside, and the letter stays near its site", () => {
+  for (const at of [{ x: 50, y: 52 }, { x: 47, y: 55 }, { x: 50, y: 60 }, { x: 54, y: 66 }]) {
+    const i = input({ sites: [{ letter: "A", ...at }, { letter: "B", x: 15, y: 20 }] });
+    const out = layMarks(i);
+    assert.deepEqual(hidden(i, out), []);
+    assert.deepEqual(out.sites[1], { letter: "B", x: 15, y: 20 });
+    assert.ok(Math.hypot(out.sites[0].x - at.x, out.sites[0].y - at.y) <= 8 * K, `the letter went ${out.sites[0].x}, ${out.sites[0].y}`);
+  }
+});
+
+test("a spot at the upper edge with others around it: the face hangs below the foot", () => {
+  const i = input({ foot: { x: 95, y: 5 }, others: [{ x: 60, y: 97 }, { x: 68, y: 97 }, { x: 90, y: 5 }, { x: 96, y: 10 }] });
+  const out = layMarks(i);
+  assert.deepEqual(hidden(i, out), []);
+  assert.ok(out.face.up < 0 && Math.abs(out.face.lean) > 90);
+});
+
+test("in every invented habit every mark can be seen", () => {
+  let seen = 0;
+  for (const { files } of madeUp()) {
+    const habits: { player: { id: string }; map: string; side: string; ability: { key: string }; area: string; window: { index: number }; spot: { u: number; v: number } }[] = files["reminder_candidates.json"]?.candidates ?? [];
+    for (const h of habits) {
+      const mates: [number, number][] = files["match_path.json"].crowd[[h.player.id, h.map, h.side, h.ability.key, h.area, h.window.index].join("|")]?.example?.mates ?? [];
+      const i = input({ foot: { x: h.spot.u * 100, y: h.spot.v * 100 }, place: h.area, others: mates.map(([u, v]) => ({ x: u * 100, y: v * 100 })), sites: SITES });
+      assert.deepEqual(hidden(i, layMarks(i)), [], `${h.map} ${h.area}`);
+      seen++;
+    }
+  }
+  assert.ok(seen > 30);
+});
+
+/** A small seeded generator, so a failure can be repeated. */
+function numbers(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+test("in 3,000 random layouts next to nothing is hidden", () => {
+  const next = numbers(20310829);
+  const places = ["Mid", "A Main", "B Garage", "A Restaurant", "Attacker Spawn"];
+  let bad = 0;
+  for (let n = 0; n < 3000; n++) {
+    const foot = { x: 4 + 92 * next(), y: 4 + 92 * next() };
+    // Some stand with the player, some together elsewhere: the way teams stand when a round starts.
+    const camp = { x: 5 + 90 * next(), y: 5 + 90 * next() };
+    const others = Array.from({ length: 4 }, () => {
+      const home = next() < 0.5 ? foot : camp;
+      const near = (v: number) => Math.min(97, Math.max(5, v + 14 * (next() - 0.5)));
+      return { x: near(home.x), y: near(home.y) };
+    });
+    const sites = SITES.slice(0, 2 + Math.floor(next() * 2)).map((s) => ({ ...s, x: 8 + 84 * next(), y: 10 + 84 * next() }));
+    const i = input({ foot, place: places[Math.floor(next() * places.length)], others, sites });
+    if (hidden(i, layMarks(i)).length) bad++;
+  }
+  assert.ok(bad <= 3, `${bad} of 3000 layouts hide something`);
+});
+
+test("the check itself notices what is hidden", () => {
+  const i = input({ others: [{ x: 50, y: 51 }], sites: [{ letter: "A", x: 80, y: 80 }] });
+  const face = { right: 0, up: 12, stalk: 7.4, lean: 0 };
+  const say = (others: { x: number; y: number }[], sites: Site[], label: "below" | "left" | "right" = "below") => hidden(i, { foot: i.foot, face, label, others, sites });
+  assert.deepEqual(say([{ x: 80, y: 30 }], [{ letter: "A", x: 80, y: 80 }]), []);
+  assert.deepEqual(say([{ x: 50, y: 51 }], []), ["the face or its label over piece 1"]);
+  assert.deepEqual(say([{ x: 50, y: 60.5 }], []), ["piece 1 over the foot"]);
+  assert.deepEqual(say([{ x: 80, y: 30 }, { x: 80.2, y: 30.2 }], []), ["piece 1 and piece 2 on the same place"]);
+  assert.deepEqual(say([], [{ letter: "A", x: 50, y: 52 }]), ["the letter A is not free"]);
+  assert.deepEqual(say([], [{ letter: "A", x: 1, y: 80 }]), ["the letter A is outside the picture"]);
+});

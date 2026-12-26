@@ -23,6 +23,8 @@
   --shade-base: 0.7em 0.6em 0.9em -0.1em #3a465270;
   --shade-sheet: 0.5em 0.6em 1.4em #3a465238, 0 0 0.1em #3a465255;
   --shade-button: 0 0.2em 0.3em #5c687440;
+  --piece: #434d58; /* the other four */
+  --letter: 0.045em 0 var(--card), -0.045em 0 var(--card), 0 0.045em var(--card), 0 -0.045em var(--card), 0.032em 0.032em var(--card), -0.032em 0.032em var(--card), 0.032em -0.032em var(--card), -0.032em -0.032em var(--card);
   --veil: #11161b66;
   --edge: clamp(28px, 3.6vw, 72px);
 }
@@ -78,6 +80,14 @@ nav + .title { margin-top: 0.12em; }
 .steps { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 2.65em; }
 .steps__back { justify-self: start; color: var(--soft); font-weight: 600; }
 .steps > .btn { grid-column: 3; justify-self: end; }
+/* The players to watch on this map; the one on screen in colour. */
+.faces { display: flex; gap: 0.6em; }
+.faces a { display: grid; place-items: center; width: 2.9em; height: 2.9em; overflow: hidden; border: 0.17em solid var(--base); border-radius: 50%; background: var(--light); color: var(--soft); font-weight: 700; }
+.faces img { width: 100%; height: 100%; filter: grayscale(1); opacity: 0.6; }
+.faces a:hover { border-color: var(--ink); }
+.faces a:hover img { opacity: 1; }
+.faces a[aria-current] { border-color: var(--them); color: var(--ink); }
+.faces a[aria-current] img { filter: none; opacity: 1; }
 
 /* ---- opponents */
 .opps { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 2.4em; margin: 1.1em 0 0.7em; }
@@ -145,8 +155,21 @@ nav + .title { margin-top: 0.12em; }
 .say__fact { font-weight: 700; font-size: 1.55em; line-height: 1.25; letter-spacing: -0.03em; margin-top: 0.55em; text-wrap: balance; }
 .say__more { color: var(--soft); font-size: 1.1em; text-wrap: pretty; }
 .say .why { display: inline-block; margin-top: 1.1em; }
+.say__do { display: flex; margin-top: 1.3em; }
+.say__do + .why { margin-top: 1em; }
+.play { border: solid transparent; border-width: 0.45em 0 0.45em 0.75em; border-left-color: currentColor; }
+/* How often, as ten rounds. */
+.ten { display: flex; gap: 0.3em; margin-top: 1.5em; }
+.ten i { width: 1.75em; height: 1.75em; border-radius: 0.22em; background: var(--light); box-shadow: var(--shade-button); }
+.ten .ten__yes { background: var(--them); }
+.ten + .say__fact { margin-top: 0.5em; }
+.four { display: flex; align-items: center; gap: 0.55em; color: var(--soft); font-size: 1.1em; margin-top: 0.45em; }
+.four svg { flex: none; width: 0.95em; }
+.piece { display: block; overflow: visible; fill: var(--piece); stroke: var(--card); stroke-width: 3; paint-order: stroke; }
 .five { container-type: inline-size; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.1em; min-height: 0; margin: 3.2em 0 1.4em; }
-.five li { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.five li, .five a { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.five a { flex: 1; }
+.five a:hover b { text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.14em; }
 .five .stand { flex: 1; }
 .five .stand__pic img { inset: auto; left: 50%; top: -14%; width: auto; height: 160%; transform: translateX(-50%); }
 .five .stand__base { height: 0.75em; }
@@ -162,6 +185,51 @@ nav + .title { margin-top: 0.12em; }
 .games__five { display: flex; gap: 0.5em; }
 .games__five img { width: 2.5em; height: 2.5em; border-radius: 50%; background: var(--page); }
 
+.games > h2 ~ h2 { font-size: 1.3em; margin: 1.1em 0 0.35em; }
+.games__also li { display: block; padding: 0.28em 0; }
+
+/* ---- the map with the player to watch on it. Marks are laid out by marks.ts in percent of the picture's width; --k is
+   how large they are drawn, with the same number there. */
+.spot { min-width: 0; min-height: 0; margin: 0.5em 0 0.9em; display: grid; place-items: center; container-type: size; }
+.spot__map { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; container-type: inline-size; }
+.spot__pic { width: 100%; height: 100%; filter: grayscale(1) invert(1) brightness(1.1); }
+.spot__site { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: calc(var(--k) * 4.7cqw); line-height: 0.8; text-shadow: var(--letter); }
+.spot__site::after { content: ""; width: 0.08em; height: 0.34em; margin-top: 0.03em; background: var(--ink); box-shadow: 0 0 0 0.035em var(--card); }
+.spot__piece { position: absolute; width: calc(var(--k) * 2.9cqw); transform: translate(-50%, -93%); }
+.mark { position: absolute; width: 0; height: 0; }
+.mark > * { position: absolute; }
+.mark__foot { left: calc(var(--k) * -1.3cqw); top: calc(var(--k) * -1.05cqw); width: calc(var(--k) * 2.6cqw); height: calc(var(--k) * 2.1cqw); border-radius: 50%; background: var(--them); box-shadow: 0 0 0 calc(var(--k) * 0.26cqw) var(--card); }
+.mark__stalk { left: calc(var(--k) * -0.21cqw); bottom: 0; width: calc(var(--k) * 0.42cqw); height: calc(var(--stalk) * 1cqw); transform-origin: 50% 100%; transform: rotate(calc(var(--lean) * 1deg)); background: var(--them); box-shadow: 0 0 0 calc(var(--k) * 0.15cqw) var(--card); }
+.mark__face { left: calc(var(--right) * 1cqw - var(--k) * 3.9cqw); top: calc(var(--up) * -1cqw - var(--k) * 3.9cqw); width: calc(var(--k) * 7.8cqw); height: calc(var(--k) * 7.8cqw); overflow: hidden; border: calc(var(--k) * 0.72cqw) solid var(--them); border-radius: 50%; background: var(--light); box-shadow: 0 0 0 calc(var(--k) * 0.32cqw) var(--card), var(--shade); }
+.mark__face img { width: 100%; height: 100%; }
+.mark__place { left: 0; top: calc(var(--k) * 2cqw); transform: translateX(-50%); padding: 0.2em 0.65em; border-radius: 0.25em; background: var(--them); color: var(--card); font-weight: 700; font-size: max(2.5cqw, 11px); line-height: 1; white-space: nowrap; box-shadow: 0 0 0 0.13em var(--card); }
+.mark--right .mark__place { left: calc(var(--right) * 1cqw); top: calc(var(--up) * -1cqw); transform: translateY(-50%); padding-left: calc(var(--k) * 4.25cqw + 0.45em); }
+.mark--left .mark__place { left: auto; right: calc(var(--right) * -1cqw); top: calc(var(--up) * -1cqw); transform: translateY(-50%); padding-right: calc(var(--k) * 4.25cqw + 0.45em); }
+
+/* ---- the clip of one round, standing where the map was */
+.clip { align-self: center; min-width: 0; }
+.clip__screen { position: relative; aspect-ratio: 16 / 9; border-radius: 0.45em 0.45em 0 0; overflow: hidden; background: var(--ink); box-shadow: var(--shade); }
+.clip__video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.clip .stand__base { display: block; }
+.clip__row { display: flex; justify-content: space-between; gap: 1em; margin-top: 1em; font-size: 1.1em; }
+.clip__row p { flex: 1; }
+.clip__row button { flex: none; font-weight: 700; }
+.clip__row button:hover, .clip a:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+.clip .quiet { margin-top: 0.3em; }
+.clip a { color: var(--ink); font-weight: 700; }
+
+/* ---- the rounds behind a habit, game by game */
+.rounds { align-self: center; }
+.rounds li { display: grid; grid-template-columns: 8.4em minmax(0, 1fr) auto; gap: 1em; align-items: center; padding: 0.55em 0; border-top: 0.09em solid var(--hair); }
+.rounds small { display: block; color: var(--soft); }
+.rounds__all { display: flex; flex-wrap: wrap; gap: 0.28em; }
+.rounds__all > * { width: 1.35em; height: 1.35em; border-radius: 0.2em; background: var(--page); box-shadow: inset 0 0 0 0.07em var(--rule); }
+.rounds__all > .rounds__yes { display: grid; place-items: center; background: var(--them); color: var(--card); box-shadow: none; }
+.rounds__all .play { border-width: 0.3em 0 0.3em 0.48em; margin-left: 0.1em; }
+.rounds__all > a:hover { background: var(--ink); }
+.rounds p { margin-top: 0.55em; text-wrap: pretty; }
+.rounds ol + p { margin-top: 0; padding-top: 0.8em; border-top: 0.09em solid var(--hair); }
+
 /* ---- loading, failed, or nothing to show */
 .state { margin: auto 0; max-width: 34em; }
 .state .btn { margin-top: 1.4em; }
@@ -172,6 +240,8 @@ nav + .title { margin-top: 0.12em; }
   .rates th, .rates td { padding-block: 0.12em; }
   .rates thead th, .rates tbody tr:last-child > * { padding-bottom: 0.3em; }
   .rates tbody tr:first-child th { padding-top: 0.3em; }
+  .games li { padding-block: 0.4em; }
+  .games__also li { padding-block: 0.12em; }
 }
 
 /* ---- narrow windows and phones: one column (sentence, picture, next) that scrolls */
@@ -183,6 +253,9 @@ nav + .title { margin-top: 0.12em; }
   .legal { flex-direction: column; gap: 0.5em; padding-top: 1.6em; }
   .legal button { align-self: flex-start; }
   .steps { margin-top: 1.6em; }
+  .steps:has(.faces) { grid-template-columns: auto 1fr; gap: 1.1em 0; }
+  .faces { grid-column: 1 / 3; grid-row: 1; justify-content: center; gap: 0.8em; }
+  .steps:has(.faces) > .btn { grid-column: 2; }
 
   .opps { grid-template-columns: minmax(0, 1fr); gap: 1.8em; }
   .next .stand { width: 46%; aspect-ratio: 3 / 4; }
@@ -223,4 +296,13 @@ nav + .title { margin-top: 0.12em; }
   .games > h2 { font-size: 1.35em; }
   .games li { grid-template-columns: 1fr auto; gap: 0.45em 1em; }
   .games__five { grid-column: 1 / 3; grid-row: 2; }
+  .ten { margin-top: 1.2em; gap: 0.25em; }
+  .ten i { flex: 1; width: auto; max-width: 2em; height: auto; aspect-ratio: 1; }
+  .spot { margin: 1.6em 0 0; container-type: normal; }
+  .spot__map { width: 100%; }
+  .clip { align-self: stretch; margin-top: 1.6em; }
+  .rounds { align-self: stretch; margin-top: 1.6em; padding: 1.1em; }
+  .rounds > h2 { font-size: 1.35em; }
+  .rounds li { grid-template-columns: 1fr auto; gap: 0.45em 1em; }
+  .rounds__all { grid-column: 1 / 3; grid-row: 2; }
 }

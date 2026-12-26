@@ -7,7 +7,7 @@ import { Go } from "./parts";
 
 const NOTICE = `Opponent Scout was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.`;
 
-export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "state";
+export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "habit" | "state";
 
 export function Frame({
   title,
@@ -32,7 +32,7 @@ export function Frame({
   return (
     <div className="app">
       <header className="bar">
-        <Go className="bar__home" href={hrefOf({ match: null, map: null, why: false })}>
+        <Go className="bar__home" href={hrefOf({})}>
           Opponent Scout
         </Go>
         <a className="bar__all" href={import.meta.env.BASE_URL}>

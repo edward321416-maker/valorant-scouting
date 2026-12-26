@@ -2,14 +2,17 @@
 import { dayOf, lineupNote, type MatchEntry } from "../matchLink";
 import type { PrepAssets } from "../prep/assets";
 import { mapGroups } from "../prep/groups";
+import type { Habit } from "../prep/habit";
 import type { MatchPrep } from "../prep/model";
+import { habitId } from "../prep/noteSync";
 import { Frame } from "./Frame";
 import { fiveOf, watchedOn } from "./five.ts";
+import { doesLine } from "./habitWords";
 import type { MatchPath } from "./matchPath";
 import { agentName, dayKey, mapName, shortTeam } from "./names";
-import { Crumb, Go, Stand, Steps, Title } from "./parts";
+import { Crumb, Faces, Go, Stand, Steps, Title } from "./parts";
 import { hrefOf } from "./route";
-import { pathMaps } from "./shelf";
+import { nextMap } from "./shelf";
 
 export function Five({
   entry,
@@ -17,6 +20,8 @@ export function Five({
   path,
   map,
   why,
+  mapHabits,
+  extraHabits,
   assets,
   entryId,
 }: {
@@ -25,6 +30,8 @@ export function Five({
   path: MatchPath | null;
   map: string;
   why: boolean;
+  mapHabits: readonly Habit[];
+  extraHabits: readonly Habit[];
   assets: PrepAssets | null;
   entryId: string;
 }) {
@@ -34,13 +41,15 @@ export function Five({
   const view = fiveOf(map, them, mapData, lineupNote(entry) !== null);
   const showWhy = why && view.cards.length > 0 && mapData !== null;
 
-  const walk = pathMaps(mapGroups(prep), (m) => watchedOn(path?.maps[m]));
-  const at = walk.indexOf(map);
-  const nextMap = at < 0 ? walk[0] : walk[at + 1];
-  const next: [string, string] | null = nextMap
-    ? [`Next map: ${mapName(nextMap)}`, hrefOf({ match: entry.series, map: nextMap, why: false })]
+  const following = nextMap(mapGroups(prep), (m) => watchedOn(path?.maps[m]), map);
+  const nextMapStep: [string, string] | null = following
+    ? [`Next map: ${mapName(following)}`, hrefOf({ match: entry.series, map: following })]
     : null;
-  const mapsHref = hrefOf({ match: entry.series, map: null, why: false });
+  const next: [string, string] | null = mapHabits.length
+    ? [`Next: ${mapHabits[0].player.name}`, hrefOf({ match: entry.series, map, habit: mapHabits[0].player.id })]
+    : nextMapStep;
+
+  const mapsHref = hrefOf({ match: entry.series });
   const minimap = assets?.maps[map]?.minimap ?? null;
 
   const pageTitle = showWhy
@@ -51,7 +60,7 @@ export function Five({
     <Frame title={pageTitle} kind="five" entry={entryId}>
       <div className="split">
         <div className="say">
-          <Crumb items={[["Opponents", hrefOf({ match: null, map: null, why: false })], [them, mapsHref], [mapLabel, null]]} />
+          <Crumb items={[["Opponents", hrefOf({})], [them, mapsHref], [mapLabel, null]]} />
           <div className="say__mid">
             <p className="say__when">When {them} choose their agents</p>
             <Title>{view.title}</Title>
@@ -59,7 +68,7 @@ export function Five({
             {view.more ? <p className="say__more">{view.more}</p> : null}
             {view.note ? <p className="say__more">{view.note}</p> : null}
             {view.cards.length > 0 ? (
-              <Go className="why" href={hrefOf({ match: entry.series, map, why: !showWhy })}>
+              <Go className="why" href={hrefOf({ match: entry.series, map, show: showWhy ? null : "why" })}>
                 {showWhy ? "Back to the five" : "Why we say this"}
               </Go>
             ) : null}
@@ -90,14 +99,27 @@ export function Five({
                 </li>
               ))}
             </ol>
+            {extraHabits.length > 0 ? (
+              <>
+                <h2>Also seen here</h2>
+                <ul className="games__also">
+                  {extraHabits.map((h) => (
+                    <li key={habitId(h)}>
+                      <b data-name="">{h.player.name}</b> {doesLine(h)} ({h.side})
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
           </section>
         ) : view.cards.length > 0 ? (
           <ul className="five">
             {view.cards.map((c) => {
               const cls = c.gone ? "five__gone" : c.watch ? "five__watch" : undefined;
               const portrait = assets?.agentPortrait[c.agent.toLowerCase()];
-              return (
-                <li key={c.id} className={cls}>
+              const habit = c.watch ? mapHabits.find((h) => h.player.id === c.id) : undefined;
+              const inner = (
+                <>
                   <Stand img={portrait} />
                   <b>{agentName(c.agent)}</b>
                   <span className="five__who" data-name="">
@@ -108,6 +130,11 @@ export function Five({
                   ) : c.watch ? (
                     <span className="sr">player to watch</span>
                   ) : null}
+                </>
+              );
+              return (
+                <li key={c.id} className={cls}>
+                  {habit ? <Go href={hrefOf({ match: entry.series, map, habit: habit.player.id })}>{inner}</Go> : inner}
                 </li>
               );
             })}
@@ -116,7 +143,11 @@ export function Five({
           <div className="alone">{minimap ? <img src={minimap} alt={`${mapLabel} from above`} /> : null}</div>
         )}
       </div>
-      <Steps back={["Maps", mapsHref]} next={next} />
+      <Steps
+        back={["Maps", mapsHref]}
+        next={next}
+        faces={<Faces series={entry.series} map={map} habits={mapHabits} current={null} assets={assets} />}
+      />
     </Frame>
   );
 }

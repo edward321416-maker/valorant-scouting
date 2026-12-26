@@ -18,7 +18,7 @@ export function Opponents({ list, entryId }: { list: readonly MatchEntry[]; entr
       <div className="opps">
         <section className="group group--first">
           <h2>Next</h2>
-          <Go className="next" href={hrefOf({ match: first.series, map: null, why: false })}>
+          <Go className="next" href={hrefOf({ match: first.series })}>
             <Stand img={teamArt(first.them.id)?.tall} code={initials(first.them.name)} />
             <span className="next__text">
               <b className="next__name" data-name="">
@@ -38,7 +38,7 @@ export function Opponents({ list, entryId }: { list: readonly MatchEntry[]; entr
           <ul className="played">
             {others.map((m) => (
               <li key={m.series}>
-                <Go href={hrefOf({ match: m.series, map: null, why: false })}>
+                <Go href={hrefOf({ match: m.series })}>
                   <Stand img={teamArt(m.them.id)?.tall} code={initials(m.them.name)} />
                   <b data-name="">{shortTeam(m.them.name)}</b>
                   <time dateTime={dayKey(m.cutoff_utc)}>{dayOf(m.cutoff_utc)}</time>

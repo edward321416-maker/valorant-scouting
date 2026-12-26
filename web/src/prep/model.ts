@@ -11,7 +11,9 @@ import { readMatchStarts, type MatchStarts } from "./starts";
 import { getJson, getOptional } from "./files";
 export { fileUrl } from "./files";
 import { cleanNames } from "./names";
-export { otherTeamWords, teamName } from "./names";
+export { abilityName, otherTeamWords, teamName } from "./names";
+import type { Habit, Kind } from "./habit";
+export type { Evidence, Habit, Kind } from "./habit";
 
 export interface TeamSide {
   maps: number;
@@ -84,35 +86,6 @@ export interface MatchPrep {
   };
 }
 
-export interface Evidence {
-  series_id: string;
-  date: string;
-  opponent: string;
-  game_number: number;
-  rounds: number[];
-  eligible_rounds: number;
-  /** Only on a game the player played for another team than the one scouted (a transfer). */
-  team?: { id: string; name: string | null };
-}
-export type Kind = "own" | "mixed" | "unknown" | "common";
-export interface Habit {
-  player: { id: string; name: string };
-  agent: string;
-  map: string;
-  side: Side;
-  ability: { key: string; slot: string; name: string };
-  area: string;
-  window: { index: number; label: string; from_s?: number; to_s?: number };
-  rounds_seen: number;
-  eligible_rounds: number;
-  rate: number;
-  games: number;
-  last_seen: string;
-  kind: Kind;
-  others: { games: number; used: number } | null;
-  evidence: Evidence[];
-  spot: { u: number; v: number } | null;
-}
 export interface Candidates {
   team_id: string;
   filter: { minGames: number; minRate: number; minEligible: number };
@@ -179,12 +152,6 @@ export function mapTag(m: PrepMap, d: PrepData): { cls: string; label: string } 
 
 export { pctOf } from "./rates";
 export const mapName = (m: string) => title(m);
-
-/** "ALARMBOT" -> "Alarmbot", "TURRET" -> "Turret"; names with a slash (ZERO/POINT) stay as they are. */
-export function abilityName(n: string): string {
-  if (n.includes("/") || n !== n.toUpperCase()) return n;
-  return n.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
-}
 
 const PT = "America/Los_Angeles";
 /** "Aug 1, 2025" in Pacific Time. */
