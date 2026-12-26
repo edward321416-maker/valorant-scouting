@@ -19,7 +19,7 @@ import { Five } from "./Five.tsx";
 import { Habit } from "./Habit.tsx";
 import { LinkPage } from "./LinkPage";
 import { lookBack } from "./after.ts";
-import { loadMatch, loadMatches, loadTable, type LoadedMatch } from "./load";
+import { loadMatch, loadMatches, loadTable, loadTeam, type LoadedMatch } from "./load";
 import { Maps } from "./Maps";
 import { Opponents } from "./Opponents";
 import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
@@ -27,9 +27,10 @@ import { shortTeam } from "./names";
 import { hrefOf, readPlace, settle, settleTeams, type Place } from "./route";
 import { Sheet } from "./Sheet";
 import { State } from "./State";
-import type { Table } from "./table";
+import { teamMaps, type League, type Table, type Team } from "./table";
+import { TeamMaps } from "./TeamMaps";
 import { useLines } from "./useLines";
-import { matchWalk } from "./walk";
+import { matchWalk, teamWalk } from "./walk";
 import { WhyMaps } from "./WhyMaps";
 
 function Root() {
@@ -123,6 +124,13 @@ function TableOrTeamReady({
     const entry = list.find((m) => m.series === settled.match);
     if (entry) return <MatchScreen key={entry.series} entry={entry} place={settled} entryId={entryId} assets={assets} />;
   }
+  if (settled.team) {
+    const team = table.byId.get(settled.team);
+    const league = team ? table.leagues.find((l) => l.slug === team.league) : null;
+    if (team && league) {
+      return <TeamScreen key={team.id} team={team} league={league} place={settled} entryId={entryId} assets={assets} />;
+    }
+  }
   const league = table.leagues.find((l) => l.slug === settled.teams) ?? table.home;
   return (
     <AllTeams
@@ -135,6 +143,112 @@ function TableOrTeamReady({
       entryId={entryId}
     />
   );
+}
+
+function TeamScreen({
+  team,
+  league,
+  place,
+  entryId,
+  assets,
+}: {
+  team: Team;
+  league: League;
+  place: Place;
+  entryId: string;
+  assets: PrepAssets | null;
+}) {
+  const loadedTeam = useLoad(() => loadTeam(team.id));
+  if (!loadedTeam.data) return <State view={loadedTeam.view} retry={loadedTeam.retry} entryId={entryId} />;
+  return (
+    <TeamReady
+      team={team}
+      league={league}
+      teamPath={loadedTeam.data.team}
+      place={place}
+      entryId={entryId}
+      assets={assets}
+    />
+  );
+}
+
+function TeamReady({
+  team,
+  league,
+  teamPath,
+  place,
+  entryId,
+  assets,
+}: {
+  team: Team;
+  league: League;
+  teamPath: Awaited<ReturnType<typeof loadTeam>>["team"];
+  place: Place;
+  entryId: string;
+  assets: PrepAssets | null;
+}) {
+  const settled = settle(place, {
+    maps: teamPath ? teamMaps(team) : [],
+    games: (m) => teamPath?.path.maps[m]?.games ?? 0,
+    habits: (m) => (teamPath ? habitsOn(m, teamPath.path, teamPath.habits).map((h) => h.player.id) : []),
+    clips: (m, player) => {
+      if (!teamPath) return [];
+      const h = habitsOn(m, teamPath.path, teamPath.habits).find((x) => x.player.id === player);
+      return h ? clipsOf(h, teamPath.scenes, BUILT_IN_RECORDINGS).map((c) => c.id) : [];
+    },
+    sheet: false,
+    players: [],
+    after: [],
+    numbers: true,
+  });
+  const want = hrefOf(settled);
+  useEffect(() => {
+    if ((window.location.search || "?") !== want) {
+      window.history.replaceState(window.history.state, "", want);
+    }
+  }, [want]);
+
+  const walk = useMemo(() => teamWalk(team, league, teamPath?.path ?? null), [team, league, teamPath]);
+
+  if (settled.map && teamPath) {
+    const mapHabits = habitsOn(settled.map, teamPath.path, teamPath.habits);
+    if (settled.habit) {
+      const habit = mapHabits.find((h) => h.player.id === settled.habit);
+      if (habit) {
+        const clips = clipsOf(habit, teamPath.scenes, BUILT_IN_RECORDINGS);
+        return (
+          <Habit
+            walk={walk}
+            path={teamPath.path}
+            map={settled.map}
+            habit={habit}
+            mapHabits={mapHabits}
+            clips={clips}
+            show={settled.show}
+            clipId={settled.clip}
+            lines={null}
+            assets={assets}
+            entryId={entryId}
+          />
+        );
+      }
+    }
+    const extraHabits = alsoSeen(settled.map, teamPath.path, teamPath.habits);
+    return (
+      <Five
+        walk={walk}
+        path={teamPath.path}
+        map={settled.map}
+        why={settled.show === "why"}
+        mapHabits={mapHabits}
+        extraHabits={extraHabits}
+        firstOfStage={false}
+        assets={assets}
+        entryId={entryId}
+      />
+    );
+  }
+  return <TeamMaps team={team} league={league} teamPath={teamPath} why={settled.show === "why"} assets={assets} entryId={entryId} />;
 }
 
 function OpponentsScreen({ list, entryId }: { list: readonly MatchEntry[]; entryId: string }) {
