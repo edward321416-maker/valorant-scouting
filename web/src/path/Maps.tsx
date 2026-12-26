@@ -7,6 +7,7 @@ import type { MatchPrep } from "../prep/model";
 import { Frame } from "./Frame";
 import { watchedOn } from "./five.ts";
 import type { MatchPath } from "./matchPath";
+import { modelOf } from "./models";
 import { mapName, playersToWatch, shortTeam } from "./names";
 import { Crumb, Go, Title } from "./parts";
 import { hrefOf } from "./route";
@@ -47,11 +48,12 @@ export function Maps({
   const renderMap = (m: string) => {
     const watched = watchedOn(path?.maps[m]);
     const line = sh.usualBans.includes(m) ? "our usual ban" : watched > 0 ? playersToWatch(watched) : "";
-    const icon = assets?.maps[m]?.minimap ?? null;
+    const hasModel = modelOf(m) !== null;
+    const icon = hasModel ? `${import.meta.env.BASE_URL}models/small/${m}.webp` : (assets?.maps[m]?.minimap ?? null);
     return (
       <li key={m}>
         <Go className="map" href={hrefOf({ match: entry.series, map: m })}>
-          <span className="map__pic map__pic--flat">{icon ? <img src={icon} alt="" /> : null}</span>
+          <span className={hasModel ? "map__pic" : "map__pic map__pic--flat"}>{icon ? <img src={icon} alt="" /> : null}</span>
           <b className="map__name">{mapName(m)}</b>
           <span className="map__line">{line}</span>
         </Go>
