@@ -1,4 +1,4 @@
-// Entry point for path.html: opponents -> maps -> five agents -> habits, and the numbers/videos behind them.
+// Entry point for path.html: opponents, maps, five agents, and each player's habit with its numbers and video.
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./path.css";

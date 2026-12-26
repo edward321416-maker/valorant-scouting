@@ -78,21 +78,43 @@ function makePath(habits: string[], gone: { id: string; name: string; last_playe
 
 test("readHabits validates kind, target_series_id, and required fields without checking schema_version", () => {
   const valid = makeHabit();
+  const setupWindow = makeHabit({ window: { index: 4, label: "setup" } });
   const noSpot = makeHabit({ spot: null });
-  const badWindow = { ...valid, window: { index: 5, label: "late" } };
-  const badSide = { ...valid, side: "both" };
-  const missingPlayer = { ...valid, player: { id: "", name: "ash" } };
-
-  const raw = {
+  const wrap = (candidates: unknown) => ({
     kind: "reminder_candidates",
     schema_version: 99,
     as_of: { target_series_id: "900001" },
-    candidates: [valid, noSpot, badWindow, badSide, missingPlayer, null],
-  };
-  assert.deepEqual(readHabits(raw, "900001"), [valid, noSpot]);
-  assert.deepEqual(readHabits(raw, "900002"), []);
-  assert.deepEqual(readHabits({ ...raw, kind: "other" }, "900001"), []);
+    candidates,
+  });
+
+  assert.deepEqual(readHabits(wrap([valid, setupWindow, noSpot]), "900001"), [valid, setupWindow, noSpot]);
+  assert.deepEqual(readHabits(wrap([valid]), "900002"), []);
+  assert.deepEqual(readHabits({ ...wrap([valid]), kind: "other" }, "900001"), []);
+  assert.deepEqual(readHabits({ kind: "reminder_candidates", as_of: { target_series_id: "900001" } }, "900001"), []);
+  assert.deepEqual(readHabits(wrap({}), "900001"), []);
   assert.deepEqual(readHabits(null, "900001"), []);
+
+  const broken: [string, unknown][] = [
+    ["empty player.id", { ...valid, player: { id: "", name: "ash" } }],
+    ["empty player.name", { ...valid, player: { id: "971", name: "" } }],
+    ["empty agent", { ...valid, agent: "" }],
+    ["empty map", { ...valid, map: "" }],
+    ["bad side", { ...valid, side: "both" }],
+    ["empty ability.key", { ...valid, ability: { key: "", slot: "E", name: "Paint Shells" } }],
+    ["empty ability.name", { ...valid, ability: { key: "paint-shells", slot: "E", name: "" } }],
+    ["empty area", { ...valid, area: "" }],
+    ["window.index -1", { ...valid, window: { index: -1, label: "bad" } }],
+    ["window.index 5", { ...valid, window: { index: 5, label: "late" } }],
+    ["negative rounds_seen", { ...valid, rounds_seen: -1 }],
+    ["negative eligible_rounds", { ...valid, eligible_rounds: -1 }],
+    ["missing rate", { ...valid, rate: undefined }],
+    ["missing evidence", { ...valid, evidence: undefined }],
+    ["spot without u", { ...valid, spot: { v: 0.6 } }],
+    ["spot without v", { ...valid, spot: { u: 0.4 } }],
+  ];
+  for (const [label, bad] of broken) {
+    assert.deepEqual(readHabits(wrap([bad, valid]), "900001"), [valid], label);
+  }
 });
 
 test("habitsOn follows match_path order, deduplicates per player, and skips gone, spotless and missing keys", () => {
@@ -143,10 +165,31 @@ test("alsoSeen picks the highest-rate extra habit per active player with same ag
     rate: 0.5,
   });
   const h3WrongAgent = makeHabit({ player: { id: "973", name: "cedar" }, agent: "astra", rate: 0.9 });
+  const h1OtherMap = makeHabit({
+    player: { id: "971", name: "ash" },
+    agent: "raze",
+    map: "ascent",
+    ability: { key: "showstopper", slot: "X", name: "Showstopper" },
+    rate: 0.95,
+  });
   const h5Gone = makeHabit({ player: { id: "975", name: "gum" }, agent: "viper", rate: 0.8 });
+  const h6OlderGame = makeHabit({ player: { id: "976", name: "oak" }, agent: "sova", rate: 0.9 });
 
   const path = makePath([habitId(h1Main)], [{ id: "975", name: "gum", last_played: "2031-04-20T21:00:00.000Z" }]);
-  const input = Object.freeze([h1Main, h1ExtraLow, h1ExtraHigh, h2TieFirst, h2TieSecond, h3WrongAgent, h5Gone]);
+  path.maps.lotus.recent.push({
+    date: "2031-08-10T21:00:00.000Z",
+    series_id: "801000",
+    game_number: 1,
+    opponent: "Blue Herons",
+    five: [
+      { id: "976", name: "oak", agent: "sova" },
+      { id: "972", name: "Birch", agent: "fade" },
+      { id: "973", name: "cedar", agent: "omen" },
+      { id: "974", name: "elm", agent: "vyse" },
+      { id: "975", name: "gum", agent: "viper" },
+    ],
+  });
+  const input = Object.freeze([h1Main, h1ExtraLow, h1ExtraHigh, h1OtherMap, h2TieFirst, h2TieSecond, h3WrongAgent, h5Gone, h6OlderGame]);
   const res = alsoSeen("lotus", path, input);
   assert.deepEqual(
     res.map((h) => [h.player.id, h.ability.key]),
@@ -155,6 +198,10 @@ test("alsoSeen picks the highest-rate extra habit per active player with same ag
       ["972", "haunt"],
     ],
   );
+
+  const emptyRecent = makePath([]);
+  emptyRecent.maps.lotus.recent = [];
+  assert.deepEqual(alsoSeen("lotus", emptyRecent, input), []);
 });
 
 test("clipsOf orders newest game first then round, applies setup lead and recording fixes, skips unrecorded games, and formats clipLine", () => {
@@ -208,6 +255,11 @@ test("clipsOf orders newest game first then round, applies setup lead and record
   };
 
   const clips = clipsOf(setupHabit, scenes, recs);
+  // clipsOf must not mutate the order of h.evidence.
+  assert.deepEqual(
+    setupHabit.evidence.map((e) => e.series_id),
+    ["801001", "801002", "801003"],
+  );
   assert.deepEqual(clips, [
     { id: "801002-1-7", video: "bbbbbbbbbbb", start: 2077, end: 2090, round: 7, opponent: "Grey Owls", team: "another team" },
     { id: "801001-2-3", video: "aaaaaaaaaaa", start: 1047, end: 1060, round: 3, opponent: "Teal Otters", team: "Gold Toads" },

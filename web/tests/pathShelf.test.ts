@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { MapGroup } from "../src/prep/groups.ts";
 import { listWords, mapName } from "../src/path/names.ts";
-import { mapsTitle, pathMaps, shelfOf } from "../src/path/shelf.ts";
+import { mapsTitle, nextMap, pathMaps, shelfOf } from "../src/path/shelf.ts";
 import type { PlanGroups } from "../src/path/shelf.ts";
 
 test("map names and word lists are formatted for sentences", () => {
@@ -215,4 +215,16 @@ test("seeded plans place every map once and never repeat or invent a path map", 
     assert.equal(new Set(path).size, path.length, `unique path in plan ${i}`);
     assert.ok(path.every((map) => inputMaps.includes(map)), `path belongs to plan ${i}`);
   }
+});
+
+test("nextMap returns the following path map, the first when off the path, and null after the last", () => {
+  const plan: PlanGroups = [
+    { group: "pick", maps: ["ascent"] },
+    { group: "practice", maps: ["pearl", "split"] },
+    { group: "ban", maps: ["lotus"] },
+  ];
+  assert.equal(nextMap(plan, () => 0, "ascent"), "pearl");
+  assert.equal(nextMap(plan, () => 0, "lotus"), "ascent");
+  assert.equal(nextMap(plan, () => 0, "split"), null);
+  assert.equal(nextMap([], () => 0, "lotus"), null);
 });

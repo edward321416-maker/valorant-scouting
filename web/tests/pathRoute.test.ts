@@ -85,6 +85,27 @@ test("readPlace rejects bad values and drops parameters that depend on missing o
     show: "clip",
     clip: null,
   });
+  assert.deepEqual(readPlace("?match=900001&map=%20Lotus%20"), {
+    match: "900001",
+    map: "lotus",
+    habit: null,
+    show: null,
+    clip: null,
+  });
+  assert.deepEqual(readPlace("?match=900001&map=lotus&habit=971&show=clip&clip=x1-1-1"), {
+    match: "900001",
+    map: "lotus",
+    habit: "971",
+    show: "clip",
+    clip: null,
+  });
+  assert.deepEqual(readPlace("?match=900001&map=lotus&habit=971&show=clip&clip=1-100-1"), {
+    match: "900001",
+    map: "lotus",
+    habit: "971",
+    show: "clip",
+    clip: null,
+  });
 });
 
 test("hrefOf omits dependent parts that do not count", () => {
@@ -180,8 +201,8 @@ test("settle resolves every invalid or missing screen to the closest valid one",
     show: "clip",
     clip: "801001-1-9",
   });
-  // Known habit + show=why stays
-  assert.deepEqual(settle({ match: "900001", map: "lotus", habit: "972", show: "why", clip: null }, facts), {
+  // Known habit + show=why stays and drops any clip
+  assert.deepEqual(settle({ match: "900001", map: "lotus", habit: "972", show: "why", clip: "801001-1-4" }, facts), {
     match: "900001",
     map: "lotus",
     habit: "972",

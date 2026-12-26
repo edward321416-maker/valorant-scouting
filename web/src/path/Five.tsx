@@ -12,7 +12,7 @@ import type { MatchPath } from "./matchPath";
 import { agentName, dayKey, mapName, shortTeam } from "./names";
 import { Crumb, Faces, Go, Stand, Steps, Title } from "./parts";
 import { hrefOf } from "./route";
-import { pathMaps } from "./shelf";
+import { nextMap } from "./shelf";
 
 export function Five({
   entry,
@@ -41,11 +41,9 @@ export function Five({
   const view = fiveOf(map, them, mapData, lineupNote(entry) !== null);
   const showWhy = why && view.cards.length > 0 && mapData !== null;
 
-  const walk = pathMaps(mapGroups(prep), (m) => watchedOn(path?.maps[m]));
-  const at = walk.indexOf(map);
-  const nextMap = at < 0 ? walk[0] : walk[at + 1];
-  const nextMapStep: [string, string] | null = nextMap
-    ? [`Next map: ${mapName(nextMap)}`, hrefOf({ match: entry.series, map: nextMap })]
+  const following = nextMap(mapGroups(prep), (m) => watchedOn(path?.maps[m]), map);
+  const nextMapStep: [string, string] | null = following
+    ? [`Next map: ${mapName(following)}`, hrefOf({ match: entry.series, map: following })]
     : null;
   const next: [string, string] | null = mapHabits.length
     ? [`Next: ${mapHabits[0].player.name}`, hrefOf({ match: entry.series, map, habit: mapHabits[0].player.id })]

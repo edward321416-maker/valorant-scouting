@@ -18,7 +18,7 @@ import type { MatchPath } from "./matchPath";
 import { mapName, shortTeam } from "./names";
 import { Crumb, Faces, Go, Piece, Steps, Title } from "./parts";
 import { hrefOf } from "./route";
-import { pathMaps } from "./shelf";
+import { nextMap } from "./shelf";
 
 export function Habit({
   entry,
@@ -70,11 +70,9 @@ export function Habit({
   const crowdInfo = crowdWords(habit, crowd);
   const filled = squaresOf(habit);
 
-  const walk = pathMaps(mapGroups(prep), (m) => watchedOn(path?.maps[m]));
-  const mapIdx = walk.indexOf(map);
-  const nextMap = mapIdx < 0 ? walk[0] : walk[mapIdx + 1];
-  const nextMapStep: [string, string] | null = nextMap
-    ? [`Next map: ${mapName(nextMap)}`, hrefOf({ match: entry.series, map: nextMap })]
+  const following = nextMap(mapGroups(prep), (m) => watchedOn(path?.maps[m]), map);
+  const nextMapStep: [string, string] | null = following
+    ? [`Next map: ${mapName(following)}`, hrefOf({ match: entry.series, map: following })]
     : null;
 
   const idx = mapHabits.findIndex((h) => h.player.id === habit.player.id);
