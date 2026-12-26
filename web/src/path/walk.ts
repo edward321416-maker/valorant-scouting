@@ -35,6 +35,13 @@ export function matchWalk(match: { series: string; them: { name: string } }, gro
   };
 }
 
+/** Where a row of the table leads: to Cloud9's match against this team, else to the team's maps. Our own two have no page. */
+export function teamPlace(team: Team, matchOf: (team: string) => string | null): Partial<Place> {
+  if (team.ours) return { teams: team.league };
+  const match = matchOf(team.id);
+  return match ? { match } : { team: team.id };
+}
+
 /** From the strongest map to the weakest, only the ones with somebody to watch; when there are none, all of them. */
 export function teamWalk(team: Team, league: League, path: PathParts | null): Walk {
   const at = { team: team.id };

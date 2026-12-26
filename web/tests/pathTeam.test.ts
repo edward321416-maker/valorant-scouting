@@ -10,7 +10,7 @@ import { readMatchPath } from "../src/path/matchPath.ts";
 import { nextMap } from "../src/path/shelf.ts";
 import { readTable, teamMaps, type League, type Team } from "../src/path/table.ts";
 import { readTeamPath, type TeamPath } from "../src/path/teamPath.ts";
-import { matchWalk, stepAfter, teamWalk, type Walk } from "../src/path/walk.ts";
+import { matchWalk, stepAfter, teamPlace, teamWalk, type Walk } from "../src/path/walk.ts";
 // @ts-expect-error: plain JavaScript module without type declarations
 import { madeUp, madeUpTeams } from "./browser/made-up.mjs";
 // @ts-expect-error: plain JavaScript module without type declarations
@@ -101,6 +101,15 @@ test("the way of a team goes from its strongest map to its weakest, over the map
   const quiet = load("6103");
   assert.deepEqual(teamWalk(quiet.team, quiet.league, quiet.file.path).maps, teamMaps(quiet.team));
   assert.deepEqual(teamWalk(team, league, null).maps, teamMaps(team));
+});
+
+test("a row of the table leads to the match against a team, else to its maps, and to its league for our own", () => {
+  const matchOf = (id: string) => (id === "6102" ? "900002" : null);
+  const place = (id: string) => teamPlace(table.byId.get(id)!, matchOf);
+  assert.deepEqual(place("6101"), { team: "6101" });
+  assert.deepEqual(place("6102"), { match: "900002" });
+  assert.deepEqual(place("79"), { teams: "vct-americas" });
+  assert.deepEqual(place("3429"), { teams: "gc-north-america" });
 });
 
 test("the way of a match is the one it had: its maps to pick and to practice, then the sheet", () => {

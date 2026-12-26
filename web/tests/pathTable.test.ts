@@ -13,6 +13,7 @@ import {
   readTable,
   sidesOf,
   squareLabel,
+  squareTitle,
   STRONG,
   tableTitle,
   teamGroups,
@@ -21,6 +22,7 @@ import {
   teamShelf,
   teamTitle,
   WEAK,
+  whichGames,
   yearsOf,
   type League,
   type Table,
@@ -147,11 +149,14 @@ test("a team's maps stand from the strongest to the weakest, in one row or in tw
   const t = one({ ascent: [4, 40], bind: [1, 90], haven: [4, 70], lotus: [4, 56], pearl: [2, 10], split: [4, 50], sunset: [6, 50] }, { current_maps: ["ascent", "bind", "corrode", "haven", "lotus", "pearl", "split", "sunset"] });
   assert.deepEqual(teamGroups(t).map((g) => [g.grade, ...g.maps.map((m) => m.map)]), [["strong", "haven", "lotus"], ["even", "sunset", "split"], ["weak", "ascent"], ["few", "pearl", "bind"]]);
   assert.deepEqual(teamMaps(t), ["haven", "lotus", "sunset", "split", "ascent", "pearl", "bind"]);
-  const rows = (x: Team) => teamShelf(x).map((r) => [r.of, ...r.groups.map((g) => `${g.grade}: ${g.maps.map((m) => m.map).join(" ")}`)]);
+  const rows = (x: Team) => teamShelf(x).map((r) => [r.of, ...r.groups.map((g) => `${g.grade}${g.goesOn ? " again" : ""}: ${g.maps.map((m) => m.map).join(" ")}`)]);
   assert.deepEqual(rows(t), [[4, "strong: haven lotus", "even: sunset split"], [4, "weak: ascent", "few: pearl bind"]]);
   // Up to four in one row; a group goes on in the second row.
   assert.deepEqual(rows(one({ ascent: [4, 60], bind: [4, 59], haven: [4, 58], lotus: [4, 57] })), [[4, "strong: ascent bind haven lotus"]]);
-  assert.deepEqual(rows(one({ ascent: [4, 60], bind: [4, 59], haven: [4, 58], lotus: [4, 57], pearl: [4, 40] })), [[3, "strong: ascent bind haven"], [3, "strong: lotus", "weak: pearl"]]);
+  assert.deepEqual(rows(one({ ascent: [4, 60], bind: [4, 59], haven: [4, 58], lotus: [4, 57], pearl: [4, 40] })), [[3, "strong: ascent bind haven"], [3, "strong again: lotus", "weak: pearl"]]);
+  // One or two maps are as large as three would be.
+  assert.deepEqual(rows(one({ ascent: [4, 60] })), [[3, "strong: ascent"]]);
+  assert.deepEqual(rows(one({ ascent: [4, 60], bind: [4, 40] })), [[3, "strong: ascent", "weak: bind"]]);
   assert.deepEqual(rows(one({ ascent: [3, 50] }, { current_maps: ["bind"] })), []);
 });
 
@@ -168,8 +173,19 @@ test("the numbers over all maps leave out what is not recorded", () => {
   assert.deepEqual(sidesOf(one({ ascent: [3, 50] })), []);
 });
 
+test("the numbers say which games they count", () => {
+  const maps: Rows = { ascent: [3, 50] };
+  const words = (...rows: [string, string, Record<string, unknown>?][]) => whichGames(read(rows.map(([id, from, more]) => team(id, `Team ${id}`, maps, { first_played: from, last_played: from, ...more }))).leagues[0]);
+  assert.equal(words(["1", "2031-02-01"], ["2", "2031-03-01"]), "VCT Americas 2031");
+  // Our own team and the ones with few games count too.
+  assert.equal(words(["1", "2031-02-01"], ["79", "2030-03-01"]), "VCT Americas 2030 and 2031");
+  assert.equal(words(["1", "2030-02-01", { n_games: 12 }], ["2", "2032-03-01"]), "VCT Americas 2030 to 2032");
+});
+
 test("a square says its team, its map and its grade", () => {
   const t = one({ ascent: [4, 60], bind: [4, 50], haven: [4, 40], lotus: [1, 60] });
+  assert.deepEqual(["ascent", "lotus", "pearl"].map((m) => squareTitle(t, m)), ["60% of rounds, 4 games", "60% of rounds, 1 game", "Not played"]);
+  assert.equal(squareTitle(one({ ascent: [4, 0] }, { maps: [{ map: "ascent", n_games: 4, rounds: { played: 80, won: 44 } }] }), "ascent"), "55% of rounds, 4 games");
   assert.deepEqual(["ascent", "bind", "haven", "lotus", "pearl"].map((m) => squareLabel(t, m)), ["Red Foxes on Ascent: strong", "Red Foxes on Bind: even", "Red Foxes on Haven: weak", "Red Foxes on Lotus: few games", "Red Foxes on Pearl: not played"]);
 });
 

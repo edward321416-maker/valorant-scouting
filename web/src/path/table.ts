@@ -194,6 +194,9 @@ export function readTable(v: unknown): Table | null {
   return home ? { leagues, home, byId } : null;
 }
 
+/** Which games the numbers of a league count: "GC Brazil 2030 and 2031". */
+export const whichGames = (l: League) => `${l.label} ${yearsOf([...(l.us ? [l.us] : []), ...l.teams, ...l.few])}`;
+
 // ---- the table
 
 const NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -227,6 +230,11 @@ export function squareLabel(t: Team, map: string): string {
   const on = t.maps.get(map);
   return `${t.name} on ${mapName(map)}: ${on ? GRADE_NAME[on.grade].toLowerCase() : "not played"}`;
 }
+/** The numbers behind a square, for the mouse. */
+export function squareTitle(t: Team, map: string): string {
+  const on = t.maps.get(map);
+  return on ? `${on.pct}% of rounds, ${gamesWords(on.games)}` : "Not played";
+}
 
 // ---- one team
 
@@ -252,19 +260,20 @@ export const teamMaps = (t: Team): string[] => teamGroups(t).flatMap((g) => g.ma
 export interface ShelfRow {
   /** How many maps a row has room for: the same in every row, so that the pictures are equally large. */
   of: number;
-  groups: { grade: Grade; maps: OnMap[] }[];
+  /** `goesOn`: the group began in the row above. */
+  groups: { grade: Grade; goesOn: boolean; maps: OnMap[] }[];
 }
 /** Up to four maps stand in one row, more in two. A group that does not end in the first row goes on in the second. */
 export function teamShelf(t: Team): ShelfRow[] {
   const flat = teamGroups(t).flatMap((g) => g.maps);
-  const of = flat.length <= 4 ? flat.length : Math.ceil(flat.length / 2);
+  const of = flat.length <= 4 ? Math.max(3, flat.length) : Math.ceil(flat.length / 2);
   const rows: ShelfRow[] = [];
   flat.forEach((m, i) => {
     if (i % of === 0) rows.push({ of, groups: [] });
     const { groups } = rows[rows.length - 1];
     const last = groups[groups.length - 1];
     if (last?.grade === m.grade) last.maps.push(m);
-    else groups.push({ grade: m.grade, maps: [m] });
+    else groups.push({ grade: m.grade, goesOn: i > 0 && !last && flat[i - 1].grade === m.grade, maps: [m] });
   });
   return rows;
 }
