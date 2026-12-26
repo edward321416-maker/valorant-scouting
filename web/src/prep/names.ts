@@ -1,6 +1,9 @@
 // Team names as the page shows them, and what it says about games a player played for another team. Pure, so it can
 // be tested.
 
+/** Cloud9's five, as the page names them. A coach's line is for one of them. */
+export const C9_PLAYERS = ["OXY", "v1c", "Xeppaa", "neT", "mitch"] as const;
+
 /** "MIBR (1)" -> "MIBR": the number only tells same-named teams apart in the data. */
 export const teamName = (n: string) => n.replace(/\s*\(\d+\)$/, "");
 
