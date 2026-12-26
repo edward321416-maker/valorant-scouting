@@ -5,14 +5,14 @@ Stack: Vite + React + TypeScript, no other runtime libraries ([issue #4](https:/
 
 ## Run it
 
-One app with two pages: the team app (`index.html`) and match prep (`prep.html`). One config, `vite.config.ts`, runs and builds both.
+One app with three pages: the team app (`index.html`), match prep (`prep.html`) and the new path screens (`path.html`). One config, `vite.config.ts`, runs and builds all three.
 
 ```bash
 cd web
 npm install
 npm run dev            # http://localhost:5173: the team app
 npm run dev:prep       # the same server, opens match prep (/prep.html?example=1, the opponents)
-npm run build          # type-check and build both pages to dist/
+npm run build          # type-check and build all three pages to dist/
 npm test               # unit tests (node --test)
 npm run typecheck      # type-check the tests
 ```
@@ -125,6 +125,20 @@ every link of the board opens a map that exists, and that no team or map name is
 checks a failed team file (message only, one "All teams", "Try again" loads only the team), the bar's links and Enter
 during a search, "Overview" and Back from a map, "Show more" and the chosen league on a phone. Run it with and without
 `PREP_DATA_DIR`.
+
+### The new path screens (`path.html`)
+
+Built beside `index.html` and `prep.html` without changing them: one sentence, one picture and one next step per screen (opponents, a match's map plan, the five agents on a map, and the numbers behind both).
+
+- **Addresses** (`src/path/route.ts`): `?` (opponents), `?match=<series>` (maps), `?match=<series>&show=why` (round rates), `?match=<series>&map=<map>` (the five agents), `?match=<series>&map=<map>&show=why` (recent games on that map). Unknown matches, unknown maps, or `show=why` on an unplayed map settle to the closest valid screen and update the URL.
+- **Files**: `path.html` and `src/path/` (`main.tsx`, `Frame.tsx`, `parts.tsx`, `Opponents.tsx`, `Maps.tsx`, `WhyMaps.tsx`, `Five.tsx`, `State.tsx`, `load.ts`, `path.css`, `fonts/`, and pure modules `names.ts`, `shelf.ts`, `matchPath.ts`, `route.ts`, `five.ts`). Shared fetch and loading helpers live in `src/prep/files.ts` and `src/prep/useLoad.ts`.
+- **Trying it with invented matches** (no GRID data needed):
+  ```bash
+  node web/tests/browser/made-up.mjs D:/Temp/path-made-up
+  PREP_DATA_DIR=D:/Temp/path-made-up npm run dev    # open http://localhost:5173/path.html
+  ```
+- **Browser check**: `tests/browser/path-screens.check.js` visits every screen of every match across seven viewport sizes and checks layout, text bounds, word/number budgets, keyboard navigation, Back/Forward, wrong addresses, missing `match_path.json`, failed loads, and offline pictures. Point `PATH_BASE` at a running dev server with `PREP_DATA_DIR` set and run the exported Playwright function against a page.
+- **Font**: Geist (`src/path/fonts/geist-latin-*.woff2`), licensed under the SIL Open Font License 1.1 (`src/path/fonts/geist-LICENSE.txt`).
 
 ## Data
 
