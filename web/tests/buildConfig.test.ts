@@ -48,9 +48,10 @@ test("the only pictures in web/public are our own models of the maps, a large an
   }
 });
 
-test("the dev server serves the list, the seven files of a match, team paths and map pictures, and nothing else", () => {
+test("the dev server serves the list, the eight files of a match, team paths and map pictures, and nothing else", () => {
   assert.deepEqual(prepDataFile("/matches.json"), { parts: ["matches.json"], type: "application/json" });
   assert.deepEqual(prepDataFile("/2843069/match_prep.json?t=1"), { parts: ["2843069", "match_prep.json"], type: "application/json" });
+  assert.equal(PREP_FILES.size, 8);
   for (const f of PREP_FILES) assert.deepEqual(prepDataFile(`/1/${f}`)?.parts, ["1", f]);
   assert.deepEqual(prepDataFile("/paths/79.json"), { parts: ["paths", "79.json"], type: "application/json" });
   assert.deepEqual(prepDataFile("/paths/123456789012.json"), { parts: ["paths", "123456789012.json"], type: "application/json" });

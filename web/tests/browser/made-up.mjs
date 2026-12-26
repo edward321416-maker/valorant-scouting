@@ -6,8 +6,8 @@
 //   PREP_DATA_DIR=<that folder> npm run dev        (in web/), then open /path.html
 //
 // Writes matches.json and, per match, match_prep.json, reminder_candidates.json, match_scenes.json and match_path.json
-// (built by the pipeline's own code). Two matches have a file less on purpose. It never writes inside the repository: the
-// data guard blocks these file names there, made up or not.
+// (built by the pipeline's own code); the first match also has example_lines.json. Two matches have a file less on
+// purpose. It never writes inside the repository: the data guard blocks these file names there, made up or not.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,6 +112,19 @@ const ALSO = {
   "900001 split": [[2, "attack", 0, "ruse", "Ruse", "B Lobby"], [3, "defense", 4, "spycam", "Spycam", "A Rafters"]],
   "900001 icebox": [[0, "attack", 2, "updraft", "Updraft", "A Belt"], [3, "defense", 4, "turret", "TURRET", "Defender Spawn"]],
   "900002 sunset": [[1, "attack", 0, "wingman", "Wingman", "A Lobby"]],
+};
+// The example lines of the first match: the habit (map and player, as above), who needs to know, what they should do.
+const EXAMPLE = {
+  "900001": [
+    ["ascent", 0, "OXY", "Hold your angle, don't chase."],
+    ["lotus", 0, "OXY", "Don't stack behind the door."],
+    ["pearl", 0, "OXY", "Look away, then swing."],
+    ["pearl", 1, "v1c", "Shoot the eye first.", "Ten rounds of A Main, shoot it before you move."],
+    ["split", 1, "Xeppaa", "Turn around and wait."],
+    ["pearl", 2, "neT", "Fall back when it lands."],
+    ["split", 4, "neT", "Count to three before you go."],
+    ["bind", 0, "mitch", "Play from the back first."],
+  ],
 };
 const WITH_VIDEO = ["2748744", "2748745", "2748746"];
 const RIVALS = ["Blue Herons", "Grey Owls", "Teal Otters", "Red Foxes", "Night Cats", "Violet Crabs"];
@@ -227,6 +240,9 @@ export function madeUpMatch(m, mi) {
   });
   const entry = { series: m.series, us: { ...US, maps: 40 - mi }, them: { id: String(m.them), name: team.name, maps: prep.teams.them.total_maps_before_cutoff, last: { series: "1", date: path.lineup.date, stage: m.last ?? m.stage } }, cutoff_utc: as_of.cutoff_utc, league: "Test League", season: 2031, stage: m.stage, maps: prep.maps.map((x) => x.map), habits: list.length };
   const files = { "match_prep.json": prep, "match_path.json": path, "reminder_candidates.json": candidates, "match_scenes.json": { schema_version: 1, kind: "match_scenes", target_series_id: m.series, series: {}, habits: scenes } };
+  const own = (map, i) => path.maps[map].habits.find((id) => id.startsWith(`${m.them}${1 + i}|`));
+  const lines = EXAMPLE[m.series]?.map(([map, i, player, text, drill = null]) => ({ habit: own(map, i), player, text, drill }));
+  if (lines) files["example_lines.json"] = { schema_version: 1, kind: "example_lines", series: m.series, lines };
   for (const f of m.without ?? []) delete files[f];
   return { entry, files };
 }
