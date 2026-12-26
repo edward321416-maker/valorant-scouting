@@ -183,11 +183,12 @@ async (page) => {
     return { out: [...new Set(out)], words, numbers, focus, links, left, video, more: [...main.querySelectorAll(".clip__row button")].some((e) => /^Next one/.test(e.textContent)), h1: main.querySelectorAll("h1").length, title: document.title };
   };
 
+  // The pictures, and with them the marks on the map, come from valorant-api.com: a page's first screen waits for them.
   const settled = (p) =>
     p.evaluate(async () => {
       await document.fonts.ready;
-      const waiting = () => [...document.images].filter((i) => !i.complete);
-      for (let i = 0; i < 100 && waiting().length; i++) await new Promise((r) => setTimeout(r, 50));
+      const waiting = () => !!document.querySelector(".spot__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
+      for (let i = 0; i < 300 && waiting(); i++) await new Promise((r) => setTimeout(r, 50));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
   const where = (p) => p.evaluate(() => window.location.search || "?");
@@ -206,8 +207,13 @@ async (page) => {
     await settled(p);
     return move;
   };
+  // A match may come without one of these files. The page goes on without it, but the browser still notes the 404.
+  const MAY_BE_MISSING = /\/(match_path|match_scenes|reminder_candidates)\.json$/;
   const listen = (p, at) => {
-    p.on("console", (m) => m.type() === "error" && bad(at(), `console: ${m.text()} ${m.location()?.url ?? ""}`));
+    p.on("console", (m) => {
+      const from = m.location()?.url ?? "";
+      if (m.type() === "error" && !(MAY_BE_MISSING.test(from) && m.text().includes("404"))) bad(at(), `console: ${m.text()} ${from}`);
+    });
     p.on("pageerror", (e) => bad(at(), `page error: ${e.message}`));
   };
 
@@ -253,6 +259,8 @@ async (page) => {
           titles.set(r.title, s.at);
           for (const l of r.links) {
             if (!l.name) bad(s.at, `a link without words: ${l.to}`);
+            // Nothing plays here: after ten seconds the video offers this way out, on a slow line before we are done.
+            if (s.kind === "clip" && l.name === "Open it on YouTube" && l.to.startsWith(`https://www.youtube.com/watch?v=${s.clips[0].video}&`)) continue;
             if (!known.has(l.to) && l.name !== "All 160 teams") bad(s.at, `"${l.name}" leads to ${l.to}`);
           }
         }
@@ -351,14 +359,15 @@ async (page) => {
     await p.waitForFunction(() => !!window.asked);
     const steps = await p.evaluate(() => window.history.length);
     const button = (name) => p.locator(".clip__row button", { hasText: name });
-    // Round the list once, back to the first one.
-    for (const c of [...film.clips.slice(1), film.clips[0]].slice(0, 40)) {
+    // Round the list once, back to the first one; of a very long list only the start.
+    const walk = [...film.clips.slice(1), film.clips[0]].slice(0, 40);
+    for (const c of walk) {
       await button("Next one").click();
       await p.waitForFunction((id) => window.location.search.endsWith(`&clip=${id}`), c.id).catch(() => bad("the video", `"Next one" shows ${film.at}&clip=${c.id} as ${p.url()}`));
       const shown = await p.evaluate(() => window.asked.shown.at(-1));
       if (shown?.videoId !== c.video || Math.abs(shown.startSeconds - c.start) > 0.11) bad("the video", `${c.id} starts at ${shown?.startSeconds} instead of ${c.start}`);
-      const round = c.id.split("-").at(-1);
-      if (!new RegExp(`round ${round}\\b`).test(await p.innerText(".clip__row p"))) bad("the video", `the line under it does not say round ${round}`);
+      const number = c.id.split("-").at(-1);
+      if (!new RegExp(`round ${number}\\b`).test(await p.innerText(".clip__row p"))) bad("the video", `the line under it does not say round ${number}`);
     }
     expect("Next one makes no steps for Back", await p.evaluate(() => window.history.length), steps);
     // It stops at its end, and "Play again" starts the same one from its beginning.
@@ -367,7 +376,8 @@ async (page) => {
     await button("Play again").click();
     await p.waitForFunction(() => window.asked.state === 1).catch(() => bad("the video", '"Play again" does nothing'));
     const again = await p.evaluate(() => window.asked.shown.at(-1));
-    if (again?.videoId !== film.clips[0].video || Math.abs(again.startSeconds - film.clips[0].start) > 0.11) bad("the video", `"Play again" starts at ${again?.startSeconds}`);
+    const last = walk.at(-1);
+    if (again?.videoId !== last.video || Math.abs(again.startSeconds - last.start) > 0.11) bad("the video", `"Play again" starts at ${again?.startSeconds}`);
     await p.keyboard.press("Escape");
     await p.waitForFunction((to) => window.location.search === to, film.of);
     await p.waitForSelector(".spot__map");
@@ -393,6 +403,7 @@ async (page) => {
     await p.waitForSelector(".clip [role=alert] a");
     const { video, start } = film.clips[0];
     expect("YouTube blocked, the way out", await p.getAttribute(".clip [role=alert] a", "href"), `https://www.youtube.com/watch?v=${video}&t=${Math.floor(start)}s`);
+    await settled(p);
     const r = await p.evaluate(look);
     for (const x of r.out) bad("YouTube blocked", x);
   });
