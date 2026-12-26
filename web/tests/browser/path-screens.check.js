@@ -1,28 +1,37 @@
-// Check of the new screens: the opponents, a match's maps, the five on a map, and the numbers behind both (run in a
-// browser, not by `npm test`: it needs the page with match data). Every screen of every match at seven window sizes. On
-// each it looks for:
+// Check of the new screens: the opponents, a match's maps, the five on a map, a player's habit with its video, and the
+// numbers behind them (run in a browser, not by `npm test`: it needs the page with match data). Every screen of every
+// match at seven window sizes. On each it looks for:
 //  - text that is cut, leaves its box or the window, or lies on other text
 //  - sideways scrolling; wider than 1000 px also any scrolling, since a screen there is as high as the window
 //  - pictures that did not load or are tiny, and console errors, "undefined" or "NaN"
-//  - too much to read at first: 60 words and 6 numbers at most (dates and names are not counted as numbers; the two
-//    "Why we say this" screens may say more)
+//  - too much to read at first: 60 words and 6 numbers at most, 7 when the time of a habit has two ("20 to 40 seconds
+//    in"); dates and names are not counted as numbers; the video and the "Why we say this" screens may say more
 //  - the focus on the screen's title, a page title of its own, and links that lead to a screen of the page
+//  - on a habit: a face, label, piece or letter that hides another, words on the left that move between the map, the
+//    video and the reasons, a video that starts at the wrong second, "Watch it happen" without a video or missing
 // Then, once each: from the opponents to the last map with the keyboard alone, Back and Forward, wrong addresses (they
-// open the closest screen above and correct the address), a match without match_path.json, a failed file and "Try again",
-// and pictures that never come.
+// open the closest screen above and correct the address), the video's buttons and Escape with a stand-in for YouTube, a
+// blocked YouTube, matches without match_path.json, reminder_candidates.json or match_scenes.json, a failed file and "Try
+// again", and pictures that never come. Nothing is loaded from YouTube.
 // Prints the problems; an empty list is a pass.
 //
 // It is a Playwright function `async (page) => ...` like teams-screens.check.js. Make matches with
 // `node tests/browser/made-up.mjs <folder outside the repo>` (or use real ones), start the page with PREP_DATA_DIR set to
-// that folder, set PATH_BASE below to its address, and run this file with Playwright's page. No data is in this file.
+// that folder (a dev server: a build has no match data), set PATH_BASE below to its address, and run this file with
+// Playwright's page. No data is in this file.
 async (page) => {
   const BASE = globalThis.PATH_BASE ?? "http://127.0.0.1:5173";
   const SIZES = [[1440, 900], [1210, 760], [390, 844], [1920, 1080], [1366, 650], [1024, 768], [820, 1180]];
-  const PAGES = 6;
+  const PAGES = 10;
   const MOST = { words: 60, numbers: 6 };
   const started = Date.now();
   const problems = [];
   const bad = (where, what) => problems.push(`${where}: ${what}`);
+
+  // YouTube stays out of it: an empty player and a script that never answers, unless a check below brings its own.
+  const YOUTUBE = /https:\/\/(www\.)?youtube\.com\//;
+  const quiet = (r) => (r.request().url().includes("iframe_api") ? r.fulfill({ contentType: "text/javascript", body: "" }) : r.fulfill({ contentType: "text/html", body: "<!doctype html><title>video</title>" }));
+  await page.context().route(YOUTUBE, quiet);
 
   // ---- every screen there is, from the files
   await page.goto(`${BASE}/path.html`);
@@ -31,21 +40,49 @@ async (page) => {
       const res = await fetch(`prep-data/${n}`);
       return res.ok ? res.json() : null;
     }, name);
+  const recordings = await page.evaluate(async () => (await import(new URL("src/prep/recordings.ts", window.location.href).href)).BUILT_IN_RECORDINGS);
+  const keyOf = (h) => [h.player.id, h.map, h.side, h.ability.key, h.area, h.window.index].join("|");
+  /** The habits with a screen of their own: in the order of match_path.json, one per player, nobody who is gone. */
+  const shownOn = (path, candidates, map) => {
+    const data = path?.maps[map];
+    const done = new Set((data?.gone ?? []).map((p) => p.id));
+    return (data?.habits ?? []).map((k) => candidates.find((c) => keyOf(c) === k)).filter((h) => h?.spot && !done.has(h.player.id) && done.add(h.player.id));
+  };
+  /** Where its videos have to start: newest game first, five seconds before the cast, three before the round. */
+  const clipsOf = (h, scenes) => {
+    const games = [...h.evidence].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).map((e) => `${e.series_id}-${e.game_number}`);
+    return (scenes?.habits[keyOf(h)] ?? [])
+      .filter((x) => recordings[x.series] && games.includes(`${x.series}-${x.game}`))
+      .sort((a, b) => games.indexOf(`${a.series}-${a.game}`) - games.indexOf(`${b.series}-${b.game}`) || a.round - b.round)
+      .map((x) => {
+        const rec = recordings[x.series];
+        const added = rec.fixes.filter((f) => f.game < x.game || (f.game === x.game && f.from_round <= x.round)).reduce((n, f) => n + f.add_s, 0);
+        return { id: `${x.series}-${x.game}-${x.round}`, video: rec.video_id, start: Math.max(0, rec.first_round_s + x.t + added - (h.window.index === 4 ? 3 : 5)) };
+      });
+  };
   const list = await get("matches.json");
   const screens = [{ at: "?", kind: "opponents" }];
   const mapsOf = new Map();
   for (const m of list) {
     const prep = await get(`${m.series}/match_prep.json`);
     const path = await get(`${m.series}/match_path.json`);
+    const candidates = (await get(`${m.series}/reminder_candidates.json`))?.candidates ?? [];
+    const scenes = await get(`${m.series}/match_scenes.json`);
     const q = `?match=${m.series}`;
     mapsOf.set(m.series, prep.maps.map((x) => x.map));
     screens.push({ at: q, kind: "maps" }, { at: `${q}&show=why`, kind: "numbers" });
     for (const { map } of prep.maps) {
       screens.push({ at: `${q}&map=${map}`, kind: "five" });
       if (path?.maps[map]?.games) screens.push({ at: `${q}&map=${map}&show=why`, kind: "numbers" });
+      for (const h of shownOn(path, candidates, map)) {
+        const at = `${q}&map=${map}&habit=${h.player.id}`;
+        const clips = clipsOf(h, scenes);
+        screens.push({ at, kind: "habit", of: at, clips, two: [1, 2].includes(h.window.index) }, { at: `${at}&show=why`, kind: "numbers", of: at, clips });
+        if (clips.length) screens.push({ at: `${at}&show=clip`, kind: "clip", of: at, clips });
+      }
     }
   }
-  const known = new Set(screens.map((s) => s.at));
+  const known = new Set(screens.flatMap((s) => [s.at, ...(s.kind === "clip" ? s.clips.map((c) => `${s.at}&clip=${c.id}`) : [])]));
 
   // ---- what every screen has to pass; runs inside the page
   const look = () => {
@@ -62,6 +99,28 @@ async (page) => {
       return range.getBoundingClientRect();
     };
     const hidden = (el) => el.closest(".sr, [popover]");
+    /** On the map of a habit: what one mark covers of another. */
+    const hiddenMarks = () => {
+      const map = app.querySelector(".spot__map");
+      if (!map) return [];
+      const all = (s) => [...map.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
+      const [[face], [foot], [place]] = [all(".mark__face"), all(".mark__foot"), all(".mark__place")];
+      if (!face || !foot || !place) return ["the player's face, foot or place is missing on the map"];
+      const [pieces, letters] = [all(".spot__piece"), all(".spot__site")];
+      /** The part of `b` that `a` covers. */
+      const part = (a, b) => (Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))) / (b.width * b.height);
+      const bad = [];
+      pieces.forEach((p, i) => {
+        if (Math.max(part(face, p), part(place, p)) > 0.2) bad.push(`the face or the place hides piece ${i + 1}`);
+        if (part(p, foot) > 0.35) bad.push(`piece ${i + 1} hides the player's foot`);
+        pieces.slice(i + 1).forEach((o) => part(p, o) > 0.65 && bad.push("two pieces on the same place"));
+      });
+      letters.forEach((l, i) => [face, place, foot, ...pieces, ...letters.slice(i + 1)].some((o) => part(o, l) > 0.06) && bad.push("a site letter is covered"));
+      if (part(place, foot) > 0.1) bad.push("the place hides the player's foot");
+      const m = map.getBoundingClientRect();
+      if (place.left < m.left - 1 || place.right > m.right + 1) bad.push("the name of the place leaves the map");
+      return bad;
+    };
     // Text that leaves its block or the window.
     const walk = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
     for (let t = walk.nextNode(); t; t = walk.nextNode()) {
@@ -74,7 +133,7 @@ async (page) => {
       if (getComputedStyle(block).textOverflow === "ellipsis" && block.scrollWidth > block.clientWidth + 1) out.push(`cut: "${short(t.textContent)}"`);
     }
     // Two pieces of text on top of each other.
-    const texts = [...app.querySelectorAll("h1, h2, p, b, time, th, td, a.btn, a.why, .map__line, .five__who, .steps__back, .crumb")].filter((e) => !hidden(e) && e.textContent.trim());
+    const texts = [...app.querySelectorAll("h1, h2, p, b, time, th, td, button, a.btn, a.why, .map__line, .five__who, .steps__back, .crumb, .games__also li, .spot__site, .rounds li > span:first-child")].filter((e) => !hidden(e) && e.textContent.trim());
     const boxes = texts.map(boxOf);
     for (let i = 0; i < texts.length; i++) {
       for (let j = i + 1; j < texts.length; j++) {
@@ -85,6 +144,16 @@ async (page) => {
         if (a.left < b.right - 2 && b.left < a.right - 2 && high > 0.3 * Math.min(a.height, b.height)) out.push(`on top of each other: "${short(texts[i].textContent)}" and "${short(texts[j].textContent)}"`);
       }
     }
+    // Round pictures and rows of squares on text, or out of the window.
+    for (const e of app.querySelectorAll(".faces a, .mark__face, .ten, .rounds__all")) {
+      const r = e.getBoundingClientRect();
+      if (r.right > W + 1 || r.left < -1 || (wide && r.bottom > H + 1)) out.push(`${e.className || "a face"} leaves the window`);
+      texts.forEach((t, i) => {
+        const b = boxes[i];
+        if (!e.contains(t) && !t.contains(e) && r.left < b.right - 1 && b.left < r.right - 1 && r.top < b.bottom - 2 && b.top < r.bottom - 2) out.push(`${e.className || "a face"} on "${short(t.textContent)}"`);
+      });
+    }
+    out.push(...hiddenMarks());
     if (document.documentElement.scrollWidth > W + 1) out.push("scrolls sideways");
     if (wide && document.documentElement.scrollHeight > H + 1) out.push("does not fit the window");
     const end = main.getBoundingClientRect().bottom;
@@ -97,14 +166,21 @@ async (page) => {
     const said = main.innerText;
     for (const w of ["undefined", "NaN", "null"]) if (new RegExp(`\\b${w}\\b`).test(said)) out.push(`says "${w}"`);
     const seen = main.cloneNode(true);
-    seen.querySelectorAll(".sr").forEach((e) => e.remove());
+    // The letters of the sites belong to the picture of the map.
+    seen.querySelectorAll(".sr, .spot__site").forEach((e) => e.remove());
     const pieces = (root) => [...root.querySelectorAll("*")].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)).join(" ");
     const words = pieces(seen).split(/\s+/).filter((x) => /[A-Za-z0-9]/.test(x)).length;
+    // Digits of a name are no numbers to read: neither inside a word ("s0m") nor in a team's name ("100 Thieves").
+    const names = [...main.querySelectorAll(".crumb li")].map((e) => e.textContent.trim());
     seen.querySelectorAll("time, [data-name]").forEach((e) => e.remove());
-    const numbers = (pieces(seen).match(/\d+/g) ?? []).length;
+    const numbers = (names.reduce((t, n) => t.replaceAll(n, " "), pieces(seen)).match(/\b\d+\b/g) ?? []).length;
     const focus = document.activeElement?.hasAttribute("data-step-heading") ?? false;
-    const links = [...app.querySelectorAll("a")].map((a) => ({ to: a.getAttribute("href"), name: a.textContent.trim() }));
-    return { out: [...new Set(out)], words, numbers, focus, links, h1: main.querySelectorAll("h1").length, title: document.title };
+    const links = [...app.querySelectorAll("a")].map((a) => ({ to: a.getAttribute("href"), name: (a.getAttribute("aria-label") ?? a.textContent).trim() }));
+    // Where the words of a habit stand, and which video it shows.
+    const left = [...main.querySelectorAll(".say__when, h1, .ten, .say__fact, .say__more, .four, .say__do, .why")].map((e) => `${e.className} ${Math.round(e.getBoundingClientRect().top)}`).join(", ");
+    const frame = main.querySelector("iframe");
+    const video = frame ? { id: new URL(frame.src).pathname.split("/").at(-1), start: Number(new URL(frame.src).searchParams.get("start")) } : null;
+    return { out: [...new Set(out)], words, numbers, focus, links, left, video, more: [...main.querySelectorAll(".clip__row button")].some((e) => /^Next one/.test(e.textContent)), h1: main.querySelectorAll("h1").length, title: document.title };
   };
 
   const settled = (p) =>
@@ -138,6 +214,7 @@ async (page) => {
   // ---- every screen at every size
   const queue = [...screens];
   const titles = new Map();
+  const places = new Map(); // of a habit's words, per address and size
   await Promise.all(
     Array.from({ length: PAGES }, async () => {
       const p = await page.context().newPage();
@@ -154,8 +231,22 @@ async (page) => {
           const r = await p.evaluate(look);
           const view = `${s.at} ${width}x${height}`;
           for (const x of r.out) bad(view, x);
-          if (s.kind !== "numbers" && (r.words > MOST.words || r.numbers > MOST.numbers)) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          if (!["numbers", "clip"].includes(s.kind) && (r.words > MOST.words || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          if (s.of) {
+            const spot = `${s.of} ${width}x${height}`;
+            if (places.has(spot) && places.get(spot) !== r.left) bad(view, `the words on the left moved: ${r.left} instead of ${places.get(spot)}`);
+            places.set(spot, r.left);
+          }
           if (width !== SIZES[0][0]) continue;
+          if (s.of) {
+            const [first] = s.clips;
+            if (r.links.some((l) => l.to === `${s.of}&show=clip`) !== (!!first && s.kind !== "clip")) bad(s.at, first ? 'no "Watch it happen"' : '"Watch it happen" without a video');
+            if (!!r.video !== (s.kind === "clip")) bad(s.at, r.video ? "a video that nobody asked for" : "no video");
+            else if (r.video && (r.video.id !== first.video || r.video.start !== Math.floor(first.start))) bad(s.at, `the video ${r.video.id} starts at ${r.video.start} instead of ${first.video} at ${Math.floor(first.start)}`);
+            if (s.kind === "clip" && r.more !== s.clips.length > 1) bad(s.at, `${s.clips.length} videos, "Next one" ${r.more ? "" : "not "}there`);
+            const rounds = r.links.filter((l) => l.to.includes("&clip=")).map((l) => l.to.split("&clip=")[1]);
+            for (const id of rounds) if (!s.clips.some((c) => c.id === id)) bad(s.at, `a round leads to a video that does not exist: ${id}`);
+          }
           if (moved && !r.focus) bad(s.at, "the focus is not on the title");
           if (r.h1 !== 1) bad(s.at, `${r.h1} titles`);
           if (!/Opponent Scout$/.test(r.title) || titles.has(r.title)) bad(s.at, `page title "${r.title}" ${titles.has(r.title) ? `is also that of ${titles.get(r.title)}` : ""}`);
@@ -170,8 +261,10 @@ async (page) => {
     }),
   );
 
-  // ---- once each
-  const once = async (name, run) => {
+  // ---- once each, at the same time: every one has a page of its own
+  const singles = [];
+  const once = (name, run) => singles.push(alone(name, run));
+  const alone = async (name, run) => {
     const p = await page.context().newPage();
     p.setDefaultTimeout(8000);
     await p.setViewportSize({ width: 1440, height: 900 });
@@ -200,7 +293,7 @@ async (page) => {
   const first = list[0].series;
   const some = mapsOf.get(first)[0];
 
-  await once("keyboard", async (p) => {
+  once("keyboard", async (p) => {
     await p.goto(`${BASE}/path.html`);
     await p.waitForSelector("main h1");
     await press(p, "a.next");
@@ -231,8 +324,106 @@ async (page) => {
     await p.waitForFunction((t) => document.querySelector("main h1")?.textContent === t, last, { timeout: 5000 });
   });
 
-  await once("wrong addresses", async (p) => {
+  // The habit with the most videos; every made-up and every real list has one with several.
+  const film = screens.filter((s) => s.kind === "clip").sort((a, b) => b.clips.length - a.clips.length)[0];
+  if (!film || film.clips.length < 2) bad("videos", "no habit with two videos to try");
+  // Stands in for YouTube's script: it plays at once and notes what it was asked to show.
+  const PLAYER = `
+    window.asked = { shown: [], now: 0, state: 1 };
+    window.YT = { Player: function (frame, { events }) {
+      const a = window.asked;
+      a.now = Number(new URL(frame.src).searchParams.get("start"));
+      this.loadVideoById = (v) => { a.shown.push(v); a.now = v.startSeconds; a.state = 1; };
+      this.getCurrentTime = () => a.now;
+      this.getPlayerState = () => a.state;
+      this.pauseVideo = () => { a.state = 2; };
+      this.playVideo = this.seekTo = this.destroy = () => {};
+      setTimeout(() => events.onReady({ target: this }));
+    } };
+    window.onYouTubeIframeAPIReady();`;
+
+  once("the video", async (p) => {
+    await p.route(/youtube\.com\/iframe_api/, (r) => r.fulfill({ contentType: "text/javascript", body: PLAYER }));
+    await p.goto(`${BASE}/path.html${film.of}`);
+    await p.waitForSelector("main h1");
+    await press(p, ".say__do a");
+    expect("the video, its address", await where(p), film.at);
+    await p.waitForFunction(() => !!window.asked);
+    const steps = await p.evaluate(() => window.history.length);
+    const button = (name) => p.locator(".clip__row button", { hasText: name });
+    // Round the list once, back to the first one.
+    for (const c of [...film.clips.slice(1), film.clips[0]].slice(0, 40)) {
+      await button("Next one").click();
+      await p.waitForFunction((id) => window.location.search.endsWith(`&clip=${id}`), c.id).catch(() => bad("the video", `"Next one" shows ${film.at}&clip=${c.id} as ${p.url()}`));
+      const shown = await p.evaluate(() => window.asked.shown.at(-1));
+      if (shown?.videoId !== c.video || Math.abs(shown.startSeconds - c.start) > 0.11) bad("the video", `${c.id} starts at ${shown?.startSeconds} instead of ${c.start}`);
+      const round = c.id.split("-").at(-1);
+      if (!new RegExp(`round ${round}\\b`).test(await p.innerText(".clip__row p"))) bad("the video", `the line under it does not say round ${round}`);
+    }
+    expect("Next one makes no steps for Back", await p.evaluate(() => window.history.length), steps);
+    // It stops at its end, and "Play again" starts the same one from its beginning.
+    await p.evaluate(() => (window.asked.now += 13.2));
+    await p.waitForFunction(() => window.asked.state === 2).catch(() => bad("the video", "it does not stop after 13 seconds"));
+    await button("Play again").click();
+    await p.waitForFunction(() => window.asked.state === 1).catch(() => bad("the video", '"Play again" does nothing'));
+    const again = await p.evaluate(() => window.asked.shown.at(-1));
+    if (again?.videoId !== film.clips[0].video || Math.abs(again.startSeconds - film.clips[0].start) > 0.11) bad("the video", `"Play again" starts at ${again?.startSeconds}`);
+    await p.keyboard.press("Escape");
+    await p.waitForFunction((to) => window.location.search === to, film.of);
+    await p.waitForSelector(".spot__map");
+    if (!(await p.evaluate(() => document.activeElement?.hasAttribute("data-step-heading")))) bad("Escape", "the focus is not on the title");
+    await p.goBack();
+    await p.waitForSelector("iframe");
+  });
+
+  once("a round from the reasons", async (p) => {
+    await p.goto(`${BASE}/path.html${film.of}&show=why`);
+    await p.waitForSelector(".rounds a");
+    const to = await p.getAttribute(".rounds a:last-of-type", "href");
+    await p.click(`.rounds a[href="${to}"]`);
+    await p.waitForSelector("iframe");
+    expect("a round from the reasons", await where(p), to);
+    const c = film.clips.find((x) => to.endsWith(`&clip=${x.id}`));
+    expect("a round from the reasons, its start", await p.evaluate(() => new URL(document.querySelector("iframe").src).searchParams.get("start")), String(Math.floor(c.start)));
+  });
+
+  once("YouTube blocked", async (p) => {
+    await p.route(/youtube\.com\/iframe_api/, (r) => r.abort());
+    await p.goto(`${BASE}/path.html${film.at}`);
+    await p.waitForSelector(".clip [role=alert] a");
+    const { video, start } = film.clips[0];
+    expect("YouTube blocked, the way out", await p.getAttribute(".clip [role=alert] a", "href"), `https://www.youtube.com/watch?v=${video}&t=${Math.floor(start)}s`);
+    const r = await p.evaluate(look);
+    for (const x of r.out) bad("YouTube blocked", x);
+  });
+
+  once("no match_scenes.json", async (p) => {
+    await p.route("**/match_scenes.json", (r) => r.fulfill({ status: 404, body: "not found" }));
+    await p.goto(`${BASE}/path.html${film.at}`);
+    await p.waitForSelector(".spot__map");
+    expect("no match_scenes.json", await where(p), film.of);
+    if (await p.$(".say__do, iframe")) bad("no match_scenes.json", "still something to watch");
+    await p.click("a.why");
+    await p.waitForSelector(".rounds");
+    if (await p.$(".rounds a")) bad("no match_scenes.json", "a round still leads to a video");
+  });
+
+  once("no reminder_candidates.json", async (p) => {
+    await p.route("**/reminder_candidates.json", (r) => r.fulfill({ status: 404, body: "not found" }));
+    await p.goto(`${BASE}/path.html${film.of}`);
+    await p.waitForSelector(".five");
+    expect("no reminder_candidates.json", await where(p), film.of.split("&habit=")[0]);
+    if (await p.$(".faces, .five a")) bad("no reminder_candidates.json", "a player still leads to a habit");
+  });
+
+  once("wrong addresses", async (p) => {
     for (const [from, to] of [
+      [`${film.of.split("&habit=")[0]}&habit=1`, film.of.split("&habit=")[0]],
+      [`${film.of.split("&habit=")[0]}&habit=1&show=why`, film.of.split("&habit=")[0]],
+      [`${film.of}&show=other`, film.of],
+      [`${film.of}&clip=${film.clips[0].id}`, film.of],
+      [`${film.at}&clip=1-1-1`, film.at],
+      [`?match=${film.of.split(/[=&]/)[1]}&habit=1`, `?match=${film.of.split(/[=&]/)[1]}`],
       ["?match=1", "?"],
       ["?match=nrg", "?"],
       ["?map=lotus", "?"],
@@ -248,7 +439,7 @@ async (page) => {
     }
   });
 
-  await once("no match_path.json", async (p) => {
+  once("no match_path.json", async (p) => {
     await p.route("**/match_path.json", (r) => r.fulfill({ status: 404, body: "not found" }));
     await p.goto(`${BASE}/path.html?match=${first}`);
     await p.waitForSelector("main h1");
@@ -261,7 +452,7 @@ async (page) => {
     if (!(await p.$(".steps a.btn"))) bad("no match_path.json", "no next map");
   });
 
-  await once("a failed file", async (p) => {
+  once("a failed file", async (p) => {
     await p.route("**/match_prep.json", (r) => r.fulfill({ status: 500, body: "" }));
     await p.goto(`${BASE}/path.html?match=${first}`);
     await p.waitForSelector("[role=alert] h1");
@@ -271,11 +462,11 @@ async (page) => {
     await p.waitForSelector(".screen--maps h1");
   });
 
-  await once("no pictures", async (p) => {
+  once("no pictures", async (p) => {
     let crash = "";
     p.on("pageerror", (e) => (crash = e.message));
     await p.route("**/*valorant-api.com/**", (r) => r.abort());
-    for (const at of ["?", `?match=${first}`, `?match=${first}&map=${some}`]) {
+    for (const at of ["?", `?match=${first}`, `?match=${first}&map=${some}`, film.of]) {
       await p.goto(`${BASE}/path.html${at}`);
       await p.waitForSelector("main h1");
       await p.waitForTimeout(300);
@@ -285,5 +476,6 @@ async (page) => {
     if (crash) bad("no pictures", crash);
   });
 
+  await Promise.all(singles);
   return { problems, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
 };
