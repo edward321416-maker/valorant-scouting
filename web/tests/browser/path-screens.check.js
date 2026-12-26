@@ -69,20 +69,26 @@ async (page) => {
   const mapsOf = new Map();
   const exampleMatch = { series: null, firstHabit: null };
   const fourHabitMap = { series: null, map: null, habits: [] };
+  const afterInfo = []; // per-match summary for the once checks (no after.ts)
+  const isInt = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
   for (const m of list) {
     const prep = await get(`${m.series}/match_prep.json`);
     const path = await get(`${m.series}/match_path.json`);
     const candidates = (await get(`${m.series}/reminder_candidates.json`))?.candidates ?? [];
     const scenes = await get(`${m.series}/match_scenes.json`);
     const rawExample = await get(`${m.series}/example_lines.json`);
+    const rawOutcome = await get(`${m.series}/match_outcome.json`);
+    const rawRemOut = await get(`${m.series}/reminder_outcome.json`);
     const q = `?match=${m.series}`;
     mapsOf.set(m.series, prep.maps.map((x) => x.map));
     screens.push({ at: q, kind: "maps" }, { at: `${q}&show=why`, kind: "numbers" });
     let matchHasHabit = false;
+    const shownAll = [];
     for (const { map } of prep.maps) {
       screens.push({ at: `${q}&map=${map}`, kind: "five" });
       if (path?.maps[map]?.games) screens.push({ at: `${q}&map=${map}&show=why`, kind: "numbers" });
       const shown = shownOn(path, candidates, map);
+      shownAll.push(...shown);
       if (shown.length >= 4 && !fourHabitMap.series) {
         fourHabitMap.series = m.series;
         fourHabitMap.map = map;
@@ -119,6 +125,98 @@ async (page) => {
       screens.push({ at: `${q}&view=sheet`, kind: "sheet", example: examplePlayers.length > 0 });
       for (const p of examplePlayers) screens.push({ at: `${q}&view=sheet&player=${p}`, kind: "player" });
     }
+    // After-the-match screens, computed directly from the JSON files without importing after.ts.
+    const played =
+      rawOutcome && rawOutcome.target_series_id === m.series && Array.isArray(rawOutcome.maps)
+        ? rawOutcome.maps.flatMap((x) => {
+            if (!x || typeof x.map !== "string" || !x.map || !isInt(x.team1_score) || !isInt(x.team2_score)) return [];
+            if (x.team1_id !== m.us.id && x.team2_id !== m.us.id) return [];
+            const firstTeam = x.team1_id === m.us.id;
+            return [{ map: x.map.toLowerCase(), us: firstTeam ? x.team1_score : x.team2_score, them: firstTeam ? x.team2_score : x.team1_score }];
+          })
+        : [];
+    let hasAfterHabits = false;
+    let hasAfterMaps = false;
+    if (played.length) {
+      const remRows = new Map();
+      if (rawRemOut && rawRemOut.target === m.series && Array.isArray(rawRemOut.rows)) {
+        for (const row of rawRemOut.rows) {
+          if (!row || row.list !== "candidates" || !row.player || !row.ability || !row.window) continue;
+          const res = row.result;
+          let parsed = null;
+          if ((res === "appeared" || res === "did not appear") && isInt(row.new_rounds) && isInt(row.new_eligible)) {
+            parsed = { is: row.in_25pct === true ? "back" : "not", rounds: row.new_rounds, of: row.new_eligible };
+          } else if (res === "map not played") {
+            parsed = { is: "map" };
+          } else if (typeof res === "string" && res.startsWith("no chance")) {
+            parsed = { is: /\d/.test(res) ? "short" : "agent" };
+          }
+          if (parsed) remRows.set(keyOf(row), parsed);
+        }
+      }
+      const judged = shownAll.flatMap((h) => {
+        const result = remRows.get(keyOf(h));
+        return result ? [{ habit: h, result }] : [];
+      });
+      if (judged.length) {
+        hasAfterHabits = true;
+        const had = judged.filter((x) => x.result.is === "back" || x.result.is === "not");
+        const onPics = had.length ? had : judged;
+        const picMaps = [...new Set(onPics.map((x) => x.habit.map))].slice(0, 3);
+        const byMap = Object.fromEntries(
+          picMaps.map((mp) => {
+            const ms = onPics.filter((x) => x.habit.map === mp);
+            return [
+              mp,
+              {
+                checks: ms.filter((x) => x.result.is === "back").map((x) => x.habit.player.name).sort(),
+                crosses: ms.filter((x) => x.result.is === "not").map((x) => x.habit.player.name).sort(),
+              },
+            ];
+          }),
+        );
+        const byRow = Object.fromEntries(
+          judged.map(({ habit: h, result: r }) => [
+            `${q}&map=${h.map}&habit=${h.player.id}`,
+            {
+              before: `${h.rounds_seen} of ${h.eligible_rounds} rounds`,
+              after: r.is === "back" || r.is === "not" ? `${r.rounds} of ${r.of} rounds` : { map: "not played", agent: "another agent", short: "too few rounds" }[r.is],
+              sign: r.is === "back" ? "back" : r.is === "not" ? "not" : null,
+            },
+          ]),
+        );
+        screens.push(
+          { at: `${q}&view=after`, kind: "after", afterPics: byMap },
+          { at: `${q}&view=after&show=why`, kind: "numbers", afterRows: { count: judged.length, rows: byRow } },
+        );
+      }
+      // Advice maps from prep.orders (ban, pick, practice), without after.ts.
+      if (prep.pool?.status === "known") {
+        const allNames = prep.maps.map((x) => x.map);
+        const used = new Set();
+        const take = (arr) => (arr ?? []).map((x) => x.map).filter((mp) => allNames.includes(mp) && !used.has(mp) && used.add(mp));
+        const pick = take(prep.orders?.pick_order);
+        const practice = take(prep.orders?.practice_order);
+        const ban = take(prep.orders?.ban_order);
+        if (pick.length || practice.length || ban.length) {
+          hasAfterMaps = true;
+          const playedOn = (arr) => played.filter((x) => arr.includes(x.map));
+          const listKey = [ban, pick, practice].find((arr) => playedOn(arr).length > 0);
+          let expectedScore = null;
+          if (listKey) {
+            const top = [...playedOn(listKey)].sort((a, b) => Math.abs(b.us - b.them) - Math.abs(a.us - a.them))[0];
+            expectedScore = `${top.us}–${top.them}`;
+          }
+          screens.push(
+            { at: `${q}&view=after-maps`, kind: "after-maps", afterScore: expectedScore },
+            { at: `${q}&view=after-maps&show=why`, kind: "numbers" },
+          );
+        }
+      }
+    }
+    const sampleMap = prep.maps.find((x) => path?.maps[x.map]?.games > 0 && shownOn(path, candidates, x.map).length > 0)?.map ?? null;
+    const sampleHabit = sampleMap ? shownOn(path, candidates, sampleMap)[0].player.id : null;
+    afterInfo.push({ series: m.series, hasOutcome: played.length > 0, hasHabits: hasAfterHabits, hasMaps: hasAfterMaps, hasSheet: matchHasHabit, sampleMap, sampleHabit });
   }
   const known = new Set(
     screens.flatMap((s) => [
@@ -167,16 +265,68 @@ async (page) => {
       if (place.left < m.left - 1 || place.right > m.right + 1) bad.push("the name of the place leaves the map");
       return bad;
     };
+    /** On the maps after the match (.whole .spot__map): no mark part covers >6% of another's or of a site letter, no name leaves the window, faces >= 24 px, names >= 11 px. */
+    const hiddenAfterMarks = () => {
+      const maps = [...app.querySelectorAll(".whole .spot__map")];
+      if (!maps.length) return [];
+      const part = (a, b) =>
+        b.width > 0 && b.height > 0
+          ? (Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))) / (b.width * b.height)
+          : 0;
+      const bad = [];
+      for (const map of maps) {
+        const letters = [...map.querySelectorAll(".spot__site")].map((e) => e.getBoundingClientRect());
+        const players = [...map.querySelectorAll(".mark")].map((m) => {
+          const faceEl = m.querySelector(".mark__face");
+          const signEl = m.querySelector(".mark__sign");
+          const nameEl = m.querySelector(".mark__place");
+          const footEl = m.querySelector(".mark__foot");
+          const face = faceEl?.getBoundingClientRect();
+          const sign = signEl?.getBoundingClientRect();
+          const name = nameEl?.getBoundingClientRect();
+          const foot = footEl?.getBoundingClientRect();
+          if (!face || !name || !foot) {
+            bad.push("a player's face, name or foot is missing on the after-match map");
+            return [];
+          }
+          if (face.width < 24) bad.push(`after-match face narrower than 24 px (${face.width.toFixed(1)} px)`);
+          const fs = parseFloat(getComputedStyle(nameEl).fontSize);
+          if (fs < 11) bad.push(`after-match name font-size smaller than 11 px (${fs.toFixed(1)} px)`);
+          if (name.left < -1 || name.right > W + 1) bad.push(`after-match name leaves the window: "${short(nameEl.textContent)}"`);
+          return [face, ...(sign ? [sign] : []), name, foot];
+        });
+        for (let i = 0; i < players.length; i++) {
+          for (const a of players[i]) {
+            for (const l of letters) {
+              if (part(a, l) > 0.06) bad.push("an after-match mark covers a site letter");
+            }
+            for (let j = i + 1; j < players.length; j++) {
+              for (const b of players[j]) {
+                if (part(a, b) > 0.06 || part(b, a) > 0.06) bad.push("two after-match players cover each other");
+              }
+            }
+          }
+        }
+      }
+      return bad;
+    };
     /** The island of a model fills its place on the screen; only the air and the shadow around it may lie outside. */
     const islandOut = () => {
-      const map = app.querySelector(".spot--model .spot__map");
-      if (!map) return [];
-      const [l, t, r, b] = ["--l", "--t", "--r", "--b"].map((v) => Number(getComputedStyle(map).getPropertyValue(v)));
-      if (!(r > l && b > t)) return ["the model does not say where its island is"];
-      const m = map.getBoundingClientRect();
-      const place = map.parentElement.getBoundingClientRect();
-      const sideways = m.left + l * m.width < Math.max(0, place.left) - 1 || m.left + r * m.width > Math.min(W, place.right) + 1;
-      return sideways || m.top + t * m.height < place.top - 1 || m.top + b * m.height > place.bottom + 1 ? ["the model leaves its place"] : [];
+      const maps = [...app.querySelectorAll(".spot--model .spot__map")];
+      if (!maps.length) return [];
+      const bad = [];
+      for (const map of maps) {
+        const [l, t, r, b] = ["--l", "--t", "--r", "--b"].map((v) => Number(getComputedStyle(map).getPropertyValue(v)));
+        if (!(r > l && b > t)) {
+          bad.push("the model does not say where its island is");
+          continue;
+        }
+        const m = map.getBoundingClientRect();
+        const place = map.parentElement.getBoundingClientRect();
+        const sideways = m.left + l * m.width < Math.max(0, place.left) - 1 || m.left + r * m.width > Math.min(W, place.right) + 1;
+        if (sideways || m.top + t * m.height < place.top - 1 || m.top + b * m.height > place.bottom + 1) bad.push("the model leaves its place");
+      }
+      return bad;
     };
     // Text that leaves its block or the window.
     const walk = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
@@ -210,7 +360,7 @@ async (page) => {
         if (!e.contains(t) && !t.contains(e) && r.left < b.right - 1 && b.left < r.right - 1 && r.top < b.bottom - 2 && b.top < r.bottom - 2) out.push(`${e.className || "a face"} on "${short(t.textContent)}"`);
       });
     }
-    out.push(...hiddenMarks(), ...islandOut());
+    out.push(...hiddenMarks(), ...hiddenAfterMarks(), ...islandOut());
     if (document.documentElement.scrollWidth > W + 1) out.push("scrolls sideways");
     if (one && document.documentElement.scrollHeight > H + 1) out.push("does not fit the window");
     const end = main.getBoundingClientRect().bottom;
@@ -247,7 +397,7 @@ async (page) => {
   const settled = (p) =>
     p.evaluate(async () => {
       await document.fonts.ready;
-      const waiting = () => !!document.querySelector(".screen--habit .spot__map:not(:has(.mark)), .cut__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
+      const waiting = () => !!document.querySelector(".screen--habit .spot__map:not(:has(.mark)), .whole .spot__map:not(:has(.mark)), .cut__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
       for (let i = 0; i < 300 && waiting(); i++) await new Promise((r) => setTimeout(r, 50));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
@@ -255,18 +405,54 @@ async (page) => {
   /** A map with a model has to show it, on every screen with maps, and everybody on it stands on floor that can be seen. */
   const onModel = (p) =>
     p.evaluate(async () => {
-      const { hasModel, modelOf } = await import(new URL("src/path/models.ts", window.location.href).href);
+      const { FLAT, hasModel, modelOf } = await import(new URL("src/path/models.ts", window.location.href).href);
+      const { LARGER } = await import(new URL("src/path/marks.ts", window.location.href).href);
       const flat = "the flat map although there is a model";
       const shelf = [...document.querySelectorAll("a.map")];
       if (shelf.length) return shelf.filter((a) => hasModel(new URL(a.href).searchParams.get("map")) === !!a.querySelector(".map__pic--flat")).map((a) => `${flat}, or the other way round: ${a.textContent}`);
+      const hair = [-0.02, 0, 0.02];
+      const checkFloor = (map, ground) => {
+        const stands = (e) => hair.some((dx) => hair.some((dy) => ground.isFloor({ x: parseFloat(e.style.left) + dx, y: parseFloat(e.style.top) * ground.tall + dy })));
+        return [...map.querySelectorAll(".mark, .spot__piece")].filter((e) => !stands(e)).map((e) => `${e.matches(".mark") ? "the player" : "a piece"} does not stand on floor that can be seen`);
+      };
+      // After-the-match habits: up to three maps in .whole, each drawn with LARGER * ground.k.
+      const wholes = [...document.querySelectorAll(".whole")];
+      if (wholes.length) {
+        const bad = [];
+        for (const li of wholes) {
+          const mapEl = li.querySelector(".spot__map");
+          const pic = mapEl?.querySelector("img.spot__pic");
+          const fromSrc = pic?.getAttribute("src")?.match(/\/models\/([^/.]+)\.webp$/)?.[1] ?? null;
+          const fromHead = li.querySelector("h2")?.childNodes[0]?.textContent?.trim().toLowerCase() ?? "";
+          const name = fromSrc ?? fromHead;
+          const ground = modelOf(name);
+          if (ground) {
+            if (!li.querySelector(".spot--model .spot__map")) bad.push(`${flat}: ${name}`);
+            else bad.push(...checkFloor(mapEl, ground));
+          }
+          if (mapEl) {
+            const wantK = Math.round((ground ?? FLAT).k * LARGER * 1000) / 1000;
+            const gotK = parseFloat(getComputedStyle(mapEl).getPropertyValue("--k"));
+            if (!Number.isFinite(gotK) || Math.abs(gotK - wantK) > 0.002) bad.push(`wrong --k on ${name}: ${gotK} instead of ${wantK}`);
+          }
+        }
+        return bad;
+      }
+      // After-the-match maps screen: one bare map (.spot--model .spot__map or .alone).
+      if (document.querySelector(".screen--after .split")) {
+        const pic = document.querySelector(".screen--after .spot__pic");
+        const fromSrc = pic?.getAttribute("src")?.match(/\/models\/([^/.]+)\.webp$/)?.[1] ?? null;
+        const alone = document.querySelector(".screen--after .alone img");
+        const fromAlt = alone?.getAttribute("alt")?.replace(/ from above$/i, "").trim().toLowerCase() ?? null;
+        const name = fromSrc ?? fromAlt;
+        if (name && hasModel(name) && !document.querySelector(".screen--after .spot--model .spot__map")) return [`${flat}: ${name}`];
+        return [];
+      }
       const ground = modelOf(new URLSearchParams(window.location.search).get("map"));
       if (!ground || document.querySelector(".five, .sheet, .clip")) return [];
       const map = document.querySelector(".spot--model .spot__map");
       if (!map) return [flat];
-      // The page rounds to two decimals: look a hair around the point.
-      const hair = [-0.02, 0, 0.02];
-      const stands = (e) => hair.some((dx) => hair.some((dy) => ground.isFloor({ x: parseFloat(e.style.left) + dx, y: parseFloat(e.style.top) * ground.tall + dy })));
-      return [...map.querySelectorAll(".mark, .spot__piece")].filter((e) => !stands(e)).map((e) => `${e.matches(".mark") ? "the player" : "a piece"} does not stand on floor that can be seen`);
+      return checkFloor(map, ground);
     });
   // Another screen of the same page, as Back or Forward would open it: one page load for many screens. Every screen has
   // a page title of its own, so a new one says that the screen has changed. False: the page was there already.
@@ -284,7 +470,7 @@ async (page) => {
     return move;
   };
   // A match may come without one of these files. The page goes on without it, but the browser still notes the 404.
-  const MAY_BE_MISSING = /\/(match_path|match_scenes|reminder_candidates|example_lines)\.json$/;
+  const MAY_BE_MISSING = /\/(match_path|match_scenes|reminder_candidates|example_lines|match_outcome|reminder_outcome)\.json$/;
   const listen = (p, at) => {
     p.on("console", (m) => {
       const from = m.location()?.url ?? "";
@@ -314,10 +500,10 @@ async (page) => {
           const r = await p.evaluate(look);
           const view = `${s.at} ${width}x${height}`;
           for (const x of r.out) bad(view, x);
-          if (s.kind === "habit" && (r.words > 64 || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          if ((s.kind === "habit" || s.kind === "after") && (r.words > 64 || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
           else if (s.kind === "tell" && r.words > 80) bad(view, `${r.words} words on form`);
           else if (s.kind === "sheet" && s.example && r.words > 110) bad(view, `${r.words} words on example sheet`);
-          else if (!["numbers", "clip", "habit", "tell", "sheet", "player"].includes(s.kind) && (r.words > MOST.words || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          else if (!["numbers", "clip", "habit", "after", "tell", "sheet", "player"].includes(s.kind) && (r.words > MOST.words || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
           if (s.of && s.kind !== "tell") {
             const spot = `${s.of} ${width}x${height}`;
             if (places.has(spot) && places.get(spot) !== r.left) bad(view, `the words on the left moved: ${r.left} instead of ${places.get(spot)}`);
@@ -340,6 +526,53 @@ async (page) => {
           }
           if (width !== SIZES[0][0]) continue;
           for (const x of await onModel(p)) bad(s.at, x);
+          if (s.afterPics) {
+            const got = await p.evaluate(() =>
+              Object.fromEntries(
+                [...document.querySelectorAll(".whole")]
+                  .map((li) => {
+                    const mp = li.querySelector("h2").childNodes[0].textContent.trim().toLowerCase();
+                    const checks = [...li.querySelectorAll(".mark:has(.sign:not(.sign--no)) .mark__place")].map((e) => e.textContent.trim()).sort();
+                    const crosses = [...li.querySelectorAll(".mark:has(.sign--no) .mark__place")].map((e) => e.textContent.trim()).sort();
+                    return [mp, { checks, crosses }];
+                  })
+                  .sort(([a], [b]) => a.localeCompare(b)),
+              ),
+            );
+            const want = Object.fromEntries(Object.entries(s.afterPics).sort(([a], [b]) => a.localeCompare(b)));
+            if (JSON.stringify(got) !== JSON.stringify(want)) bad(s.at, `after-match marks differ: ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`);
+          }
+          if (s.afterRows) {
+            const got = await p.evaluate(() => {
+              const items = [...document.querySelectorAll(".again ol li")];
+              const rows = Object.fromEntries(
+                items.map((li) => {
+                  const href = li.querySelector("a")?.getAttribute("href") ?? "";
+                  const bs = [...li.querySelectorAll("b")].map((b) => {
+                    const clone = b.cloneNode(true);
+                    clone.querySelectorAll(".sr").forEach((e) => e.remove());
+                    return clone.textContent.trim();
+                  });
+                  const signEl = li.querySelector(".sign");
+                  const sign = !signEl ? null : signEl.classList.contains("sign--no") ? "not" : "back";
+                  return [href, { before: bs[0] ?? "", after: bs[1] ?? "", sign }];
+                }),
+              );
+              return { count: items.length, rows };
+            });
+            if (got.count !== s.afterRows.count) bad(s.at, `${got.count} habit rows instead of ${s.afterRows.count}`);
+            for (const [href, want] of Object.entries(s.afterRows.rows)) {
+              const row = got.rows[href];
+              if (!row) bad(s.at, `missing row for ${href}`);
+              else if (row.before !== want.before || row.after !== want.after || row.sign !== want.sign) {
+                bad(s.at, `row ${href} says ${JSON.stringify(row)} instead of ${JSON.stringify(want)}`);
+              }
+            }
+          }
+          if ("afterScore" in s) {
+            const gotScore = await p.evaluate(() => document.querySelector(".score")?.textContent.trim() ?? null);
+            if (gotScore !== s.afterScore) bad(s.at, `after-maps score "${gotScore}" instead of "${s.afterScore}"`);
+          }
           if (s.of && s.kind !== "tell") {
             const [first] = s.clips;
             if (r.links.some((l) => l.to === `${s.of}&show=clip`) !== (!!first && s.kind !== "clip")) bad(s.at, first ? 'no "Watch it happen"' : '"Watch it happen" without a video');
@@ -944,6 +1177,129 @@ async (page) => {
     expect("second card video start", await p.evaluate(() => new URL(document.querySelector(".do iframe").src).searchParams.get("start")), String(wantStarts[1]));
     expect("first card back to Watch it happen", (await btns.nth(0).innerText()).trim(), "Watch it happen");
   });
+
+  // ---- step 6 after-the-match checks
+  const afterBoth = afterInfo.find((x) => x.hasHabits && x.hasMaps && x.hasSheet);
+  const afterMapsOnly = afterInfo.find((x) => !x.hasHabits && x.hasMaps);
+  const afterNone = afterInfo.find((x) => !x.hasOutcome);
+
+  if (afterBoth) {
+    const s = afterBoth.series;
+    once("after-match keyboard and back three times", async (p) => {
+      await p.goto(`${BASE}/path.html?match=${s}`);
+      await p.waitForSelector('a.door[href*="view=after"]');
+      await press(p, 'a.door[href*="view=after"]');
+      expect("keyboard, Did it come true?", await where(p), `?match=${s}&view=after`);
+      await press(p, ".steps a.btn");
+      expect("keyboard, And the maps?", await where(p), `?match=${s}&view=after-maps`);
+      await press(p, ".steps a.btn");
+      expect("keyboard, Next opponent", await where(p), "?");
+      await p.goBack();
+      await p.goBack();
+      await p.goBack();
+      await p.waitForFunction((to) => (window.location.search || "?") === to, `?match=${s}`, { timeout: 5000 });
+      expect("Back three times returns to maps", await where(p), `?match=${s}`);
+    });
+
+    once("after-match numbers row opens habit and Back returns", async (p) => {
+      const whyAt = `?match=${s}&view=after&show=why`;
+      await p.goto(`${BASE}/path.html${whyAt}`);
+      await p.waitForSelector(".again ol li a");
+      const to = await p.getAttribute(".again ol li a", "href");
+      await p.click(`.again ol li a[href="${to}"]`);
+      await p.waitForSelector(".screen--habit .spot__map");
+      expect("numbers row opened habit", await where(p), to);
+      await p.goBack();
+      await p.waitForSelector(".again");
+      expect("Back returns to numbers", await where(p), whyAt);
+    });
+
+    once("after-match addresses", async (p) => {
+      const checks = [[`?match=${s}&view=after&map=${afterBoth.sampleMap ?? some}&show=clip`, `?match=${s}&view=after`]];
+      if (afterMapsOnly) checks.push([`?match=${afterMapsOnly.series}&view=after`, `?match=${afterMapsOnly.series}&view=after-maps`]);
+      else skipped.push("view=after without habit results: no such match here");
+      if (afterNone) checks.push([`?match=${afterNone.series}&view=after-maps&show=why`, `?match=${afterNone.series}`]);
+      else skipped.push("view=after-maps&show=why without outcome files: no such match here");
+      for (const [from, to] of checks) {
+        await p.goto(`${BASE}/path.html${from}`);
+        await p.waitForSelector("main h1");
+        await p.waitForFunction((t) => (window.location.search || "?") === t, to, { timeout: 3000 }).catch(() => {});
+        expect(`after address ${from}`, await where(p), to);
+      }
+    });
+
+    onceFresh("without match_outcome.json", async (p) => {
+      await p.route("**/match_outcome.json", (r) => r.fulfill({ status: 404, body: "not found" }));
+      await p.goto(`${BASE}/path.html?match=${s}`);
+      await p.waitForSelector("main h1");
+      if (await p.$('a.door[href*="view=after"]')) bad("no match_outcome.json", "door still shown on maps");
+      await p.goto(`${BASE}/path.html?match=${s}&view=sheet`);
+      await p.waitForSelector(".paper");
+      if (await p.$('.steps a.btn[href*="view=after"]')) bad("no match_outcome.json", "next step still shown on sheet");
+      await p.goto(`${BASE}/path.html?match=${s}&view=after`);
+      await p.waitForSelector(".screen--maps h1");
+      expect("no match_outcome.json, view=after settles to maps", await where(p), `?match=${s}`);
+    });
+
+    onceFresh("without reminder_outcome.json", async (p) => {
+      await p.route("**/reminder_outcome.json", (r) => r.fulfill({ status: 404, body: "not found" }));
+      await p.goto(`${BASE}/path.html?match=${s}`);
+      await p.waitForSelector('a.door[href*="view=after"]');
+      expect("no reminder_outcome.json, door leads to after-maps", await p.getAttribute('a.door[href*="view=after"]', "href"), `?match=${s}&view=after-maps`);
+      await p.goto(`${BASE}/path.html?match=${s}&view=after`);
+      await p.waitForSelector(".screen--after .split");
+      expect("no reminder_outcome.json, view=after settles to after-maps", await where(p), `?match=${s}&view=after-maps`);
+      expect("no reminder_outcome.json, back goes to Maps", await p.getAttribute(".steps__back", "href"), `?match=${s}`);
+    });
+  } else {
+    skipped.push("after-match interactive checks: no match here has both habit results and map advice");
+  }
+
+  const prepMatches = afterInfo.filter((x) => x.hasHabits && x.hasMaps && x.hasSheet && x.sampleMap && x.sampleHabit).slice(0, 3);
+  if (prepMatches.length) {
+    onceFresh("how the match went never reaches the preparation", async (p, ctx) => {
+      const ctxWithout = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+      await ctxWithout.route(YOUTUBE, quiet);
+      await ctxWithout.route(/\/(match_outcome|reminder_outcome)\.json$/, (r) => r.fulfill({ status: 404, body: "not found" }));
+      const q = await ctxWithout.newPage();
+      q.setDefaultTimeout(8000);
+      const snap = async (tab, at, stripDoor, stripNext) => {
+        await tab.goto(`${BASE}/path.html${at}`, { waitUntil: "networkidle" });
+        await tab.waitForSelector("main h1");
+        await settled(tab);
+        return tab.evaluate(
+          ([d, n]) => {
+            const clone = document.querySelector("main").cloneNode(true);
+            if (d) clone.querySelectorAll('a.door[href*="view=after"]').forEach((e) => e.remove());
+            if (n) clone.querySelectorAll('.steps a.btn[href*="view=after"]').forEach((e) => e.remove());
+            return clone.innerHTML;
+          },
+          [stripDoor, stripNext],
+        );
+      };
+      try {
+        for (const m of prepMatches) {
+          const urls = [
+            [`?match=${m.series}`, true, false],
+            [`?match=${m.series}&show=why`, false, false],
+            [`?match=${m.series}&map=${m.sampleMap}`, false, false],
+            [`?match=${m.series}&map=${m.sampleMap}&show=why`, false, false],
+            [`?match=${m.series}&map=${m.sampleMap}&habit=${m.sampleHabit}`, false, false],
+            [`?match=${m.series}&map=${m.sampleMap}&habit=${m.sampleHabit}&show=why`, false, false],
+            [`?match=${m.series}&view=sheet`, false, true],
+          ];
+          for (const [at, stripDoor, stripNext] of urls) {
+            const [withOut, withoutOut] = await Promise.all([snap(p, at, stripDoor, stripNext), snap(q, at, false, false)]);
+            if (withOut !== withoutOut) bad("outcome leaks into prep", `${at} differs with vs without outcome files`);
+          }
+        }
+      } finally {
+        await ctxWithout.close();
+      }
+    });
+  } else {
+    skipped.push("outcome isolation check: no matches with outcome files and habits");
+  }
 
   await Promise.all(singles);
   return { problems, skipped, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
