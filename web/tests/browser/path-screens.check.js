@@ -65,6 +65,30 @@ async (page) => {
       });
   };
   const list = await get("matches.json");
+  const isMadeUp = list.some((m) => m.league === "Test League");
+  const indexData = isMadeUp
+    ? await page.evaluate(
+        async (opps) => (await import(new URL("tests/browser/made-up-teams.mjs", window.location.href).href)).madeUpIndex(opps),
+        list.map((m) => m.them),
+      )
+    : await page.evaluate(async () => {
+        const res = await fetch("data/index.json");
+        return res.ok ? res.json() : null;
+      });
+  const madeUpIndexJson = isMadeUp ? JSON.stringify(indexData) : null;
+  const routeIndex = async (ctx) => {
+    if (madeUpIndexJson) {
+      await ctx.route(/\/data\/index\.json$/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: madeUpIndexJson }));
+    }
+  };
+  const watchOwnPaths = (ctx) => {
+    ctx.on("request", (req) => {
+      if (/\/paths\/(79|3429)\.json(?:$|\?)/.test(req.url())) bad("own teams", `requested ${req.url()}`);
+    });
+  };
+  await routeIndex(page.context());
+  watchOwnPaths(page.context());
+
   const screens = [{ at: "?", kind: "opponents" }];
   const mapsOf = new Map();
   const exampleMatch = { series: null, firstHabit: null };
@@ -218,13 +242,204 @@ async (page) => {
     const sampleHabit = sampleMap ? shownOn(path, candidates, sampleMap)[0].player.id : null;
     afterInfo.push({ series: m.series, hasOutcome: played.length > 0, hasHabits: hasAfterHabits, hasMaps: hasAfterMaps, hasSheet: matchHasHabit, sampleMap, sampleHabit });
   }
-  const known = new Set(
-    screens.flatMap((s) => [
+  // ---- step 8: the table of all teams and selected teams, computed directly from data/index.json without table.ts
+  const LABEL_MAP = {
+    "Game Changers NA": "GC North America",
+    "Game Changers Brazil": "GC Brazil",
+    "Game Changers LATAM": "GC LATAM",
+    "Game Changers EMEA": "GC EMEA",
+    "Game Changers Asia-Pacific": "GC Asia-Pacific",
+    "Game Changers Championship": "GC Championship",
+  };
+  const foldText = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const slugOf = (label) => foldText(label).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const shortName = (n) => n.replace(/\s*\(\d+\)$/, "").replace(/\s+esports$/i, "");
+  const capMap = (m) => m[0].toUpperCase() + m.slice(1);
+  const gamesText = (n) => `${n} ${n === 1 ? "game" : "games"}`;
+  const yearsText = (from, to) => {
+    const a = Number(from.slice(0, 4));
+    const b = Number(to.slice(0, 4));
+    return a === b ? String(a) : b === a + 1 ? `${a} and ${b}` : `${a} to ${b}`;
+  };
+  const OUR_IDS = new Set(["79", "3429"]);
+  const matchOfId = (id) => list.find((m) => m.them.id === id)?.series ?? null;
+  const rawTeams = (indexData?.teams ?? []).filter((t) => t && t.team_id && t.name && t.category && t.last_played && t.n_games > 0);
+  const leagues = [];
+  const allTeamById = new Map();
+  for (const l of indexData?.leagues ?? []) {
+    if (!l?.category || !Array.isArray(l.maps) || !l.maps.length) continue;
+    const label = LABEL_MAP[l.category] ?? l.category;
+    const slug = slugOf(label);
+    const maps = l.maps.map((m) => m.toLowerCase());
+    const here = rawTeams.filter((r) => r.category === l.category);
+    const named = here.map((r) => {
+      const from = r.first_played ?? r.last_played;
+      const base = shortName(r.name) || r.name;
+      const same = here.filter((x) => foldText(shortName(x.name) || x.name) === foldText(base));
+      const y = yearsText(from, r.last_played);
+      const name = same.length === 1 ? base : same.some((x) => x.team_id !== r.team_id && yearsText(x.first_played ?? x.last_played, x.last_played) === y) ? r.name : `${base} ${y}`;
+      const played = (r.maps ?? []).flatMap((x) => {
+        if (!x?.map || !(x.n_games > 0) || !x.rounds || !(x.rounds.played > 0)) return [];
+        const pct = Math.round((100 * x.rounds.won) / x.rounds.played);
+        const grade = x.n_games < 3 ? "few" : pct >= 55 ? "strong" : pct <= 45 ? "weak" : "even";
+        return [{ map: x.map.toLowerCase(), games: x.n_games, of: x.rounds.played, won: x.rounds.won, pct, grade }];
+      });
+      return {
+        id: r.team_id,
+        name,
+        league: slug,
+        ours: OUR_IDS.has(r.team_id),
+        games: r.n_games,
+        wins: Math.min(r.n_wins ?? 0, r.n_games),
+        maps: new Map(played.map((x) => [x.map, x])),
+        now: (r.current_maps ?? []).map((m) => m.toLowerCase()),
+      };
+    });
+    if (!named.length) continue;
+    named.sort((a, b) => b.wins / b.games - a.wins / a.games || b.games - a.games || a.name.localeCompare(b.name, "en"));
+    for (const t of named) allTeamById.set(t.id, t);
+    const others = named.filter((t) => !t.ours);
+    leagues.push({
+      slug,
+      label,
+      maps,
+      us: named.find((t) => t.ours) ?? null,
+      teams: others.filter((t) => t.games >= 10),
+      few: others.filter((t) => t.games < 10),
+    });
+  }
+  const homeLeague = leagues.find((l) => l.label === "VCT Americas") ?? leagues[0];
+  const byRate = (a, b) => b.won / b.of - a.won / a.of || b.games - a.games || a.map.localeCompare(b.map);
+  const endsFor = (t, maps) => {
+    const judged = maps.flatMap((m) => (t.maps.has(m) ? [t.maps.get(m)] : [])).filter((m) => m.grade !== "few").sort(byRate);
+    return judged.length > 1 ? { best: judged[0], weakest: judged.at(-1) } : null;
+  };
+  const groupsFor = (t) => {
+    const played = t.now.flatMap((m) => (t.maps.has(m) ? [t.maps.get(m)] : []));
+    return ["strong", "even", "weak", "few"]
+      .map((grade) => ({
+        grade,
+        maps: played.filter((m) => m.grade === grade).sort(grade === "few" ? (a, b) => b.games - a.games || a.map.localeCompare(b.map) : byRate),
+      }))
+      .filter((g) => g.maps.length > 0);
+  };
+
+  for (const l of leagues) {
+    const mainRows = [...(l.us ? [l.us] : []), ...l.teams];
+    const rowSpec = (t) => {
+      const ends = endsFor(t, l.maps);
+      return {
+        name: t.name,
+        grades: l.maps.map((m) => t.maps.get(m)?.grade ?? "few"),
+        numbers: l.maps.map((m) => {
+          const on = t.maps.get(m);
+          return on ? `${on.pct}% ${gamesText(on.games)}` : "–";
+        }),
+        ends: ends ? [capMap(ends.best.map), capMap(ends.weakest.map)] : ["–", "–"],
+      };
+    };
+    const check = { main: mainRows.map(rowSpec), few: l.few.map(rowSpec) };
+    screens.push(
+      { at: `?teams=${l.slug}`, kind: "table", tableCheck: check },
+      { at: `?teams=${l.slug}&show=why`, kind: "numbers", tableNumbersCheck: check },
+    );
+  }
+
+  // Pick teams to check (up to 12: teams with a paths/<id>.json file + 2 without one; never our own two).
+  const nonMatchTeams = [...allTeamById.values()].filter((t) => !t.ours && !matchOfId(t.id));
+  const teamPathById = new Map();
+  let chosenTeams = [];
+  if (isMadeUp) {
+    const madeUpWithFile = ["6101", "6102", "6103", "6104", "6105", "6106"].map((id) => allTeamById.get(id)).filter(Boolean);
+    for (const t of madeUpWithFile) {
+      const f = await get(`paths/${t.id}.json`);
+      if (f && f.kind === "team_path" && f.team_id === t.id) teamPathById.set(t.id, f);
+    }
+    const noFile = [allTeamById.get("6111"), nonMatchTeams.find((t) => Number(t.id) >= 6200 && groupsFor(t).flatMap((g) => g.maps).length === 7)].filter(Boolean);
+    chosenTeams = [...madeUpWithFile, ...noFile];
+  } else {
+    const withFile = [];
+    const withoutFile = [];
+    for (const t of nonMatchTeams) {
+      const f = await get(`paths/${t.id}.json`);
+      if (f && f.kind === "team_path" && f.team_id === t.id) {
+        teamPathById.set(t.id, f);
+        withFile.push(t);
+      } else {
+        withoutFile.push(t);
+      }
+    }
+    const mapCount = (t) => groupsFor(t).flatMap((g) => g.maps).length;
+    const picks = new Set();
+    const add = (t) => {
+      if (t && picks.size < 10) picks.add(t);
+    };
+    const by = (fn) => [...withFile].sort((a, b) => fn(b) - fn(a))[0];
+    add(by(mapCount));
+    add(by((t) => -mapCount(t)));
+    add(by((t) => t.name.length));
+    add(by((t) => t.games));
+    add(by((t) => -t.games));
+    add(by((t) => teamPathById.get(t.id)?.habits?.length ?? 0));
+    for (const l of leagues) add(withFile.find((t) => t.league === l.slug));
+    for (const t of withFile) add(t);
+    chosenTeams = [...picks, ...withoutFile.slice(0, 2)].slice(0, 12);
+  }
+
+  let sampleTeamHabit = null; // { teamId, map, playerId }
+  let sampleTeamWithFile = null;
+  let sampleTeamUnplayedMap = null;
+  for (const t of chosenTeams) {
+    const f = teamPathById.get(t.id) ?? null;
+    const grps = groupsFor(t);
+    const playedMaps = grps.flatMap((g) => g.maps.map((m) => m.map));
+    const watched = Object.fromEntries(playedMaps.map((m) => [m, new Set((f?.maps?.[m]?.habits ?? []).map((k) => k.split("|")[0])).size]));
+    screens.push(
+      { at: `?team=${t.id}`, kind: "team-maps", teamCheck: { groups: grps.map((g) => ({ grade: g.grade, maps: g.maps.map((m) => m.map) })), watched, hasFile: !!f } },
+      { at: `?team=${t.id}&show=why`, kind: "numbers" },
+    );
+    if (f) {
+      if (!sampleTeamWithFile) sampleTeamWithFile = t;
+      if (!sampleTeamUnplayedMap) {
+        const unplayed = ["abyss", "ascent", "bind", "breeze", "corrode", "fracture", "haven", "icebox", "lotus", "pearl", "split", "sunset"].find((m) => !playedMaps.includes(m));
+        if (unplayed) sampleTeamUnplayedMap = { teamId: t.id, map: unplayed };
+      }
+      const cands = f.habits ?? [];
+      for (const m of playedMaps) {
+        screens.push({ at: `?team=${t.id}&map=${m}`, kind: "five" });
+        if (f.maps?.[m]?.games) screens.push({ at: `?team=${t.id}&map=${m}&show=why`, kind: "numbers" });
+        const shown = shownOn(f, cands, m);
+        for (const h of shown) {
+          const at = `?team=${t.id}&map=${m}&habit=${h.player.id}`;
+          if (!sampleTeamHabit) sampleTeamHabit = { teamId: t.id, map: m, playerId: h.player.id };
+          const clips = clipsOf(h, f.scenes);
+          screens.push(
+            { at, kind: "habit", of: at, clips, two: [1, 2].includes(h.window.index) },
+            { at: `${at}&show=why`, kind: "numbers", of: at, clips },
+          );
+          if (clips.length) screens.push({ at: `${at}&show=clip`, kind: "clip", of: at, clips });
+        }
+      }
+    }
+  }
+
+  const known = new Set([
+    "?teams=",
+    ...leagues.flatMap((l) => [`?teams=${l.slug}`, `?teams=${l.slug}&show=why`]),
+    ...[...allTeamById.values()]
+      .filter((t) => !t.ours)
+      .flatMap((t) => {
+        const ms = matchOfId(t.id);
+        const lMaps = leagues.find((l) => l.slug === t.league)?.maps ?? [];
+        const allM = [...new Set([...lMaps, ...t.now])];
+        return ms ? [`?match=${ms}`, ...allM.map((m) => `?match=${ms}&map=${m}`)] : [`?team=${t.id}`, ...allM.map((m) => `?team=${t.id}&map=${m}`)];
+      }),
+    ...screens.flatMap((s) => [
       s.at,
       ...(s.kind === "clip" ? s.clips.map((c) => `${s.at}&clip=${c.id}`) : []),
       ...(s.kind === "tell" ? s.clips.map((c) => `${s.at}&clip=${c.id}`) : []),
     ]),
-  );
+  ]);
 
   // ---- what every screen has to pass; runs inside the page
   const look = () => {
@@ -233,7 +448,7 @@ async (page) => {
     const wide = W > 1000;
     const app = document.querySelector(".app");
     const main = document.querySelector("main");
-    const grows = !!app.querySelector(".screen--sheet, .screen--player, .tell");
+    const grows = !!app.querySelector(".screen--sheet, .screen--player, .tell, .screen--table, .rates--team");
     const one = wide && !grows;
     const out = [];
     const short = (s) => s.trim().slice(0, 40);
@@ -328,19 +543,32 @@ async (page) => {
       }
       return bad;
     };
+    // Temporarily unstick sticky table chrome while measuring text positions and overlap.
+    const sticky = [...app.querySelectorAll(".under, .board thead, .board thead th")];
+    const savedPos = sticky.map((el) => el.style.position);
+    sticky.forEach((el) => {
+      el.style.position = "static";
+    });
     // Text that leaves its block or the window.
     const walk = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
     for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-      if (!t.textContent.trim() || hidden(t.parentElement)) continue;
+      if (!t.textContent.trim() || hidden(t.parentElement) || !t.parentElement.checkVisibility()) continue;
       let block = t.parentElement;
       while (getComputedStyle(block).display === "inline") block = block.parentElement;
       const r = boxOf(t);
       const b = block.getBoundingClientRect();
-      if (r.right > b.right + 2 || r.left < b.left - 2 || r.right > W + 1 || (one && r.bottom > H + 1)) out.push(`text leaves its place: "${short(t.textContent)}"`);
+      const inScrollNav = !wide && !!t.parentElement.closest(".leagues nav");
+      if (r.right > b.right + 2 || r.left < b.left - 2 || (!inScrollNav && r.right > W + 1) || (one && r.bottom > H + 1)) out.push(`text leaves its place: "${short(t.textContent)}"`);
       if (getComputedStyle(block).textOverflow === "ellipsis" && block.scrollWidth > block.clientWidth + 1) out.push(`cut: "${short(t.textContent)}"`);
     }
     // Two pieces of text on top of each other.
-    const texts = [...app.querySelectorAll("h1, h2, p, b, time, th, td, button, a.btn, a.why, .map__line, .five__who, .steps__back, .crumb, .games__also li, .spot__site, .rounds li > span:first-child")].filter((e) => !hidden(e) && e.textContent.trim());
+    const hasVisibleText = (e) => {
+      if (!e.checkVisibility()) return false;
+      const c = e.cloneNode(true);
+      c.querySelectorAll(".sr").forEach((x) => x.remove());
+      return !!c.textContent.trim();
+    };
+    const texts = [...app.querySelectorAll("h1, h2, p, b, time, th, td, button, a.btn, a.why, .map__line, .five__who, .steps__back, .crumb, .games__also li, .spot__site, .rounds li > span:first-child")].filter((e) => !hidden(e) && hasVisibleText(e));
     const boxes = texts.map(boxOf);
     for (let i = 0; i < texts.length; i++) {
       for (let j = i + 1; j < texts.length; j++) {
@@ -351,6 +579,9 @@ async (page) => {
         if (a.left < b.right - 2 && b.left < a.right - 2 && high > 0.3 * Math.min(a.height, b.height)) out.push(`on top of each other: "${short(texts[i].textContent)}" and "${short(texts[j].textContent)}"`);
       }
     }
+    sticky.forEach((el, i) => {
+      el.style.position = savedPos[i];
+    });
     // Round pictures and rows of squares on text, or out of the window.
     for (const e of app.querySelectorAll(".faces a, .mark__face, .ten, .rounds__all")) {
       const r = e.getBoundingClientRect();
@@ -366,6 +597,7 @@ async (page) => {
     const end = main.getBoundingClientRect().bottom;
     if (one && [...main.children].some((e) => e.getBoundingClientRect().bottom > end + 1)) out.push("runs out of the screen at the bottom");
     for (const img of main.querySelectorAll("img")) {
+      if (!img.checkVisibility()) continue;
       const r = img.getBoundingClientRect();
       if (!img.naturalWidth) out.push(`picture did not load: ${img.src}`);
       else if (r.width < 24 || r.height < 24) out.push(`tiny picture: ${img.src}`);
@@ -382,6 +614,16 @@ async (page) => {
     const names = [...main.querySelectorAll(".crumb li")].map((e) => e.textContent.trim());
     seen.querySelectorAll("time, [data-name]").forEach((e) => e.remove());
     const numbers = (names.reduce((t, n) => t.replaceAll(n, " "), pieces(seen)).match(/\b\d+\b/g) ?? []).length;
+    let tableWords = 0;
+    let tableNumbers = 0;
+    if (main.classList.contains("screen--table") && !main.querySelector(".numbers")) {
+      const tSeen = main.cloneNode(true);
+      const teamNames = [...main.querySelectorAll(".board tbody th")].map((e) => e.textContent.trim());
+      tSeen.querySelectorAll(".sr, .board tbody th, .board__name, .board__end, .leagues nav").forEach((e) => e.remove());
+      const tText = teamNames.reduce((txt, n) => (n ? txt.replaceAll(n, " ") : txt), pieces(tSeen));
+      tableWords = tText.split(/\s+/).filter((x) => /[A-Za-z0-9]/.test(x)).length;
+      tableNumbers = (tText.match(/\b\d+\b/g) ?? []).length;
+    }
     const focus = document.activeElement?.hasAttribute("data-step-heading") ?? false;
     const links = [...app.querySelectorAll("a")].map((a) => ({ to: a.getAttribute("href"), name: (a.getAttribute("aria-label") ?? a.textContent).trim() }));
     // Where the words of a habit stand, where its map stands, and which video it shows.
@@ -390,7 +632,7 @@ async (page) => {
     const mapBox = spotMap ? (() => { const r = spotMap.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })() : null;
     const frame = main.querySelector("iframe");
     const video = frame ? { id: new URL(frame.src).pathname.split("/").at(-1), start: Number(new URL(frame.src).searchParams.get("start")) } : null;
-    return { out: [...new Set(out)], words, numbers, focus, links, left, mapBox, video, more: [...main.querySelectorAll(".clip__row button")].some((e) => /^Next one/.test(e.textContent)), h1: main.querySelectorAll("h1").length, title: document.title };
+    return { out: [...new Set(out)], words, numbers, tableWords, tableNumbers, focus, links, left, mapBox, video, more: [...main.querySelectorAll(".clip__row button")].some((e) => /^Next one/.test(e.textContent)), h1: main.querySelectorAll("h1").length, title: document.title };
   };
 
   // The pictures, and with them the marks on the map, come from valorant-api.com: a page's first screen waits for them.
@@ -408,8 +650,24 @@ async (page) => {
       const { FLAT, hasModel, modelOf } = await import(new URL("src/path/models.ts", window.location.href).href);
       const { LARGER } = await import(new URL("src/path/marks.ts", window.location.href).href);
       const flat = "the flat map although there is a model";
-      const shelf = [...document.querySelectorAll("a.map")];
-      if (shelf.length) return shelf.filter((a) => hasModel(new URL(a.href).searchParams.get("map")) === !!a.querySelector(".map__pic--flat")).map((a) => `${flat}, or the other way round: ${a.textContent}`);
+      const shelf = [...document.querySelectorAll("a.map, div.map")];
+      if (shelf.length) {
+        return shelf
+          .filter((el) => {
+            const mp = el.tagName === "A" ? new URL(el.href).searchParams.get("map") : el.querySelector(".map__name")?.textContent?.trim().toLowerCase();
+            return mp && hasModel(mp) === !!el.querySelector(".map__pic--flat");
+          })
+          .map((el) => `${flat}, or the other way round: ${el.textContent}`);
+      }
+      const boardPics = [...document.querySelectorAll("th.board__map:has(.board__pic)")];
+      if (boardPics.length) {
+        return boardPics
+          .filter((th) => {
+            const mp = th.querySelector(".board__name")?.textContent?.trim().toLowerCase();
+            return mp && hasModel(mp) === !!th.querySelector(".board__pic--flat");
+          })
+          .map((th) => `${flat}, or the other way round: ${th.textContent}`);
+      }
       const hair = [-0.02, 0, 0.02];
       const checkFloor = (map, ground) => {
         const stands = (e) => hair.some((dx) => hair.some((dy) => ground.isFloor({ x: parseFloat(e.style.left) + dx, y: parseFloat(e.style.top) * ground.tall + dy })));
@@ -470,7 +728,7 @@ async (page) => {
     return move;
   };
   // A match may come without one of these files. The page goes on without it, but the browser still notes the 404.
-  const MAY_BE_MISSING = /\/(match_path|match_scenes|reminder_candidates|example_lines|match_outcome|reminder_outcome)\.json$/;
+  const MAY_BE_MISSING = /\/(match_path|match_scenes|reminder_candidates|example_lines|match_outcome|reminder_outcome|paths\/\d+)\.json$/;
   const listen = (p, at) => {
     p.on("console", (m) => {
       const from = m.location()?.url ?? "";
@@ -500,10 +758,40 @@ async (page) => {
           const r = await p.evaluate(look);
           const view = `${s.at} ${width}x${height}`;
           for (const x of r.out) bad(view, x);
-          if ((s.kind === "habit" || s.kind === "after") && (r.words > 64 || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          if (s.kind === "table") {
+            if (r.tableWords > 40 || r.tableNumbers > 0) bad(view, `table has ${r.tableWords} words, ${r.tableNumbers} numbers`);
+          } else if (s.kind === "team-maps") {
+            if (r.words > 66 || r.numbers > 10) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          } else if ((s.kind === "habit" || s.kind === "after") && (r.words > 64 || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
           else if (s.kind === "tell" && r.words > 80) bad(view, `${r.words} words on form`);
           else if (s.kind === "sheet" && s.example && r.words > 110) bad(view, `${r.words} words on example sheet`);
           else if (!["numbers", "clip", "habit", "after", "tell", "sheet", "player"].includes(s.kind) && (r.words > MOST.words || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          if (s.tableCheck && width === 390) {
+            const gotEnds = await p.evaluate(() => {
+              const read = (rows) =>
+                rows.map((tr) => {
+                  const name = tr.querySelector("th")?.textContent?.trim() ?? "";
+                  const ends = [...tr.querySelectorAll("td.board__end")].map((td) => {
+                    const clone = td.cloneNode(true);
+                    clone.querySelectorAll(".sr").forEach((e) => e.remove());
+                    return clone.textContent.trim();
+                  });
+                  return { name, ends };
+                });
+              const tbodies = [...document.querySelectorAll("table.board tbody")];
+              const mainBody = tbodies.find((tb) => !tb.querySelector(".board__group"));
+              const fewBody = tbodies.find((tb) => tb.querySelector(".board__group"));
+              return {
+                main: mainBody ? read([...mainBody.querySelectorAll("tr")]) : [],
+                few: fewBody ? read([...fewBody.querySelectorAll("tr:not(.board__group)")]) : [],
+              };
+            });
+            const wantEnds = {
+              main: s.tableCheck.main.map(({ name, ends }) => ({ name, ends })),
+              few: s.tableCheck.few.map(({ name, ends }) => ({ name, ends })),
+            };
+            if (JSON.stringify(gotEnds) !== JSON.stringify(wantEnds)) bad(view, "390px strongest/weakest differs from index.json");
+          }
           if (s.of && s.kind !== "tell") {
             const spot = `${s.of} ${width}x${height}`;
             if (places.has(spot) && places.get(spot) !== r.left) bad(view, `the words on the left moved: ${r.left} instead of ${places.get(spot)}`);
@@ -526,6 +814,68 @@ async (page) => {
           }
           if (width !== SIZES[0][0]) continue;
           for (const x of await onModel(p)) bad(s.at, x);
+          if (s.tableCheck) {
+            const got = await p.evaluate(() => {
+              const read = (rows) =>
+                rows.map((tr) => ({
+                  name: tr.querySelector("th")?.textContent?.trim() ?? "",
+                  grades: [...tr.querySelectorAll("td.board__map .square")].map((el) => [...el.classList].find((c) => c.startsWith("square--"))?.slice(8) ?? ""),
+                }));
+              const tbodies = [...document.querySelectorAll("table.board tbody")];
+              const mainBody = tbodies.find((tb) => !tb.querySelector(".board__group"));
+              const fewBody = tbodies.find((tb) => tb.querySelector(".board__group"));
+              return {
+                main: mainBody ? read([...mainBody.querySelectorAll("tr")]) : [],
+                few: fewBody ? read([...fewBody.querySelectorAll("tr:not(.board__group)")]) : [],
+              };
+            });
+            const want = {
+              main: s.tableCheck.main.map(({ name, grades }) => ({ name, grades })),
+              few: s.tableCheck.few.map(({ name, grades }) => ({ name, grades })),
+            };
+            if (JSON.stringify(got) !== JSON.stringify(want)) bad(s.at, "table rows, Few games split, or square grades differ from index.json");
+          }
+          if (s.tableNumbersCheck) {
+            const got = await p.evaluate(() => {
+              const read = (rows) =>
+                rows.map((tr) => ({
+                  name: tr.querySelector("th")?.textContent?.trim() ?? "",
+                  numbers: [...tr.querySelectorAll("td.board__map")].map((td) => td.textContent.replace(/\s+/g, " ").trim()),
+                }));
+              const tbodies = [...document.querySelectorAll("table.board tbody")];
+              const mainBody = tbodies.find((tb) => !tb.querySelector(".board__group"));
+              const fewBody = tbodies.find((tb) => tb.querySelector(".board__group"));
+              return {
+                main: mainBody ? read([...mainBody.querySelectorAll("tr")]) : [],
+                few: fewBody ? read([...fewBody.querySelectorAll("tr:not(.board__group)")]) : [],
+              };
+            });
+            const want = {
+              main: s.tableNumbersCheck.main.map(({ name, numbers }) => ({ name, numbers })),
+              few: s.tableNumbersCheck.few.map(({ name, numbers }) => ({ name, numbers })),
+            };
+            if (JSON.stringify(got) !== JSON.stringify(want)) bad(s.at, "table numbers differ from index.json");
+          }
+          if (s.teamCheck) {
+            const got = await p.evaluate(() => {
+              const byGrade = new Map();
+              const watched = {};
+              for (const sec of document.querySelectorAll(".ranks .group")) {
+                const grade = [...sec.classList].find((c) => /^group--(strong|even|weak|few)$/.test(c))?.slice(7) ?? "";
+                const maps = [...sec.querySelectorAll(".maps > li")].map((li) => {
+                  const mp = li.querySelector(".map__name")?.textContent?.trim().toLowerCase() ?? "";
+                  const line = li.querySelector(".map__line")?.textContent?.trim() ?? "";
+                  const m = line.match(/^(\d+) players? to watch$/);
+                  watched[mp] = m ? Number(m[1]) : 0;
+                  return mp;
+                });
+                byGrade.set(grade, [...(byGrade.get(grade) ?? []), ...maps]);
+              }
+              return { groups: [...byGrade].map(([grade, maps]) => ({ grade, maps })), watched };
+            });
+            if (JSON.stringify(got.groups) !== JSON.stringify(s.teamCheck.groups)) bad(s.at, `team map groups differ: ${JSON.stringify(got.groups)} instead of ${JSON.stringify(s.teamCheck.groups)}`);
+            if (JSON.stringify(got.watched) !== JSON.stringify(s.teamCheck.watched)) bad(s.at, `team watched counts differ: ${JSON.stringify(got.watched)} instead of ${JSON.stringify(s.teamCheck.watched)}`);
+          }
           if (s.afterPics) {
             const got = await p.evaluate(() =>
               Object.fromEntries(
@@ -588,6 +938,7 @@ async (page) => {
           titles.set(r.title, s.at);
           for (const l of r.links) {
             if (!l.name) bad(s.at, `a link without words: ${l.to}`);
+            if (l.to && /[?&]team=(79|3429)(?:&|$)/.test(l.to)) bad(s.at, `link to our own team: ${l.to}`);
             // Nothing plays here: after ten seconds the video offers this way out, on a slow line before we are done.
             if (s.kind === "clip" && l.name === "Open it on YouTube" && l.to.startsWith(`https://www.youtube.com/watch?v=${s.clips[0].video}&`)) continue;
             if (!known.has(l.to) && l.name !== "All 160 teams") bad(s.at, `"${l.name}" leads to ${l.to}`);
@@ -598,9 +949,9 @@ async (page) => {
     }),
   );
 
-  // ---- once each, at the same time: every one has a page of its own
+  // ---- once each, at most 6 pages at once so the browser stays responsive
   const singles = [];
-  const once = (name, run) => singles.push(alone(name, run));
+  const once = (name, run) => singles.push(() => alone(name, run));
   const alone = async (name, run) => {
     const p = await page.context().newPage();
     p.setDefaultTimeout(8000);
@@ -820,21 +1171,21 @@ async (page) => {
 
   // ---- step 5 interactive checks, each in an isolated browser context so localStorage never leaks across checks
   const onceFresh = (name, run) =>
-    singles.push(
-      (async () => {
-        const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
-        await ctx.route(YOUTUBE, quiet);
-        const p = await ctx.newPage();
-        p.setDefaultTimeout(8000);
-        try {
-          await run(p, ctx);
-        } catch (e) {
-          bad(name, String(e.message ?? e).split("\n")[0]);
-        } finally {
-          await ctx.close();
-        }
-      })(),
-    );
+    singles.push(async () => {
+      const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+      await ctx.route(YOUTUBE, quiet);
+      await routeIndex(ctx);
+      watchOwnPaths(ctx);
+      const p = await ctx.newPage();
+      p.setDefaultTimeout(8000);
+      try {
+        await run(p, ctx);
+      } catch (e) {
+        bad(name, String(e.message ?? e).split("\n")[0]);
+      } finally {
+        await ctx.close();
+      }
+    });
 
   const exSeries = exampleMatch.series ?? first;
   const exHabit = exampleMatch.firstHabit ?? film.of;
@@ -1260,6 +1611,8 @@ async (page) => {
     onceFresh("how the match went never reaches the preparation", async (p, ctx) => {
       const ctxWithout = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
       await ctxWithout.route(YOUTUBE, quiet);
+      await routeIndex(ctxWithout);
+      watchOwnPaths(ctxWithout);
       await ctxWithout.route(/\/(match_outcome|reminder_outcome)\.json$/, (r) => r.fulfill({ status: 404, body: "not found" }));
       const q = await ctxWithout.newPage();
       q.setDefaultTimeout(8000);
@@ -1301,6 +1654,211 @@ async (page) => {
     skipped.push("outcome isolation check: no matches with outcome files and habits");
   }
 
-  await Promise.all(singles);
+  // ---- step 8: table, search, team walk, addresses, no match data, 500s, and narrow-screen checks
+  if (sampleTeamWithFile) {
+    const teamLeague = leagues.find((l) => l.slug === sampleTeamWithFile.league);
+    once("table and team keyboard walk + scroll restore", async (p) => {
+      await p.goto(`${BASE}/path.html`);
+      await p.waitForSelector("main h1");
+      await press(p, "a.bar__all");
+      expect("keyboard, All 160 teams", await where(p), `?teams=${homeLeague.slug}`);
+      if (teamLeague && teamLeague.slug !== homeLeague.slug) {
+        await press(p, `.leagues nav a[href="?teams=${teamLeague.slug}"]`);
+        expect("keyboard, chosen league", await where(p), `?teams=${teamLeague.slug}`);
+      }
+      // Tab to the team link, then scroll the table before pressing Enter so Back can be verified to restore scroll position.
+      for (let i = 0; i < 60; i++) {
+        await p.keyboard.press("Tab");
+        if (await p.evaluate((id) => document.activeElement?.matches(`table.board tbody th a[href="?team=${id}"]`) ?? false, sampleTeamWithFile.id)) break;
+      }
+      const scrolled = await p.evaluate(() => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        if (max <= 60) return 0;
+        const y = Math.min(260, max);
+        window.scrollTo(0, y);
+        return window.scrollY;
+      });
+      await p.waitForTimeout(50);
+      const beforeTeam = await where(p);
+      await p.keyboard.press("Enter");
+      await p.waitForFunction((b) => (window.location.search || "?") !== b && document.activeElement?.hasAttribute("data-step-heading"), beforeTeam, { timeout: 5000 });
+      expect("keyboard, opened team", await where(p), `?team=${sampleTeamWithFile.id}`);
+      if (scrolled > 0) {
+        await p.goBack();
+        await p.waitForSelector("table.board");
+        await p.waitForFunction((y) => Math.abs(window.scrollY - y) < 20, scrolled, { timeout: 3000 }).catch(async () => {
+          bad("table scroll restore", `scrollY is ${await p.evaluate(() => window.scrollY)} instead of ~${scrolled}`);
+        });
+        await p.goForward();
+        await p.waitForSelector(".ranks");
+      }
+      await press(p, "a.map");
+      const visited = [];
+      for (;;) {
+        const cur = await where(p);
+        if (visited.includes(cur)) throw new Error(`team walk looped back to ${cur}`);
+        visited.push(cur);
+        const nextText = await p.evaluate(() => document.querySelector(".steps a.btn")?.textContent?.trim() ?? "");
+        if (!nextText) throw new Error(`team walk ended without "All teams" at ${cur}`);
+        await press(p, ".steps a.btn");
+        if (nextText.startsWith("All teams")) break;
+      }
+      expect("team walk ends at league table", await where(p), `?teams=${sampleTeamWithFile.league}`);
+    });
+  } else {
+    skipped.push("table and team keyboard walk: no team with a paths/ file");
+  }
+
+  once("Find a team: keyboard, mouse, limits, empty, own team", async (p) => {
+    await p.goto(`${BASE}/path.html?teams=${homeLeague.slug}`);
+    await p.waitForSelector(".find input");
+    const input = p.locator(".find input");
+    // More than 8 hits
+    await input.fill("s");
+    await p.waitForSelector(".find__hits ul li a");
+    expect("Find a team, capped at 8 hits", await p.locator(".find__hits ul li a").count(), 8);
+    if (!(await p.innerText(".find__hits p")).includes("more. Type more letters.")) bad("Find a team", "missing 'more. Type more letters.'");
+    // ArrowDown from input -> 1st link -> 2nd link, ArrowUp -> 1st link -> input
+    await p.keyboard.press("ArrowDown");
+    if (!(await p.evaluate(() => document.activeElement === document.querySelectorAll(".find__hits a")[0]))) bad("Find a team", "ArrowDown did not focus first hit");
+    await p.keyboard.press("ArrowDown");
+    if (!(await p.evaluate(() => document.activeElement === document.querySelectorAll(".find__hits a")[1]))) bad("Find a team", "second ArrowDown did not focus second hit");
+    await p.keyboard.press("ArrowUp");
+    if (!(await p.evaluate(() => document.activeElement === document.querySelectorAll(".find__hits a")[0]))) bad("Find a team", "ArrowUp did not return to first hit");
+    await p.keyboard.press("ArrowUp");
+    if (!(await p.evaluate(() => document.activeElement === document.querySelector(".find input")))) bad("Find a team", "ArrowUp from first hit did not return to input");
+    // Blur closes list, re-focusing input reopens it
+    await p.evaluate(() => document.querySelector("a.bar__home")?.focus());
+    await p.waitForFunction(() => !document.querySelector(".find__hits"));
+    await input.focus();
+    await p.waitForSelector(".find__hits ul li a");
+    // Escape empties field and keeps focus in input
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(() => !document.querySelector(".find__hits"));
+    expect("Find a team, Escape clears", await input.inputValue(), "");
+    if (!(await p.evaluate(() => document.activeElement === document.querySelector(".find input")))) bad("Find a team", "Escape lost focus on input");
+    // Unknown name
+    await input.fill("zzzznoone");
+    await p.waitForSelector(".find__hits p");
+    expect("Find a team, no hits", await p.innerText(".find__hits p"), "No team with this name.");
+    // Mouse click on a hit (verifies mousedown preventDefault keeps list open until click fires, even in Safari)
+    await input.fill("s");
+    await p.waitForSelector(".find__hits ul li a");
+    const mousedownPrevented = await p.evaluate(() => {
+      const a = document.querySelector(".find__hits ul li a");
+      const ev = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      a.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+    if (!mousedownPrevented) bad("Find a team", "mousedown on .find__hits was not prevented (list would close before click in Safari)");
+    const hitHref = await p.getAttribute(".find__hits ul li a", "href");
+    await p.locator(".find__hits ul li a").first().click();
+    await p.waitForFunction((h) => (window.location.search || "?") === h, hitHref, { timeout: 5000 });
+    expect("Find a team, mouse click opened hit", await where(p), hitHref);
+    // Return to table and test Enter on one of our own two (Cloud9 GC -> GC North America)
+    await p.goto(`${BASE}/path.html?teams=${homeLeague.slug}`);
+    await p.waitForSelector(".find input");
+    await input.fill("Cloud9 GC");
+    await p.waitForSelector(".find__hits ul li a");
+    await p.keyboard.press("Enter");
+    await p.waitForFunction(() => window.location.search === "?teams=gc-north-america", { timeout: 5000 });
+    expect("Find a team, Cloud9 GC opens its league", await where(p), "?teams=gc-north-america");
+    expect("Find a team, field empty after Enter", await input.inputValue(), "");
+  });
+
+  once("step 8 addresses", async (p) => {
+    const firstOpp = list[0];
+    const oppMap = mapsOf.get(firstOpp.series)[0];
+    const checks = [
+      ["?team=79", "?teams=vct-americas"],
+      ["?team=3429", "?teams=gc-north-america"],
+      [`?team=${firstOpp.them.id}`, `?match=${firstOpp.series}`],
+      [`?team=${firstOpp.them.id}&map=${oppMap}`, `?match=${firstOpp.series}&map=${oppMap}`],
+      ["?team=999999999", `?teams=${homeLeague.slug}`],
+      ["?teams=no-such-league", `?teams=${homeLeague.slug}`],
+    ];
+    if (sampleTeamUnplayedMap) {
+      checks.push([`?team=${sampleTeamUnplayedMap.teamId}&map=${sampleTeamUnplayedMap.map}`, `?team=${sampleTeamUnplayedMap.teamId}`]);
+    }
+    if (sampleTeamHabit) {
+      checks.push([
+        `?team=${sampleTeamHabit.teamId}&map=${sampleTeamHabit.map}&habit=${sampleTeamHabit.playerId}&show=tell`,
+        `?team=${sampleTeamHabit.teamId}&map=${sampleTeamHabit.map}&habit=${sampleTeamHabit.playerId}`,
+      ]);
+      checks.push([`?team=${sampleTeamHabit.teamId}&view=sheet`, `?team=${sampleTeamHabit.teamId}`]);
+    }
+    for (const [from, to] of checks) {
+      await p.goto(`${BASE}/path.html${from}`);
+      await p.waitForSelector("main h1");
+      await p.waitForFunction((t) => (window.location.search || "?") === t, to, { timeout: 3000 }).catch(() => {});
+      expect(`step 8 address ${from}`, await where(p), to);
+    }
+  });
+
+  for (const [label, handler] of [
+    ["without match data (404)", (r) => r.fulfill({ status: 404, body: "not found" })],
+    ["without match data (200 HTML)", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>not data</body></html>" })],
+  ]) {
+    onceFresh(label, async (p, ctx) => {
+      await ctx.route(/\/prep-data\//, handler);
+      await p.goto(`${BASE}/path.html`);
+      await p.waitForSelector(".screen--table table.board");
+      if (await p.$(".crumb")) bad(label, "crumb shown without match data");
+      if ((await p.innerText("main")).includes("Opponents")) bad(label, '"Opponents" shown without match data');
+      const teamLink = p.locator("table.board tbody th a").first();
+      await teamLink.click();
+      await p.waitForSelector(".ranks");
+      if (await p.$(".ranks a.map")) bad(label, "team maps are still links without match data");
+      if (!(await p.$(".ranks div.map"))) bad(label, "team maps missing div.map without match data");
+    });
+  }
+
+  onceFresh("500 on matches.json and data/index.json", async (p, ctx) => {
+    await ctx.route(/\/prep-data\/matches\.json$/, (r) => r.fulfill({ status: 500, body: "" }));
+    await p.goto(`${BASE}/path.html`);
+    await p.waitForSelector("[role=alert] h1");
+    expect("500 matches.json message", await say(p), "Could not load the match data.");
+    await ctx.unroute(/\/prep-data\/matches\.json$/);
+    await p.click("[role=alert] button");
+    await p.waitForSelector(".screen--opponents h1");
+
+    await ctx.unroute(/\/data\/index\.json$/);
+    await ctx.route(/\/data\/index\.json$/, (r) => r.fulfill({ status: 500, body: "" }));
+    await p.goto(`${BASE}/path.html?teams=`);
+    await p.waitForSelector("[role=alert] h1");
+    expect("500 data/index.json message", await say(p), "Could not load the match data.");
+    await ctx.unroute(/\/data\/index\.json$/);
+    await routeIndex(ctx);
+    await p.click("[role=alert] button");
+    await p.waitForSelector(".screen--table table.board");
+  });
+
+  once("390px last league in view and Strongest opens team", async (p) => {
+    await p.setViewportSize({ width: 390, height: 844 });
+    const lastLeague = leagues.at(-1);
+    await p.goto(`${BASE}/path.html?teams=${lastLeague.slug}`);
+    await p.waitForSelector('.leagues nav a[aria-current="page"]');
+    await p.waitForTimeout(100);
+    const inView = await p.evaluate(() => {
+      const nav = document.querySelector(".leagues nav").getBoundingClientRect();
+      const active = document.querySelector('.leagues nav a[aria-current="page"]').getBoundingClientRect();
+      return active.left >= nav.left - 2 && active.right <= nav.right + 2;
+    });
+    if (!inView) bad("390px last league", `${lastLeague.label} is not scrolled into view`);
+    await p.goto(`${BASE}/path.html?teams=${homeLeague.slug}`);
+    await p.waitForSelector("table.board tbody th a");
+    const firstRowHref = await p.getAttribute("table.board tbody tr:not(.board__us) th a", "href");
+    const strongBox = await p.locator("table.board tbody tr:not(.board__us) td.board__end").first().boundingBox();
+    await p.mouse.click(strongBox.x + strongBox.width / 2, strongBox.y + strongBox.height / 2);
+    await p.waitForFunction((h) => (window.location.search || "?") === h, firstRowHref, { timeout: 5000 });
+    expect("390px Strongest click opens team", await where(p), firstRowHref);
+  });
+
+  const singleQueue = [...singles];
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      for (let run = singleQueue.shift(); run; run = singleQueue.shift()) await run();
+    }),
+  );
   return { problems, skipped, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
 };
