@@ -45,6 +45,7 @@ test("fiveOf formats all n = 0 streak sentences", () => {
   assert.equal(fiveOf("lotus", "Red Foxes", pathMap({ games: 2, in_a_row: 2 }), false).fact, "The same five in both games");
   assert.equal(fiveOf("lotus", "Red Foxes", pathMap({ games: 5, in_a_row: 5 }), false).fact, "The same five in all 5 games");
   assert.equal(fiveOf("lotus", "Red Foxes", pathMap({ games: 8, in_a_row: 3 }), false).fact, "The same five in their last 3 games");
+  assert.equal(fiveOf("lotus", "Red Foxes", pathMap({ games: 5, in_a_row: 2 }), false).fact, "The same five in their last 2 games");
   assert.equal(fiveOf("lotus", "Red Foxes", pathMap({ games: 3, in_a_row: 1 }), false).fact, "Their five in the last game here");
 });
 
@@ -130,6 +131,9 @@ test("watchedOn and fiveOf deduplicate repeated player habits and ignore gone pl
       { id: "5", watch: false, gone: true },
     ],
   );
+
+  const oneWatched = fiveOf("lotus", "Red Foxes", pathMap({ habits: ["1|lotus|attack|cloudburst|A Main|0"] }), false);
+  assert.equal(oneWatched.more, "Orange: 1 player to watch.");
 
   const none = fiveOf("lotus", "Red Foxes", pathMap({ habits: ["5|lotus|attack|flash|C Main|0"], gone: data.gone }), false);
   assert.equal(none.more, "No habit stands out here.");

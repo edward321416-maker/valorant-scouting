@@ -43,4 +43,10 @@ test("settle resolves unknown match, unknown map and why on a map without games"
   assert.deepEqual(settle({ match: "900001", map: "icebox", why: true }, match), { match: "900001", map: "icebox", why: false });
   // Why on a map with games stays
   assert.deepEqual(settle({ match: "900001", map: "lotus", why: true }, match), { match: "900001", map: "lotus", why: true });
+  // Why on a match without maps -> that match's maps screen without why
+  assert.deepEqual(settle({ match: "900001", map: null, why: true }, { maps: [], games: () => 0 }), {
+    match: "900001",
+    map: null,
+    why: false,
+  });
 });

@@ -47,6 +47,10 @@ test("every CSS class used in web/src/path/*.tsx is defined in path.css", () => 
       if (token) used.add(token);
     }
   };
+  // Derive all block names from path.css and check string literals using block__elem or block--mod.
+  const blocks = [...new Set([...defined].map((c) => c.split(/--|__/)[0]))].filter(Boolean);
+  const blockModifierRe = new RegExp(`"((?:${blocks.join("|")})(?:--|__)[a-z0-9_-]+)"`, "g");
+
   for (const file of tsxFiles) {
     const src = readFileSync(new URL(file, PATH_DIR), "utf8");
     for (const m of src.matchAll(/className="([^"]+)"/g)) addTokens(m[1]);
@@ -58,8 +62,8 @@ test("every CSS class used in web/src/path/*.tsx is defined in path.css", () => 
     for (const m of src.matchAll(/className=\{([^`][^}]*)\}/g)) {
       for (const s of m[1].matchAll(/"([^"]+)"/g)) addTokens(s[1]);
     }
-    // Also check class-name string literals stored in maps/variables (e.g. SHELF_CLS, five__watch).
-    for (const m of src.matchAll(/"((?:group|five|shelf|btn|map|stand|steps|rate|next|games|say)--?[a-z0-9_-]+)"/g)) {
+    // Also check class-name string literals stored in maps/variables (e.g. SHELF_CLS, five__gone, five__watch).
+    for (const m of src.matchAll(blockModifierRe)) {
       used.add(m[1]);
     }
   }

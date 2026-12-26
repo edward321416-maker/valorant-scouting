@@ -30,7 +30,7 @@ export function hrefOf(p: Place): string {
 /** The closest screen that exists. `match`: null when the list has no such match. `games`: the opponent's games on a map. */
 export function settle(p: Place, match: { maps: readonly string[]; games: (map: string) => number } | null): Place {
   if (!p.match || !match) return { match: null, map: null, why: false };
-  if (!p.map) return { match: p.match, map: null, why: p.why };
+  if (!p.map) return { match: p.match, map: null, why: p.why && match.maps.length > 0 };
   if (!match.maps.includes(p.map)) return { match: p.match, map: null, why: false };
   if (p.why && match.games(p.map) <= 0) return { match: p.match, map: p.map, why: false };
   return { match: p.match, map: p.map, why: p.why };

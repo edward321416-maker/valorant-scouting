@@ -28,13 +28,22 @@ export interface PathMap {
   habits: string[];
 }
 
+export type CrowdGroup = "alone" | "one_or_two" | "most" | "one" | "two_or_more";
+
+export interface PathCrowdExample {
+  series_id: string;
+  game_number: number;
+  round: number;
+  mates: [number, number][];
+}
+
 export interface PathCrowd {
   rounds: number;
-  group: string | null;
+  group: CrowdGroup | null;
   n: number | null;
   any: number | null;
   spike?: { A: number; B: number; C: number; none: number; unknown: number };
-  example: { series: string; game: number; round: number; mates?: [number, number][] } | null;
+  example: PathCrowdExample | null;
 }
 
 export interface MatchPath {
