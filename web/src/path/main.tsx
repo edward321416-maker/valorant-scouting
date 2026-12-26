@@ -18,6 +18,7 @@ import { Maps } from "./Maps";
 import { Opponents } from "./Opponents";
 import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
 import { hrefOf, readPlace, settle, type Place } from "./route";
+import { Sheet } from "./Sheet";
 import { State } from "./State";
 import { useLines } from "./useLines";
 import { WhyMaps } from "./WhyMaps";
@@ -116,6 +117,20 @@ function MatchReady({
     }
   }, [want]);
 
+  if (settled.view === "sheet") {
+    return (
+      <Sheet
+        entry={entry}
+        prep={data.prep}
+        path={data.path}
+        habits={data.habits}
+        player={settled.player}
+        lines={lines}
+        assets={assets}
+        entryId={entryId}
+      />
+    );
+  }
   if (settled.map) {
     const mapHabits = habitsOn(settled.map, data.path, data.habits);
     if (settled.habit) {
