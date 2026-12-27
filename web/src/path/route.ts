@@ -9,7 +9,7 @@ export interface Place {
   map: string | null;
   /** The player whose habit is on screen. */
   habit: string | null;
-  show: "why" | "clip" | "tell" | null;
+  show: "why" | "clip" | "tell" | "map" | null;
   /** The clip the video starts with, or the one that goes along with a line, "<series>-<game>-<round>"; null: the usual one. */
   clip: string | null;
   /** Instead of a map: the sheet for our players, or after the match what became of the habits and of the maps we advised. */
@@ -58,7 +58,7 @@ const CLIP_RE = /^\d{1,12}-\d{1,2}-\d{1,2}$/;
 
 const NONE: Place = { match: null, map: null, habit: null, show: null, clip: null, view: null, player: null, team: null, teams: null };
 
-/** Parse ?match=<1-12 digits> with &map=<lower>&habit=<1-12 digits>&show=why|clip|tell&clip=<s-g-r>, with &view=sheet&player=<ours>,
+/** Parse ?match=<1-12 digits> with &map=<lower>&habit=<1-12 digits>&show=why|clip|tell|map&clip=<s-g-r>, with &view=sheet&player=<ours>,
  *  or with &view=after|after-maps&show=why; ?team=<1-12 digits> with a map and a habit, but without a line to tell; or
  *  ?teams=<league>&show=why. */
 export function readPlace(search: string): Place {
@@ -83,7 +83,7 @@ export function readPlace(search: string): Place {
   const rawHabit = q.get("habit");
   const habit = map && rawHabit && ID_RE.test(rawHabit) ? rawHabit : null;
   const rawShow = q.get("show");
-  const show = rawShow === "why" || (habit && (rawShow === "clip" || (rawShow === "tell" && match))) ? rawShow : null;
+  const show = rawShow === "why" || (habit && (rawShow === "map" || rawShow === "clip" || (rawShow === "tell" && match))) ? rawShow : null;
   const rawClip = q.get("clip");
   const clip = (show === "clip" || show === "tell") && rawClip && CLIP_RE.test(rawClip) ? rawClip : null;
   return { ...NONE, match, team, map, habit, show, clip };
@@ -96,7 +96,7 @@ export function hrefOf(p: Partial<Place>): string {
   if (p.match && p.view) return `?match=${p.match}&view=${p.view}${p.show === "why" ? "&show=why" : ""}`;
   const map = p.map ? p.map.toLowerCase() : null;
   const habit = map && p.habit ? p.habit : null;
-  const show = p.show === "why" || (habit && (p.show === "clip" || (p.show === "tell" && p.match))) ? p.show : null;
+  const show = p.show === "why" || (habit && (p.show === "map" || p.show === "clip" || (p.show === "tell" && p.match))) ? p.show : null;
   const clip = (show === "clip" || show === "tell") && p.clip ? p.clip : null;
   let out = p.match ? `?match=${p.match}` : `?team=${p.team}`;
   if (map) out += `&map=${map}`;

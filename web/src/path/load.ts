@@ -1,5 +1,6 @@
 // The files of path.html: the list of matches, one match (match_prep.json is required, every other file is optional), the
 // table of all teams and one team of it. What was loaded stays in memory for this visit so Back and Forward are instant.
+import { useEffect, useState } from "react";
 import { readMatchList, type MatchEntry } from "../matchLink";
 import { fileUrl, getJson, getOptional } from "../prep/files";
 import type { Habit } from "../prep/habit";
@@ -7,6 +8,8 @@ import { LoadError } from "../prep/loadState";
 import type { MatchPrep } from "../prep/model";
 import { readMatchScenes, type MatchScenes } from "../prep/scenes";
 import { readAfter, type After } from "./after";
+import type { CloseMap } from "./close";
+import { readCloseFiles } from "./closeFiles";
 import { readHabits } from "./habits";
 import { readExampleLines, type ExampleLine } from "./lines";
 import { readMatchPath, type MatchPath } from "./matchPath";
@@ -117,4 +120,51 @@ export async function loadTeam(id: string): Promise<{ team: TeamPath | null }> {
   const team = readTeamPath(await getOptional(`paths/${id}.json`), id);
   if (team) teams.set(id, team);
   return { team };
+}
+
+const closeMaps = new Map<string, CloseMap>();
+const loadingClose = new Map<string, Promise<CloseMap | null>>();
+let areas: Promise<unknown> | undefined;
+
+async function optionalModel(name: string): Promise<unknown> {
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}models/${name}`);
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Share the room file and any successful close-up map for the duration of the visit. */
+export function loadClose(map: string): Promise<CloseMap | null> {
+  const hit = closeMaps.get(map);
+  if (hit) return Promise.resolve(hit);
+  const active = loadingClose.get(map);
+  if (active) return active;
+  areas ??= optionalModel("areas.json").then((data) => {
+    if (data === null) areas = undefined;
+    return data;
+  });
+  const run = Promise.all([areas, optionalModel(`close/${map}.json`)])
+    .then(([rooms, model]) => {
+      const result = readCloseFiles(map, rooms, model);
+      if (result) closeMaps.set(map, result);
+      return result;
+    })
+    .finally(() => loadingClose.delete(map));
+  loadingClose.set(map, run);
+  return run;
+}
+
+/** An entry can try an unavailable map again. Already loaded maps are available on the first render. */
+export function useClose(map: string, entry?: string): CloseMap | null | undefined {
+  const [loaded, setLoaded] = useState<{ map: string; entry?: string; result: CloseMap | null }>();
+  useEffect(() => {
+    let current = true;
+    void loadClose(map).then((result) => {
+      if (current) setLoaded({ map, entry, result });
+    });
+    return () => { current = false; };
+  }, [map, entry]);
+  return closeMaps.get(map) ?? (loaded?.map === map && loaded.entry === entry ? loaded.result : undefined);
 }

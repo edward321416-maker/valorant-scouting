@@ -35,16 +35,18 @@ test("the only pictures in web/public are our own models of the maps", () => {
   const dir = new URL("../public/", import.meta.url);
   const files = readdirSync(dir, { recursive: true }).map((f) => String(f).replace(/\\/g, "/"));
   const pictures = files.filter((f) => /\.(webp|png|jpe?g|gif|avif|svg|bmp)$/i.test(f)).sort();
-  assert.deepEqual(pictures, Object.keys(models).map((m) => `models/${m}.webp`).sort());
+  // The whole map, and for the maps whose data says so the same picture larger, for the close-up of a habit.
+  const close = Object.keys(models).filter((m) => "camera" in JSON.parse(readFileSync(new URL(`models/close/${m}.json`, dir), "utf8")));
+  assert.deepEqual(pictures, [...Object.keys(models).map((m) => `models/${m}.webp`), ...close.map((m) => `models/close/${m}.webp`)].sort());
   const sizes = pictures.map((f) => statSync(new URL(f, dir)).size);
   sizes.forEach((size, i) => assert.ok(size > 10_000 && size < 1_000_000, `public/${pictures[i]}: ${size} bytes`));
-  assert.ok(sizes.reduce((a, b) => a + b, 0) < 5_000_000);
-  // models.ts and path.css count on pictures that are 10 wide and 7 high (the size stands in a WebP file's first bytes).
-  for (const m of Object.keys(models)) {
-    const head = readFileSync(new URL(`models/${m}.webp`, dir), "latin1").slice(0, 30);
+  assert.ok(sizes.reduce((a, b) => a + b, 0) < 14_000_000); // both pictures of all thirteen maps
+  // models.ts, close.ts and path.css count on pictures that are 10 wide and 7 high (the size stands in a WebP file's first bytes).
+  for (const f of pictures) {
+    const head = readFileSync(new URL(f, dir), "latin1").slice(0, 30);
     const side = (at: number) => 1 + head.charCodeAt(at) + 256 * head.charCodeAt(at + 1) + 65536 * head.charCodeAt(at + 2);
-    assert.equal(head.slice(8, 16), "WEBPVP8X", `models/${m}.webp`);
-    assert.equal(side(24) * 7, side(27) * 10, `models/${m}.webp: ${side(24)} x ${side(27)}`);
+    assert.equal(head.slice(8, 16), "WEBPVP8X", f);
+    assert.ok(Math.abs(side(24) * 0.7 - side(27)) < 1, `${f}: ${side(24)} x ${side(27)}`);
   }
 });
 

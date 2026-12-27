@@ -240,6 +240,29 @@ export function hidden(input: MarkInput, out: MarkLayout): string[] {
   return bad;
 }
 
+/** The name of a room and where its middle stands on the picture. */
+export interface Named extends Point {
+  text: string;
+}
+
+const named = ({ text, x, y }: Named, font: number): Box => {
+  const [w, h] = [(text.length * 0.58 + 0.5) * font, 1.25 * font];
+  return [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+};
+
+/** The names of the other rooms, for the picture of the whole map: each at its place, in the order given, and left out where it
+ *  would touch a mark or a name that is already there. `font`: the size of the letters in percent of the picture's width. */
+export function layNames(input: MarkInput, out: MarkLayout, names: readonly Named[], font: number): Named[] {
+  const { k } = input;
+  const { face, label } = faceBoxes({ ...input, foot: out.foot }, out.face.right, out.face.up, out.label);
+  const taken = [face, label, footBox(out.foot, k), ...out.others.map((p) => pieceBox(p, k)), ...out.sites.map((s) => letterBox(s, k))];
+  return names.filter((n) => {
+    const b = named(n, font);
+    if (n.text === input.place || outside(b, input) > 0 || taken.some((t) => overlap(b, t) > 0)) return false;
+    return taken.push(b);
+  });
+}
+
 // ---- several players on one map
 
 /** Somebody on the map after the match: where they stand and the name on their label. */
