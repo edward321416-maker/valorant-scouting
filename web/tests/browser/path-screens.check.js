@@ -588,7 +588,7 @@ async (page) => {
       if (place.left < m.left - 1 || place.right > m.right + 1) bad.push("the name of the place leaves the map");
       return bad;
     };
-    /** On the maps after the match (.whole .spot__map): no mark part covers >6% of another's or of a site letter, no name leaves the window, faces >= 24 px, names >= 11 px. */
+    /** On the maps after the match (.whole .spot__map): no mark part covers >6% of another's (only a foot may stand on a foot) or of a site letter, no name leaves the window, faces >= 24 px, names >= 11 px. */
     const hiddenAfterMarks = () => {
       const maps = [...app.querySelectorAll(".whole .spot__map")];
       if (!maps.length) return [];
@@ -625,6 +625,8 @@ async (page) => {
             }
             for (let j = i + 1; j < players.length; j++) {
               for (const b of players[j]) {
+                // Two players who stood side by side have their feet side by side: the last part of each.
+                if (a === players[i].at(-1) && b === players[j].at(-1)) continue;
                 if (part(a, b) > 0.06 || part(b, a) > 0.06) bad.push("two after-match players cover each other");
               }
             }
