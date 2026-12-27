@@ -50,17 +50,17 @@ export function readFloor({ low, floor }: Pick<ModelData, "low" | "floor">): num
   return out;
 }
 
-/** A place in space on the picture, in percent of the picture's width. */
-export function project(camera: readonly number[], u: number, v: number, height: number): Point {
+/** A place in space on the picture, in percent of the picture's width. `tall`: the picture's height as a part of its width. */
+export function project(camera: readonly number[], u: number, v: number, height: number, tall = TALL): Point {
   const row = (i: number) => camera[i] * u + camera[i + 1] * v + camera[i + 2] * height + camera[i + 3];
-  return { x: (100 * row(0)) / row(8), y: (100 * TALL * row(4)) / row(8) };
+  return { x: (100 * row(0)) / row(8), y: (100 * tall * row(4)) / row(8) };
 }
 
 /** The other way round: the place of the minimap at a point of the picture, if the ground there has this height. */
-export function unproject(m: readonly number[], p: Point, height: number): { u: number; v: number } {
+export function unproject(m: readonly number[], p: Point, height: number, tall = TALL): { u: number; v: number } {
   // x / w = X and y / w = Y are two equations for u and v: a u + b v = c and d u + e v = f.
   const X = p.x / 100;
-  const Y = p.y / (100 * TALL);
+  const Y = p.y / (100 * tall);
   const w = m[10] * height + m[11];
   const [a, b, c] = [m[0] - X * m[8], m[1] - X * m[9], X * w - m[2] * height - m[3]];
   const [d, e, f] = [m[4] - Y * m[8], m[5] - Y * m[9], Y * w - m[6] * height - m[7]];

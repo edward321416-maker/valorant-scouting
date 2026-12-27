@@ -1,7 +1,7 @@
 // Where the marks stand on the map (src/path/marks.ts): nothing may hide anything else.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LARGER, hidden, hiddenFaces, layAlone, layFaces, layMarks, letterBox, type FacesInput, type MarkInput, type Site } from "../src/path/marks.ts";
+import { LARGER, hidden, hiddenFaces, layAlone, layFaces, layMarks, layNames, letterBox, type FacesInput, type MarkInput, type Site } from "../src/path/marks.ts";
 // @ts-expect-error: plain JavaScript module without type declarations
 import { madeUp } from "./browser/made-up.mjs";
 
@@ -112,6 +112,43 @@ test("the check itself notices what is hidden", () => {
   assert.deepEqual(say([{ x: 80, y: 30 }, { x: 80.2, y: 30.2 }], []), ["piece 1 and piece 2 on the same place"]);
   assert.deepEqual(say([], [{ letter: "A", x: 50, y: 52 }]), ["the letter A is not free"]);
   assert.deepEqual(say([], [{ letter: "A", x: 1, y: 80 }]), ["the letter A is outside the picture"]);
+});
+
+test("the names of the rooms: in the order given, none on a mark, on another name or over the edge, the player's own not twice", () => {
+  const i = input({ others: [{ x: 20, y: 20 }] });
+  const out = layMarks(i);
+  const names = [
+    { text: "B Main", x: 80, y: 85 },
+    { text: "B Link", x: 80.5, y: 85.5 }, // on the one before
+    { text: "A Lobby", x: 15, y: 90 }, // where the player stands
+    { text: "Mid Top", ...out.foot },
+    { text: "A Site", x: 20, y: 18 }, // on one of the four
+    { text: "C Long", x: 99, y: 40 }, // over the edge
+    { text: "B Hall", x: 80, y: 89 },
+  ];
+  const shown = (font: number) => layNames(i, out, names, font).map((n) => n.text);
+  assert.deepEqual(shown(1.6), ["B Main", "B Hall"]);
+  assert.deepEqual(shown(4), ["B Main"], "with larger letters there is room for fewer names");
+});
+
+test("in 2,000 random layouts no name of a room touches a mark or another name", () => {
+  const next = numbers(5);
+  const at = () => ({ x: 4 + next() * 92, y: 4 + next() * 92 });
+  let shown = 0;
+  for (let n = 0; n < 2000; n++) {
+    const i = input({ foot: at(), others: [at(), at(), at(), at()] });
+    const out = layMarks(i);
+    const font = 1.4 + next();
+    const names = layNames(i, out, Array.from({ length: 24 }, (_, j) => ({ text: `Room ${j}`, ...at() })), font);
+    shown += names.length;
+    names.forEach((a, j) => {
+      const wide = a.text.length * 0.5 * font;
+      assert.ok(a.x - wide / 2 >= 0 && a.x + wide / 2 <= 100 && a.y - font / 2 >= 0 && a.y + font / 2 <= 100, "over the edge");
+      for (const b of names.slice(j + 1)) assert.ok(Math.abs(a.x - b.x) > (wide + b.text.length * 0.5 * font) / 2 || Math.abs(a.y - b.y) > font, "two names touch");
+      for (const p of [out.foot, ...out.others]) assert.ok(Math.abs(a.x - p.x) > wide / 2 || Math.abs(a.y - p.y) > font / 2, "a name on somebody's foot");
+    });
+  }
+  assert.ok(shown > 2000 * 8, `only ${shown} names`);
 });
 
 test("layAlone puts the face straight above the foot, returns the player box, and moves colliding site letters", () => {

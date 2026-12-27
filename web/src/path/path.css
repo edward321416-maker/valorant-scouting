@@ -30,6 +30,11 @@
   --even-us: #86aee0;
   --shade-square: 0.12em 0.16em 0.3em #3a465266;
   --letter: 0.045em 0 var(--card), -0.045em 0 var(--card), 0 0.045em var(--card), 0 -0.045em var(--card), 0.032em 0.032em var(--card), -0.032em 0.032em var(--card), 0.032em -0.032em var(--card), -0.032em -0.032em var(--card);
+  --ground: #d3d9df; /* under a close-up, where our model of the map ends */
+  --plan: #161b22; /* under Riot's minimap */
+  --frame: #ffffff22;
+  --glow: 0 0 0.16em #10151bcc, 0 0.06em 0.28em #10151bcc, 0 0 0.7em #10151b99; /* white names on a picture */
+  --shade-dot: 0 0 0 1.6px var(--card), 0 0.12em 0.4em 0.1em #0007;
   --veil: #11161b66;
   --edge: clamp(28px, 3.6vw, 72px);
 }
@@ -278,6 +283,13 @@ a.square:hover { outline: 0.17em solid var(--ink); outline-offset: 0.12em; }
 .spot__site { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: calc(var(--k) * 4.7cqw); line-height: 0.8; text-shadow: var(--letter); }
 .spot__site::after { content: ""; width: 0.08em; height: 0.34em; margin-top: 0.03em; background: var(--ink); box-shadow: 0 0 0 0.035em var(--card); }
 .spot__piece { position: absolute; width: calc(var(--k) * 2.9cqw); transform: translate(-50%, -93%); }
+/* The whole map of one habit: the rooms by their names, and the way back to the close-up. A map without a model is dark here too. */
+.spot__name { position: absolute; transform: translate(-50%, -50%); color: var(--card); font-weight: 700; font-size: max(1.5cqw, 11px); line-height: 1; letter-spacing: -0.01em; white-space: nowrap; text-shadow: var(--glow); }
+.spot--dark { position: relative; border-radius: 0.7em; background: var(--plan); box-shadow: var(--shade); }
+.spot--dark .spot__pic { filter: none; }
+.spot--dark .spot__name { font-size: max(1.9cqw, 11px); }
+.spot__back { position: absolute; right: 0.7em; bottom: 0.7em; padding: 0.35em 0.9em; border-radius: 0.4em; background: var(--card); font-weight: 600; box-shadow: var(--shade); }
+.spot__back:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 /* On our model of a map the island fills the place; the air and the shadow around it may lie outside. --l --t --r --b say
    where the island is on the picture, 0 to 1 (models.ts); the picture is 10 wide and 7 high. */
 .spot--model { position: relative; }
@@ -294,6 +306,29 @@ a.square:hover { outline: 0.17em solid var(--ink); outline-offset: 0.12em; }
 .spot--model .mark__place { font-size: max(2cqw, 11px); }
 .mark--right .mark__place { left: calc(var(--right) * 1cqw); top: calc(var(--up) * -1cqw); transform: translateY(-50%); padding-left: calc(var(--k) * 4.25cqw + 0.45em); }
 .mark--left .mark__place { left: auto; right: calc(var(--right) * -1cqw); top: calc(var(--up) * -1cqw); transform: translateY(-50%); padding-right: calc(var(--k) * 4.25cqw + 0.45em); }
+
+/* ---- the close-up of a habit. close.ts says where everything stands, in pixels of this window; the sizes of the letters and
+   of the face are the same there. */
+.near { position: relative; min-width: 0; min-height: 0; margin: 0.4em 0 0.9em; overflow: hidden; border-radius: 0.7em; background: var(--ground); box-shadow: var(--shade); }
+.near--plan { background: var(--plan); }
+.near__map { position: absolute; inset: 0; }
+.near__map > *, .near__line, .near__plan, .near__plan > * { position: absolute; }
+.near__name { transform: translate(-50%, -50%); color: var(--card); font-weight: 700; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; text-shadow: var(--glow); }
+.near__name--own { padding: 0.2em 0.5em; border-radius: 0.25em; background: var(--them); box-shadow: 0 0 0 0.13em var(--card); text-shadow: none; }
+.near__stalk { width: 0.26em; margin-left: -0.13em; transform-origin: 50% 100%; background: var(--them); box-shadow: 0 0 0 0.1em var(--card); }
+.near__face { display: grid; place-items: center; transform: translate(-50%, -50%); overflow: hidden; border: 0.34em solid var(--them); border-radius: 50%; background: var(--light); box-shadow: 0 0 0 0.16em var(--card), var(--shade); font-weight: 700; }
+.near__face img { width: 100%; height: 100%; }
+.dot { transform: translate(-50%, -50%); border-radius: 50%; background: var(--them); box-shadow: var(--shade-dot); }
+.near__line { display: flex; align-items: center; gap: 0.5em; padding: 0 0.7em; border-radius: 0.4em; background: var(--card); white-space: nowrap; }
+.near__line .dot { flex: none; transform: none; }
+/* The small plan of the whole map leads to it. */
+.near__plan { overflow: hidden; border-radius: 0.5em; background: var(--plan); color: var(--card); box-shadow: 0 0 0 0.15em var(--card), var(--shade); }
+.near__plan img, .near__plan svg { left: 3%; top: 2%; width: 94%; height: auto; aspect-ratio: 1; overflow: visible; }
+.near__plan span { inset: auto 0 0.25em; font-weight: 600; font-size: 0.9em; line-height: 1.2; text-align: center; }
+.near__plan:hover span { text-decoration: underline; text-underline-offset: 0.2em; }
+.near__frame { fill: var(--frame); stroke: var(--card); stroke-width: 1.1; }
+.near__mate { fill: var(--hair); stroke: var(--plan); stroke-width: 0.8; }
+.near__pin { fill: var(--them); stroke: var(--card); stroke-width: 1.1; }
 
 /* ---- after the match: the maps with everybody on them who had a chance to do it again */
 .wholes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 1em; margin: 0.5em 0 0.4em; }
@@ -404,7 +439,7 @@ a.square:hover { outline: 0.17em solid var(--ink); outline-offset: 0.12em; }
 .app:has(.screen--sheet, .screen--player, .tell, .board, .rates--team) { height: auto; min-height: max(100dvh, 640px); }
 @media (min-width: 1001px) {
   /* Beside a long form the map stays as large as it is without it: the window without bar, steps, notices and air. */
-  .split:has(.tell) > .spot { align-self: start; height: 100%; max-height: calc(max(100dvh, 640px) - 7.2em - 37px); }
+  .split:has(.tell) > :is(.spot, .near) { align-self: start; height: 100%; max-height: calc(max(100dvh, 640px) - 7.2em - 37px); }
 }
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; }
 .head .title { margin-top: 0.12em; }
@@ -582,6 +617,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .spot__map { width: 100%; }
   .spot--model { container-type: inline-size; place-items: start; }
   .spot--model .spot__map { --w: calc(100cqw / (var(--r) - var(--l))); position: relative; left: auto; top: auto; margin: calc(var(--w) * -0.7 * var(--t)) 0 calc(var(--w) * -0.7 * (1 - var(--b))) calc(var(--w) * -1 * var(--l)); }
+  .near { flex: none; height: clamp(22.4em, 60vw, 36em); margin-top: 1.6em; }
   .wholes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19em), 1fr)); gap: 1.8em 1.4em; margin: 1.4em 0 0; }
   .whole { justify-content: flex-start; }
   .again { padding: 0.3em 1.1em; }
