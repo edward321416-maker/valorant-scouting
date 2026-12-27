@@ -263,7 +263,7 @@ async (page) => {
   };
   const OUR_IDS = new Set(["79", "3429"]);
   const matchOfId = (id) => list.find((m) => m.them.id === id)?.series ?? null;
-  const rawTeams = (indexData?.teams ?? []).filter((t) => t && t.team_id && t.name && t.category && t.last_played && t.n_games > 0);
+  const rawTeams = (indexData?.teams ?? []).filter((t) => t && t.team_id && t.name?.trim() && t.category && t.last_played && t.n_games > 0).map((t) => ({ ...t, name: t.name.trim() }));
   const leagues = [];
   const allTeamById = new Map();
   for (const l of indexData?.leagues ?? []) {
