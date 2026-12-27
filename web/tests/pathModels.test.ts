@@ -1,10 +1,14 @@
-// Models of the maps (src/path/models.ts) and marks on them: floor decoding, projection, nearest floor, and visibility.
+// Models of the maps (src/path/models.ts) and marks on them: floor decoding, projection, nearest floor, and visibility of
+// one player with the other four and of several players after the match.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hidden, layMarks, type MarkInput } from "../src/path/marks.ts";
-import { hasModel, modelOf, project, readFloor, unproject, type ModelData } from "../src/path/models.ts";
+import { LARGER, hidden, hiddenFaces, layFaces, layMarks, type FacesInput, type MarkInput } from "../src/path/marks.ts";
+import { FLAT, hasModel, modelOf, project, readFloor, unproject, type ModelData } from "../src/path/models.ts";
 import modelsJson from "../src/path/models.json" with { type: "json" };
 import cornersJson from "./model-corners.json" with { type: "json" };
+import { afterMaps, lookBack, readAfter } from "../src/path/after.ts";
+import { readHabits } from "../src/path/habits.ts";
+import { readMatchPath } from "../src/path/matchPath.ts";
 // @ts-expect-error: plain JavaScript module without type declarations
 import { madeUp } from "./browser/made-up.mjs";
 
@@ -270,4 +274,45 @@ test("3,000 random layouts on the models keep feet and pieces on floor and hide 
     if (hidden(input, out).length) bad++;
   }
   assert.ok(bad <= 3, `${bad} of 3000 layouts on models hide something`);
+});
+
+test("several players on a map: of 1,600 random groups of up to three next to none hides anybody, and larger ones seldom", () => {
+  const next = numbers(20310829);
+  const names = ["ash", "Birch", "cedar", "Juniperberry", "OAK", "Zelkova", "x"];
+  const flatSites = [{ letter: "A", x: 28, y: 22 }, { letter: "B", x: 70, y: 74 }];
+  const grounds = [...MAP_NAMES.map((name) => modelOf(name)!), FLAT];
+  const within = (v: number) => Math.min(0.97, Math.max(0.03, v));
+  const trial = (count: number, size: number) => {
+    let bad = 0;
+    for (let n = 0; n < count; n++) {
+      const ground = grounds[n % grounds.length];
+      const [u, v] = [0.15 + 0.7 * next(), 0.15 + 0.7 * next()];
+      const spread = n % 2 ? 0.08 : 0.4; // close together, or anywhere on the map
+      const people = Array.from({ length: size }, () => ({ foot: ground.at(within(u + spread * (2 * next() - 1)), within(v + spread * (2 * next() - 1))), name: names[Math.floor(next() * names.length)] }));
+      const input: FacesInput = { ...ground, k: ground.k * LARGER, sites: ground.sites ?? flatSites, people };
+      const out = layFaces(input);
+      assert.deepEqual(out.people.map((p) => p.foot), people.map((p) => p.foot));
+      if (hiddenFaces(input, out).length) bad++;
+    }
+    return bad;
+  };
+  const few = trial(800, 2) + trial(800, 3);
+  assert.ok(few <= 3, `${few} of 1600 groups hide somebody`);
+  const many = trial(160, 5);
+  assert.ok(many <= 16, `${many} of 160 groups of five hide somebody`);
+});
+
+test("after the match everybody on the invented maps can be seen", () => {
+  let maps = 0;
+  for (const { entry, files } of madeUp()) {
+    const after = readAfter(files["match_outcome.json"], files["reminder_outcome.json"], entry.series, entry.us.id, entry.them.id);
+    const look = lookBack(after, files["match_prep.json"], readMatchPath(files["match_path.json"], entry.series), readHabits(files["reminder_candidates.json"], entry.series), "Cloud9", "them");
+    for (const { map, marks } of afterMaps(look?.judged ?? [])) {
+      const ground = modelOf(map) ?? FLAT;
+      const input: FacesInput = { ...ground, k: ground.k * LARGER, sites: ground.sites ?? [], people: marks.map(({ habit: h }) => ({ foot: ground.at(h.spot!.u, h.spot!.v), name: h.player.name })) };
+      assert.deepEqual(hiddenFaces(input, layFaces(input)), [], `${entry.series} ${map}`);
+      maps++;
+    }
+  }
+  assert.ok(maps > 10);
 });

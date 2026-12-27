@@ -64,6 +64,18 @@ export function Piece() {
   );
 }
 
+/** A check (came back) or a cross (did not), on a map mark or in the habit-by-habit list. */
+export function Sign({ back, className, label }: { back: boolean; className?: string; label?: string }) {
+  const cls = `sign${back ? "" : " sign--no"}${className ? ` ${className}` : ""}`;
+  return (
+    <span className={cls} role={label ? "img" : undefined} aria-label={label || undefined}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d={back ? "M5 12.8l4.6 4.5L19 7.2" : "M6.8 6.8l10.4 10.4M17.2 6.8L6.8 17.2"} />
+      </svg>
+    </span>
+  );
+}
+
 export function Faces({
   series,
   map,

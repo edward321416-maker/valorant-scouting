@@ -11,7 +11,7 @@ import { modelSrc } from "./MapPicture";
 import { hasModel } from "./models";
 import { mapName, playersToWatch, shortTeam } from "./names";
 import { Crumb, Go, Title } from "./parts";
-import { hrefOf } from "./route";
+import { hrefOf, type AfterView } from "./route";
 import { mapsTitle, shelfOf, type ShelfGroup, type ShelfKey } from "./shelf";
 
 export const SHELF_NAME: Record<ShelfKey, string> = {
@@ -33,6 +33,7 @@ export function Maps({
   prep,
   path,
   hasSheet,
+  after,
   assets,
   entryId,
 }: {
@@ -40,6 +41,7 @@ export function Maps({
   prep: MatchPrep;
   path: MatchPath | null;
   hasSheet: boolean;
+  after: AfterView | null;
   assets: PrepAssets | null;
   entryId: string;
 }) {
@@ -100,6 +102,11 @@ export function Maps({
             {hasSheet ? (
               <Go className="door" href={hrefOf({ match: entry.series, view: "sheet" })}>
                 Sheet for the players
+              </Go>
+            ) : null}
+            {after ? (
+              <Go className="door" href={hrefOf({ match: entry.series, view: after })}>
+                Did it come true?
               </Go>
             ) : null}
             <Go className="why" href={hrefOf({ match: entry.series, show: "why" })}>

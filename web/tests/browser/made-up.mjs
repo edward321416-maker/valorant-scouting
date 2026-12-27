@@ -5,13 +5,15 @@
 //   node web/tests/browser/made-up.mjs <folder outside this repository>
 //   PREP_DATA_DIR=<that folder> npm run dev        (in web/), then open /path.html
 //
-// Writes matches.json and, per match, match_prep.json, reminder_candidates.json, match_scenes.json and match_path.json
-// (built by the pipeline's own code); the first match also has example_lines.json. Two matches have a file less on
-// purpose. It never writes inside the repository: the data guard blocks these file names there, made up or not.
+// Writes matches.json and, per match, match_prep.json, reminder_candidates.json, match_scenes.json and match_path.json,
+// and how the match went: match_outcome.json and reminder_outcome.json (match_path and reminder_outcome are built by the
+// pipeline's own code); the first match also has example_lines.json. Three matches have a file or two less on purpose.
+// It never writes inside the repository: the data guard blocks these file names there, made up or not.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildMatchPath } from "../../../pipeline/path/match_path.mjs";
+import { buildOutcome } from "../../../pipeline/reminders/outcome.mjs";
 
 const DAY = 86400000;
 const US = { id: "79", name: "Cloud9" };
@@ -44,7 +46,7 @@ const MATCHES = [
     five: { bind: [11, 4, 0, [0]], sunset: [6, 2, 0, [0]], icebox: [2, 2, 3, []], corrode: [3, 1, 2, []], pearl: [5, 5, 0, []], lotus: [1, 1, 1, []], ascent: [4, 1, 0, []] } },
   { series: "900006", them: 53367, day: "2031-08-08", stage: "Stage 2", pick: ["corrode", "haven"], practice: [], ban: [], usual: ["ascent", "bind"], hold: ["lotus", "pearl", "sunset"], fallback: null,
     five: { corrode: [4, 4, 0, [0]], haven: [6, 2, 0, [0, 1, 2, 3, 4]], ascent: [3, 2, 0, [0]], bind: [2, 1, 0, []], lotus: [2, 2, 0, []], pearl: [1, 1, 0, []], sunset: [1, 1, 0, []] } },
-  { series: "900007", them: 281, day: "2031-07-27", stage: "Stage 2", without: ["match_scenes.json"], pick: ["split"], practice: [], ban: ["sunset", "corrode"], usual: [], hold: ["pearl", "haven", "ascent", "lotus"], fallback: "haven",
+  { series: "900007", them: 281, day: "2031-07-27", stage: "Stage 2", without: ["match_scenes.json", "reminder_outcome.json"], pick: ["split"], practice: [], ban: ["sunset", "corrode"], usual: [], hold: ["pearl", "haven", "ascent", "lotus"], fallback: "haven",
     five: { split: [5, 3, 0, [0]], sunset: [4, 4, 0, []], corrode: [2, 1, 0, []], pearl: [2, 2, 0, []], haven: [1, 1, 0, []], ascent: [3, 1, 0, []], lotus: [1, 1, 0, []] } },
   { series: "900008", them: 99, day: "2031-07-18", stage: "Stage 2", without: ["reminder_candidates.json"], last: "Stage 1", pick: [], practice: [], ban: [], usual: [], hold: ["abyss", "ascent", "bind", "fracture", "haven", "lotus", "pearl", "sunset"], pool: "unknown", fallback: null,
     five: { abyss: [2, 1, 0, []], ascent: [6, 3, 0, [0]], bind: [4, 4, 0, []], fracture: [3, 2, 2, []], haven: [7, 2, 0, [0, 1]], lotus: [5, 1, 0, []], pearl: [3, 3, 0, []], sunset: [0, 0, 0, []] } },
@@ -126,6 +128,20 @@ const EXAMPLE = {
     ["bind", 0, "mitch", "Play from the back first."],
   ],
 };
+// How the matches went; one match has no such files. `veto`: who did what, in this order ("last": the map that was left).
+// `maps`: the rounds of Cloud9 and of the opponent, in the order they were played. `seen`: for a habit (map and player,
+// as above) the rounds it was seen in and the rounds it could have been seen in, when that is not 5 of 11; "agent": the
+// player was on another agent.
+const AFTER = {
+  "900001": { veto: "them ban icebox, us ban haven, them pick lotus, us pick pearl, them ban ascent, us ban bind, last split", maps: { lotus: [5, 13], pearl: [13, 10], split: [11, 13] }, seen: { "pearl 1": [1, 12], "split 4": "agent" } },
+  "900002": { veto: "us ban split, them ban bind, us pick lotus, them pick sunset, us ban haven, them ban icebox, last corrode", maps: { lotus: [13, 4], sunset: [14, 12] }, seen: { "lotus 0": [2, 8] } },
+  "900003": { veto: "", maps: { split: [10, 13], ascent: [13, 7], haven: [13, 11] }, seen: { "ascent 0": "agent" } },
+  "900004": { veto: "us ban haven, them ban pearl, us pick icebox, them pick sunset", maps: { icebox: [13, 8], sunset: [9, 13], ascent: [13, 11] }, seen: { "icebox 1": [2, 12], "sunset 0": [0, 11] } },
+  "900005": { veto: "us ban corrode, them ban pearl, us pick sunset, them pick bind, us ban ascent, them ban icebox, last lotus", maps: { sunset: [13, 10], bind: [4, 13], lotus: [14, 12] }, seen: { "sunset 0": [3, 5], "bind 0": [1, 12] } },
+  "900006": { veto: "them ban bind, us ban lotus, them pick haven, us pick corrode, them ban pearl, us ban sunset, last ascent", maps: { haven: [13, 6], corrode: [7, 13], ascent: [13, 11] }, seen: { "haven 2": [2, 11], "haven 4": [0, 11] } },
+  "900007": { veto: "us ban sunset, them ban corrode, us pick split, them pick pearl, us ban ascent, them ban lotus, last haven", maps: { split: [13, 8], pearl: [8, 13], haven: [13, 10] } },
+  "900009": { veto: "them ban haven, us ban fracture, them pick sunset, us pick bind, them ban abyss, us ban icebox, last corrode", maps: { sunset: [13, 5], bind: [13, 9] } },
+};
 const WITH_VIDEO = ["2748744", "2748745", "2748746"];
 const RIVALS = ["Blue Herons", "Grey Owls", "Teal Otters", "Red Foxes", "Night Cats", "Violet Crabs"];
 const GROUPS = ["pick", "practice", "ban", "usual", "hold"];
@@ -204,6 +220,38 @@ function habits(m) {
   return { list, starts, scenes };
 }
 
+/** What became of the match (match_outcome.json) and of the habits in it (reminder_outcome.json). */
+function outcome(m, candidates, cutoff) {
+  const { veto, maps, seen = {} } = AFTER[m.series];
+  const id = { us: US.id, them: String(m.them) };
+  const actions = veto.split(", ").filter(Boolean).map((step) => {
+    const [who, ...did] = step.split(" ");
+    return who === "last" ? { action: "decider", team_id: null, map: did[0] } : { action: did[0], team_id: id[who], map: did[1] };
+  });
+  const played = Object.entries(maps).map(([map, [us, them]], i) => {
+    // Either team can be the first one in the data.
+    const [a, b] = i % 2 ? [[id.them, them], [id.us, us]] : [[id.us, us], [id.them, them]];
+    return { game_id: `${m.series}-${i + 1}`, game_number: i + 1, map, started_at: iso(cutoff + i * 4200000), team1_id: a[0], team1_score: a[1], team2_id: b[0], team2_score: b[1], winner_team_id: us > them ? id.us : id.them };
+  });
+  const wins = (team) => played.filter((g) => g.winner_team_id === team).length;
+  // One row per player and side with all they did, as the pipeline counts it. What most others do too did not come back.
+  const games = Object.keys(maps).map((map) => {
+    const rows = new Map();
+    for (const c of candidates.filter((x) => x.map === map)) {
+      const is = seen[`${map} ${TEAMS[m.them].now.indexOf(c.player.name)}`] ?? [5, 11];
+      const key = `${c.player.id} ${c.side}`;
+      const row = rows.get(key) ?? { player_id: c.player.id, agent: is === "agent" ? "neon" : c.agent, side: c.side, elig: is === "agent" ? 11 : is[1], combos: {} };
+      if (is !== "agent" && c.kind !== "common") row.combos[[c.ability.key, c.ability.slot, c.area, c.window.index].join("|")] = is[0];
+      rows.set(key, row);
+    }
+    return { map, players: [...rows.values()] };
+  });
+  return {
+    games,
+    match: { schema: 1, target_series_id: m.series, event: `Test League - ${m.stage} 2031`, stage: m.stage, scheduled_start: iso(cutoff), series_score: { [id.us]: wins(id.us), [id.them]: wins(id.them) }, veto: { format: "best-of-3", has_explicit_veto: actions.length > 0, actions }, maps: played },
+  };
+}
+
 const side = (rate, maps) => ({ maps, wins: Math.round(maps * rate), losses: maps - Math.round(maps * rate), rounds_won: Math.round(maps * 21 * rate), rounds_played: maps * 21, round_rate: maps ? Math.round(maps * 21 * rate) / (maps * 21) : null, last_played: null, core_roster_maps: maps });
 
 export function madeUpMatch(m, mi) {
@@ -230,12 +278,12 @@ export function madeUpMatch(m, mi) {
   };
   const { list, starts, scenes } = habits(m);
   const candidates = { schema_version: 2, kind: "reminder_candidates", team_id: String(m.them), as_of, filter: { minGames: 3, minRate: 0.4, minEligible: 8 }, context: { stage: m.stage, pool_maps: maps }, candidates: list, near_misses: [] };
-  const { games, rosters } = tables(m, cutoff);
+  const { games: season, rosters } = tables(m, cutoff);
   const { path } = buildMatchPath({
     prep,
     candidates,
     starts: { kind: "match_starts", target_series_id: m.series, habits: starts },
-    games,
+    games: season,
     rosters,
   });
   const entry = { series: m.series, us: { ...US, maps: 40 - mi }, them: { id: String(m.them), name: team.name, maps: prep.teams.them.total_maps_before_cutoff, last: { series: "1", date: path.lineup.date, stage: m.last ?? m.stage } }, cutoff_utc: as_of.cutoff_utc, league: "Test League", season: 2031, stage: m.stage, maps: prep.maps.map((x) => x.map), habits: list.length };
@@ -243,6 +291,11 @@ export function madeUpMatch(m, mi) {
   const own = (map, i) => path.maps[map].habits.find((id) => id.startsWith(`${m.them}${1 + i}|`));
   const lines = EXAMPLE[m.series]?.map(([map, i, player, text, drill = null]) => ({ habit: own(map, i), player, text, drill }));
   if (lines) files["example_lines.json"] = { schema_version: 1, kind: "example_lines", series: m.series, lines };
+  if (AFTER[m.series]) {
+    const { match, games } = outcome(m, list, cutoff);
+    files["match_outcome.json"] = match;
+    files["reminder_outcome.json"] = buildOutcome(candidates, games);
+  }
   for (const f of m.without ?? []) delete files[f];
   return { entry, files };
 }

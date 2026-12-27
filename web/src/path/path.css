@@ -132,6 +132,7 @@ nav + .title { margin-top: 0.12em; }
 .doors { flex: none; display: flex; align-items: center; min-height: 2.65em; }
 .doors .why { margin-left: auto; }
 .door { font-weight: 700; border-bottom: 0.12em solid; padding: 0.15em 0; }
+.door + .door { margin-left: 1.8em; }
 
 /* ---- a white sheet with the numbers behind a sentence */
 .sheet { background: var(--card); box-shadow: var(--shade-sheet); padding: 1.6em 2.2em; }
@@ -217,6 +218,47 @@ nav + .title { margin-top: 0.12em; }
 .spot--model .mark__place { font-size: max(2cqw, 11px); }
 .mark--right .mark__place { left: calc(var(--right) * 1cqw); top: calc(var(--up) * -1cqw); transform: translateY(-50%); padding-left: calc(var(--k) * 4.25cqw + 0.45em); }
 .mark--left .mark__place { left: auto; right: calc(var(--right) * -1cqw); top: calc(var(--up) * -1cqw); transform: translateY(-50%); padding-right: calc(var(--k) * 4.25cqw + 0.45em); }
+
+/* ---- after the match: the maps with everybody on them who had a chance to do it again */
+.wholes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 1em; margin: 0.5em 0 0.4em; }
+.whole { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+.whole .spot { flex: none; margin: 0; }
+@media (min-width: 1001px) {
+  /* As wide as its column and no higher than that needs, so that the name stands right under the map. */
+  .whole { container-type: size; }
+  .whole .spot { height: min(100cqh - 2.8em, 100cqw); }
+  .whole .spot--model { height: min(100cqh - 2.8em, 84cqw); }
+  .wholes:has(.spot:not(.spot--model)) .spot--model { height: min(100cqh - 2.8em, 100cqw); } /* beside a flat map: the names in one line */
+}
+.whole h2 { font-weight: 800; font-size: 1.5em; line-height: 1.2; letter-spacing: -0.03em; text-align: center; margin-top: 0.4em; }
+.whole h2 span { color: var(--soft); font-weight: 400; font-size: 0.72em; letter-spacing: 0; margin-left: 0.25em; }
+.whole .mark__place { font-size: max(2.5cqw, 11px); }
+.whole .spot:not(.spot--model) .mark__place { font-size: max(3.4cqw, 11px); }
+/* Who did not do it again, or had no chance to, has lost the colour. */
+.mark--not { --them: var(--soft); }
+.mark--not .mark__face img { filter: grayscale(1); }
+.sign { display: grid; place-items: center; width: 1.55em; height: 1.55em; border-radius: 50%; background: var(--ink); color: var(--card); }
+.sign svg { width: 72%; height: 72%; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.sign--no { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 0.09em var(--base); }
+.mark__sign { left: calc(var(--right) * 1cqw + var(--k) * 1cqw); top: calc(var(--up) * -1cqw + var(--k) * 1cqw); width: calc(var(--k) * 3.8cqw); height: calc(var(--k) * 3.8cqw); box-shadow: 0 0 0 calc(var(--k) * 0.3cqw) var(--card); }
+.mark--not .mark__sign { box-shadow: 0 0 0 calc(var(--k) * 0.3cqw) var(--soft); }
+/* Every habit, before and on the day. */
+.again { margin: 1.2em 0 auto; padding: 0.75em 2.2em; }
+.again > * { font-size: 1.08em; }
+.again__head, .again li { display: grid; grid-template-columns: minmax(0, 1fr) 10.5em 10.5em 1.55em; gap: 1em; align-items: center; }
+.again__head { color: var(--soft); padding-bottom: 0.45em; }
+.again__head :first-child { grid-column: 2; }
+.again li { padding: 0.36em 0; border-top: 0.09em solid var(--hair); }
+.again a { display: flex; align-items: center; gap: 1em; }
+.again a:hover span { text-decoration: underline; text-underline-offset: 0.25em; }
+.again img { flex: none; width: 2.5em; height: 2.5em; border: 0.17em solid var(--them); border-radius: 50%; background: var(--light); }
+.again small { color: var(--soft); font-size: 0.86em; margin-left: 0.7em; }
+.again b { font-weight: 700; }
+.again .again__none { color: var(--soft); font-weight: 400; }
+/* The score of the map the advice was about. */
+.score { font-weight: 800; font-size: 6.4em; line-height: 1; letter-spacing: -0.05em; margin-top: 0.16em; }
+.score + .say__more { margin-top: 0.6em; }
+.title + .say__more { margin-top: 0.9em; }
 
 /* ---- the clip of one round, standing where the map was */
 .clip { align-self: center; min-width: 0; }
@@ -346,6 +388,9 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .paper { margin-top: 0.7em; }
   .row { padding-block: 0.4em; }
   .card .cut { height: 4.3em; }
+  .again { margin-top: 0.7em; padding-block: 0.6em; }
+  .again li { padding-block: 0.14em; }
+  .again img { width: 2.2em; height: 2.2em; }
 }
 
 /* ---- narrow windows and phones: one column (sentence, picture, next) that scrolls */
@@ -360,8 +405,9 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .steps:has(.faces) { grid-template-columns: auto 1fr; gap: 1.1em 0; }
   .faces { grid-column: 1 / 3; grid-row: 1; justify-content: center; gap: 0.8em; }
   .steps:has(.faces) > .btn { grid-column: 2; }
-  .steps:has(.steps__mid) { grid-template-columns: 1fr; gap: 1.4em; }
-  .steps__mid { grid-row: 1; justify-content: flex-start; }
+  .steps:has(.steps__mid) { grid-template-columns: auto 1fr; gap: 1.4em 0; }
+  .steps__mid { grid-column: 1 / 3; grid-row: 1; justify-content: flex-start; }
+  .steps:has(.steps__mid) > .btn { grid-column: 2; }
 
   .opps { grid-template-columns: minmax(0, 1fr); gap: 1.8em; }
   .next .stand { width: 46%; aspect-ratio: 3 / 4; }
@@ -379,10 +425,12 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .shelf--one > .group .maps > li { flex-basis: 100%; }
   .map__pic { flex: none; aspect-ratio: 10 / 9; }
   .map__pic img { object-position: 0 50%; }
-  .doors { justify-content: flex-start; margin-top: 1.2em; }
+  .doors { justify-content: flex-start; flex-wrap: wrap; gap: 0.8em 1.8em; margin-top: 1.2em; }
+  .door + .door, .doors:has(.door + .door) .why { margin-left: 0; }
 
   .rates { padding: 0.8em 1.1em; }
   .rates col:first-child { width: 6.2em; }
+  .rates .rates__score { width: 5.4em; }
   .rates th, .rates td { font-size: 1em; }
   .rate { flex-wrap: wrap; gap: 0 0.4em; }
   .rate i { flex: none; width: calc(var(--p) * 1%); height: 0.55em; margin-right: calc(100% - var(--p) * 1%); }
@@ -408,6 +456,15 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .spot__map { width: 100%; }
   .spot--model { container-type: inline-size; place-items: start; }
   .spot--model .spot__map { --w: calc(100cqw / (var(--r) - var(--l))); position: relative; left: auto; top: auto; margin: calc(var(--w) * -0.7 * var(--t)) 0 calc(var(--w) * -0.7 * (1 - var(--b))) calc(var(--w) * -1 * var(--l)); }
+  .wholes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19em), 1fr)); gap: 1.8em 1.4em; margin: 1.4em 0 0; }
+  .whole { justify-content: flex-start; }
+  .again { padding: 0.3em 1.1em; }
+  .again__head { display: none; }
+  .again li { grid-template-columns: 1.1fr 1fr 1.55em; gap: 0.4em 0.6em; padding: 0.75em 0; }
+  .again li:first-child { border-top: 0; }
+  .again a { grid-column: 1 / 4; }
+  .again b .sr { position: static; display: block; width: auto; height: auto; clip-path: none; color: var(--soft); font-weight: 400; font-size: 0.86em; }
+  .score { font-size: 4.6em; }
   .clip { align-self: stretch; margin-top: 1.6em; }
   .rounds { align-self: stretch; margin-top: 1.6em; padding: 1.1em; }
   .rounds > h2 { font-size: 1.35em; }

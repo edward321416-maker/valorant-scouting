@@ -12,7 +12,7 @@ export const n2 = (v: number) => String(Math.round(v * 100) / 100);
 /** Our picture of a map: the large one, or the small one for the maps screen. */
 export const modelSrc = (map: string, small = false) => `${import.meta.env.BASE_URL}models/${small ? "small/" : ""}${map}.webp`;
 
-/** The player's mark (foot, stalk, face, and on the habit map the place label). */
+/** The player's mark (foot, stalk, face, optional place/name label and after-match sign). */
 export function Mark({
   foot,
   face,
@@ -21,6 +21,8 @@ export function Mark({
   fallback,
   label,
   place,
+  not,
+  children,
 }: {
   foot: Point;
   face: MarkLayout["face"];
@@ -29,8 +31,10 @@ export function Mark({
   fallback: string;
   label?: LabelSide;
   place?: string;
+  not?: boolean;
+  children?: ReactNode;
 }) {
-  const cls = label ? `mark mark--${label}` : "mark";
+  const cls = `${label ? `mark mark--${label}` : "mark"}${not ? " mark--not" : ""}`;
   return (
     <span
       className={cls}
@@ -49,6 +53,7 @@ export function Mark({
       <span className="mark__stalk" />
       {place ? <b className="mark__place">{place}</b> : null}
       <span className="mark__face">{faceIcon ? <img src={faceIcon} alt="" /> : fallback}</span>
+      {children}
     </span>
   );
 }
@@ -58,23 +63,26 @@ export function MapGround({
   map,
   ariaLabel,
   minimap,
+  k,
   children,
 }: {
   map: string;
   ariaLabel: string;
   minimap?: string | null;
+  k?: number;
   children?: ReactNode;
 }) {
   const ground: Ground = modelOf(map) ?? FLAT;
+  const scale = k ?? ground.k;
   const style: CSSProperties = ground.box
     ? ({
-        "--k": ground.k,
+        "--k": scale,
         "--l": ground.box[0],
         "--t": ground.box[1],
         "--r": ground.box[2],
         "--b": ground.box[3],
       } as CSSProperties)
-    : ({ "--k": ground.k } as CSSProperties);
+    : ({ "--k": scale } as CSSProperties);
   const pic = ground.box ? modelSrc(map) : (minimap ?? null);
 
   return (
@@ -85,6 +93,14 @@ export function MapGround({
       </div>
     </div>
   );
+}
+
+/** The picture of a map alone, with nobody on it (used when a map has no five or on the after-match maps screen). */
+export function BareMap({ map, assets }: { map: string; assets: PrepAssets | null }) {
+  const label = `${mapName(map)} from above`;
+  if (modelOf(map)) return <MapGround map={map} ariaLabel={label} />;
+  const minimap = assets?.maps[map]?.minimap ?? null;
+  return <div className="alone">{minimap ? <img src={minimap} alt={label} /> : null}</div>;
 }
 
 export function MapPicture({

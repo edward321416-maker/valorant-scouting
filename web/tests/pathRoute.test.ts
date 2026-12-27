@@ -23,6 +23,10 @@ test("readPlace and hrefOf round-trip every valid address", () => {
     ["?match=900001&map=lotus&habit=971&show=tell&clip=2748744-3-12", at({ match, map, habit, show: "tell", clip: "2748744-3-12" })],
     ["?match=900001&view=sheet", at({ match, view: "sheet" })],
     ["?match=900001&view=sheet&player=v1c", at({ match, view: "sheet", player: "v1c" })],
+    ["?match=900001&view=after", at({ match, view: "after" })],
+    ["?match=900001&view=after&show=why", at({ match, view: "after", show: "why" })],
+    ["?match=900001&view=after-maps", at({ match, view: "after-maps" })],
+    ["?match=900001&view=after-maps&show=why", at({ match, view: "after-maps", show: "why" })],
   ];
   for (const [href, place] of cases) {
     assert.deepEqual(readPlace(href), place);
@@ -60,6 +64,11 @@ test("readPlace rejects bad values and drops parameters that depend on missing o
     ["?match=900001&view=sheet&player=toString", { match, view: "sheet" }],
     ["?match=900001&view=other&player=OXY", { match }],
     ["?match=900001&player=OXY", { match }],
+    // After the match there is no map, no player and no video.
+    ["?view=after&show=why", {}],
+    ["?match=900001&view=After", { match }],
+    ["?match=900001&view=after&map=lotus&habit=971&show=clip&clip=1-1-1&player=OXY", { match, view: "after" }],
+    ["?match=900001&view=after-maps&show=tell", { match, view: "after-maps" }],
   ];
   for (const [href, parts] of cases) assert.deepEqual(readPlace(href), at(parts), href);
 });
@@ -75,6 +84,8 @@ test("hrefOf omits dependent parts that do not count", () => {
   assert.equal(hrefOf({ match, map, habit, clip: "1-1-1" }), "?match=900001&map=lotus&habit=971");
   assert.equal(hrefOf({ match, map, habit, show: "why", clip: "1-1-1" }), "?match=900001&map=lotus&habit=971&show=why");
   assert.equal(hrefOf({ match, map, habit, show: "tell", view: "sheet" }), "?match=900001&view=sheet");
+  assert.equal(hrefOf({ view: "after", show: "why" }), "?");
+  assert.equal(hrefOf({ match, map, habit, show: "clip", clip: "1-1-1", view: "after", player: "OXY" }), "?match=900001&view=after");
 });
 
 test("settle resolves every invalid or missing screen to the closest valid one", () => {
@@ -85,8 +96,9 @@ test("settle resolves every invalid or missing screen to the closest valid one",
     clips: (m, player) => (m === "lotus" && player === "971" ? ["801001-1-4", "801001-1-9"] : []),
     sheet: true,
     players: ["OXY", "neT"],
+    after: ["after", "after-maps"],
   };
-  const empty: MatchFacts = { maps: [], games: () => 0, habits: () => [], clips: () => [], sheet: false, players: [] };
+  const empty: MatchFacts = { maps: [], games: () => 0, habits: () => [], clips: () => [], sheet: false, players: [], after: [] };
   const goes = (from: Partial<Place>, to: Partial<Place>, f: MatchFacts | null = facts) => assert.deepEqual(settle(at(from), f), at(to));
 
   // An unknown match: the opponents. A match without maps has no reasons, and without habits no sheet.
@@ -113,4 +125,10 @@ test("settle resolves every invalid or missing screen to the closest valid one",
   goes({ match, view: "sheet" }, { match, view: "sheet" });
   goes({ match, view: "sheet", player: "neT" }, { match, view: "sheet", player: "neT" });
   goes({ match, view: "sheet", player: "v1c" }, { match, view: "sheet" });
+  // After the match: the other screen when this one has nothing to say, and the maps when neither has.
+  for (const [view, other] of [["after", "after-maps"], ["after-maps", "after"]] as const) {
+    goes({ match, view, show: "why" }, { match, view, show: "why" });
+    goes({ match, view, show: "why" }, { match, view: other }, { ...facts, after: [other] });
+    goes({ match, view, show: "why" }, { match }, { ...facts, after: [] });
+  }
 });

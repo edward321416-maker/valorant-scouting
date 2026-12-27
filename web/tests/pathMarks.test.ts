@@ -1,7 +1,7 @@
 // Where the marks stand on the map (src/path/marks.ts): nothing may hide anything else.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hidden, layAlone, layMarks, letterBox, type MarkInput, type Site } from "../src/path/marks.ts";
+import { LARGER, hidden, hiddenFaces, layAlone, layFaces, layMarks, letterBox, type FacesInput, type MarkInput, type Site } from "../src/path/marks.ts";
 // @ts-expect-error: plain JavaScript module without type declarations
 import { madeUp } from "./browser/made-up.mjs";
 
@@ -142,4 +142,49 @@ test("layAlone puts the face straight above the foot, returns the player box, an
     Math.max(0, Math.min(aBox[3], out.mark[3]) - Math.max(aBox[1], out.mark[1]));
   assert.equal(overlapMark, 0, "site A still overlaps the player mark");
   assert.ok(aBox[0] >= 1 && aBox[2] <= 99 && aBox[1] >= 0 && aBox[3] <= 100);
+});
+
+// ---- several players on one map (after the match)
+
+const everybody = (people: FacesInput["people"], over: Partial<FacesInput> = {}): FacesInput => ({ h: 100, k: K * LARGER, sites: [], people, ...over });
+
+test("several players: alone each stands straight above the foot with the name to the right", () => {
+  const i = everybody([{ foot: { x: 20, y: 40 }, name: "ash" }, { foot: { x: 60, y: 80 }, name: "Birch" }]);
+  const out = layFaces(i);
+  assert.deepEqual(out.people.map((p) => [p.foot, p.face.right, p.face.lean, p.label]), [[{ x: 20, y: 40 }, 0, 0, "right"], [{ x: 60, y: 80 }, 0, 0, "right"]]);
+  assert.deepEqual(hiddenFaces(i, out), []);
+  assert.deepEqual(layFaces(everybody([])), { people: [], sites: [] });
+});
+
+test("three players on one spot: nobody hides another, and a letter makes room", () => {
+  const foot = { x: 50, y: 60 };
+  const i = everybody([{ foot, name: "ash" }, { foot: { x: 51, y: 61 }, name: "Juniperberry" }, { foot: { x: 49, y: 62 }, name: "Birch" }], { sites: [{ letter: "A", x: 50, y: 55 }] });
+  const out = layFaces(i);
+  assert.deepEqual(hiddenFaces(i, out), []);
+  assert.deepEqual(out.people.map((p) => p.foot), i.people.map((p) => p.foot));
+  assert.notEqual(out.sites[0].y, 55);
+});
+
+test("near the edges names go to the side with room", () => {
+  for (const [x, y] of [[3, 50], [97, 50], [50, 3], [97, 97], [3, 97], [97, 6]]) {
+    for (const name of ["x", "Juniperberry"]) {
+      const i = everybody([{ foot: { x, y }, name }]);
+      assert.deepEqual(hiddenFaces(i, layFaces(i)), [], `${name} at ${x}, ${y}`);
+    }
+  }
+});
+
+test("the check for several players notices what is hidden", () => {
+  const i = everybody([{ foot: { x: 40, y: 60 }, name: "ash" }, { foot: { x: 46, y: 60 }, name: "Birch" }]);
+  const face = { right: 0, up: 7.7 * i.k, stalk: 5, lean: 0 };
+  const say = (x: number, y = 60, sites: Site[] = []) => {
+    const people = [{ foot: { x: 40, y: 60 }, face, label: "left" as const }, { foot: { x, y }, face, label: "right" as const }];
+    return hiddenFaces({ ...i, people: people.map((p, n) => ({ foot: p.foot, name: i.people[n].name })) }, { people, sites });
+  };
+  assert.deepEqual(say(60), []);
+  assert.deepEqual(say(46), ["the face of player 1 and the face of player 2", "the sign of player 1 and the face of player 2", "the sign of player 1 and the sign of player 2"]);
+  assert.deepEqual(say(99), ["player 2 is cut at the edge"]);
+  assert.ok(say(40, 50).includes("the face of player 1 over the foot of player 2"));
+  assert.deepEqual(say(60, 60, [{ letter: "A", x: 40, y: 52 }]), ["the letter A is not free"]);
+  assert.deepEqual(say(60, 60, [{ letter: "A", x: 80, y: 101 }]), ["the letter A is outside the picture"]);
 });

@@ -7,7 +7,7 @@ import type { Habit } from "../prep/habit";
 import type { MatchPrep } from "../prep/model";
 import { habitId } from "../prep/noteSync";
 import { Frame } from "./Frame";
-import { MapGround, modelSrc } from "./MapPicture";
+import { BareMap, modelSrc } from "./MapPicture";
 import { fiveOf, watchedOn } from "./five.ts";
 import { doesLine } from "./habitWords";
 import type { MatchPath } from "./matchPath";
@@ -57,7 +57,6 @@ export function Five({
     : nextMapStep;
 
   const mapsHref = hrefOf({ match: entry.series });
-  const minimap = assets?.maps[map]?.minimap ?? null;
   const model = hasModel(map);
 
   // Preload the large model picture while the five are on screen so the first habit screen does not start empty.
@@ -153,10 +152,8 @@ export function Five({
               );
             })}
           </ul>
-        ) : model ? (
-          <MapGround map={map} ariaLabel={`${mapLabel} from above`} />
         ) : (
-          <div className="alone">{minimap ? <img src={minimap} alt={`${mapLabel} from above`} /> : null}</div>
+          <BareMap map={map} assets={assets} />
         )}
       </div>
       <Steps
