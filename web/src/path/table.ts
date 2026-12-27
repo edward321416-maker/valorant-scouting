@@ -77,6 +77,7 @@ export interface Table {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+const day = (v: unknown): string | null => text(v)?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? null;
 const count = (v: unknown): number => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.map(text).filter((x): x is string => x !== null) : []);
 
@@ -121,10 +122,10 @@ export function yearsOf(teams: readonly Pick<Team, "from" | "to">[]): string {
 /** The names within one league: short, and with their years when two teams would have the same one. */
 function nameTeams(teams: readonly { id: string; name: string; from: string; to: string }[]): Map<string, string> {
   const out = new Map<string, string>();
-  const alike = (name: string) => teams.filter((t) => fold(shortTeam(t.name)) === fold(name));
+  const short = (t: { name: string }) => shortTeam(t.name) || t.name;
   for (const t of teams) {
-    const name = shortTeam(t.name) || t.name;
-    const same = alike(name);
+    const name = short(t);
+    const same = teams.filter((x) => fold(short(x)) === fold(name));
     const years = (x: (typeof teams)[number]) => yearsOf([x]);
     if (same.length === 1) out.set(t.id, name);
     // The same name in the same years: only the number of the data tells them apart.
@@ -143,10 +144,10 @@ export function readTable(v: unknown): Table | null {
     const id = text(x.team_id);
     const name = text(x.name);
     const category = text(x.category);
-    const to = text(x.last_played);
+    const to = day(x.last_played);
     const games = count(x.n_games);
     if (!id || !name || !category || !to || !games) return [];
-    return [{ raw: x, id, name, category, games, from: text(x.first_played) ?? to, to }];
+    return [{ raw: x, id, name, category, games, from: day(x.first_played) ?? to, to }];
   });
   const leagues: League[] = [];
   const byId = new Map<string, Team>();
@@ -199,7 +200,7 @@ export const whichGames = (l: League) => `${l.label} ${yearsOf([...(l.us ? [l.us
 
 // ---- the table
 
-const NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const inWords = (n: number) => NUMBER[n] ?? String(n);
 
 /** "Red Foxes are strong on six of seven maps.": the team that is strong on most maps; of two, the one that stands higher. */
@@ -295,9 +296,9 @@ export function sidesOf(t: Team): { label: string; share: Share }[] {
 
 // ---- find a team
 
-/** Lower case without accents, so that "luna" finds "LÜNA". */
+/** Lower case without accents and with single spaces, so that "luna" finds "LÜNA". */
 function fold(s: string): string {
-  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return s.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").toLowerCase();
 }
 
 /** How many teams the search shows at once. */

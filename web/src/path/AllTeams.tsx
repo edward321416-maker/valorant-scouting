@@ -18,6 +18,7 @@ import {
   tableTitle,
   whichGames,
   type League,
+  type OnMap,
   type Table,
   type Team,
 } from "./table";
@@ -37,7 +38,7 @@ function BoardRow({
   const rowHref = hrefOf(teamPlace(team, matchOf));
   const ends = endsOf(team, league.maps);
 
-  const renderEnd = (label: string, m: ReturnType<typeof endsOf> extends infer E ? (E extends { best: infer M } ? M | undefined : never) : never) => (
+  const renderEnd = (label: string, m: OnMap | undefined) => (
     <td className="board__end">
       {m ? (
         <>

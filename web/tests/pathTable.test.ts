@@ -80,7 +80,7 @@ test("something else than data/index.json, or an older one, is not a table", () 
 
 test("a row without a name or without games is left out, and a map without rounds counts as not played", () => {
   const good = team("1", "Red Foxes", { ascent: [3, 50] });
-  const table = read([good, { ...good, team_id: "2", name: " " }, { ...good, team_id: "3", n_games: 0 }, { ...good, team_id: "4", last_played: null }, { ...good, team_id: "5", category: "Elsewhere" }, null, "x"]);
+  const table = read([good, { ...good, team_id: "2", name: " " }, { ...good, team_id: "3", n_games: 0 }, { ...good, team_id: "4", last_played: null }, { ...good, team_id: "6", last_played: "last week" }, { ...good, team_id: "5", category: "Elsewhere" }, null, "x"]);
   assert.deepEqual([...table.byId.keys()], ["1"]);
   const maps = [{ map: "ascent", n_games: 3, rounds: { played: 0, won: 0 } }, { map: "bind", n_games: 2, rounds: { played: 40, won: 41 } }, { map: "lotus", n_games: -1, rounds: { played: 10, won: 1 } }, { n_games: 3 }, null];
   assert.equal(one({ ascent: [3, 50] }, { maps }).maps.size, 0);
@@ -118,11 +118,13 @@ test("two teams of a league with the same name get their years", () => {
   assert.deepEqual(names(["White Storks (1)", "2031-02-01", "2031-03-01"], ["Green Moths eSports", "2031-02-01", "2031-03-01"]), ["White Storks", "Green Moths"]);
   assert.deepEqual(names(["Red Foxes", "2030-02-01", "2030-09-01"], ["RED FOXES", "2031-02-01", "2031-03-01"]), ["Red Foxes 2030", "RED FOXES 2031"]);
   assert.deepEqual(names(["Red Foxes", "2030-02-01", "2031-01-01"], ["Red Foxes (1)", "2031-02-01", "2031-03-01"], ["Blue Herons", "2031-02-01", "2031-03-01"]), ["Red Foxes 2030 and 2031", "Red Foxes 2031", "Blue Herons"]);
+  // A name that is nothing but a number in brackets stays as it is.
+  assert.deepEqual(names(["(1)", "2031-02-01", "2031-03-01"], ["Red Foxes", "2031-02-01", "2031-03-01"]), ["(1)", "Red Foxes"]);
   // In the same years nothing else tells them apart.
   assert.deepEqual(names(["Red Foxes", "2031-02-01", "2031-09-01"], ["Red Foxes (1)", "2031-02-01", "2031-03-01"]), ["Red Foxes", "Red Foxes (1)"]);
   assert.deepEqual([yearsOf([{ from: "2031-01-01", to: "2031-12-31" }]), yearsOf([{ from: "2030-01-01", to: "2030-02-01" }, { from: "2031-01-01", to: "2031-02-01" }]), yearsOf([{ from: "2029-01-01", to: "2031-12-31" }])], ["2031", "2030 and 2031", "2029 to 2031"]);
-  // A first day that is missing is the last one.
-  assert.equal(yearsOf([one({ ascent: [3, 50] }, { first_played: undefined })]), "2031");
+  // A first day that is missing, or no day at all, is the last one.
+  for (const first_played of [undefined, "unknown"]) assert.equal(yearsOf([one({ ascent: [3, 50] }, { first_played })]), "2031");
 });
 
 test("the title of the table names the team that is strong on most maps", () => {
@@ -133,6 +135,8 @@ test("the title of the table names the team that is strong on most maps", () => 
   assert.equal(title([{ ascent: [10, 60], pearl: [4, 70] }], ["ascent"]), "Red Foxes are strong on the only map.");
   assert.equal(title([{ ascent: [10, 50], pearl: [4, 70] }]), "No team is strong on any map here."); // only the maps of the table count
   assert.equal(title([{ ascent: [4, 60], bind: [5, 60] }]), "Too few games to compare these teams.");
+  const twelve = Array.from({ length: 12 }, (_, i) => `map${i}`);
+  assert.equal(title([Object.fromEntries(twelve.map((m, i) => [m, [3, i ? 60 : 50]] as const)) as Rows], twelve), "Red Foxes are strong on eleven of twelve maps.");
 });
 
 test("a team's title names its strongest and its weakest map in play", () => {
@@ -197,6 +201,7 @@ test("find a team: in every league, without accents, the ones that start with it
   assert.deepEqual(find("lun"), ["Lunar Cats", "LÜNA", "Night Lunatics"]);
   assert.deepEqual(find("  Lüna "), ["Lunar Cats", "LÜNA", "Night Lunatics"]);
   assert.deepEqual(find(":"), [":D"]);
+  assert.deepEqual(find("red   fox"), ["Red Foxes"]);
   for (const q of ["", "   ", "nobody"]) assert.deepEqual(findTeams(table, q), { hits: [], more: 0 });
   const many = findTeams(read(Array.from({ length: 11 }, (_, i) => row(String(i + 1), `Fox ${i}`, i + 1))), "fox");
   assert.deepEqual([many.hits.length, many.hits[0].name, many.more], [8, "Fox 10", 3]);
