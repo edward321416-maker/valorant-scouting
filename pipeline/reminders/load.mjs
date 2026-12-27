@@ -32,7 +32,7 @@ export async function loadSeries(dir, wantIds, meta, cacheDir) {
         const rounds = data.rounds.filter((r) => r.g === g.game_id);
         const casts = data.casts.filter((c) => c[0] === g.game_id);
         const setupCasts = data.setup.filter((c) => c[0] === g.game_id);
-        const players = aggregateGame(g, rounds, casts, roster, meta.callouts[g.map.toLowerCase()] ?? [], { detail: true, setupCasts });
+        const players = aggregateGame(g, rounds, casts, roster, meta.areaAt[g.map.toLowerCase()] ?? (() => null), { detail: true, setupCasts });
         return { game_id: g.game_id, game_number: Number(g.game_number), map: g.map, started_at: g.started_at, teams: { [g.team1_id]: g.team1_name, [g.team2_id]: g.team2_name }, players };
       }),
     });

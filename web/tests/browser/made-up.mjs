@@ -10,10 +10,11 @@
 // pipeline's own code); the first match also has example_lines.json. Three matches have a file or two less on purpose.
 // Also paths/<team id>.json for a few teams of the made-up table (made-up-teams.mjs, which has the table itself).
 // It never writes inside the repository: the data guard blocks these file names there, made up or not.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crowdOf } from "../../../pipeline/path/crowd.mjs";
+import { gridArea } from "../../../pipeline/reminders/areas.mjs";
 import { latestLineup, mapFive, teamGames } from "../../../pipeline/path/five.mjs";
 import { pathHabits } from "../../../pipeline/path/habits.mjs";
 import { buildMatchPath } from "../../../pipeline/path/match_path.mjs";
@@ -75,10 +76,9 @@ const COMPS = {
   icebox: ["jett", "sova", "viper", "killjoy", "harbor", "sage"], lotus: ["raze", "fade", "omen", "vyse", "viper", "clove"], pearl: ["yoru", "fade", "astra", "deadlock", "kay/o", "tejo"],
   split: ["raze", "skye", "clove", "cypher", "breach", "viper"], sunset: ["neon", "gekko", "omen", "cypher", "breach", "reyna"],
 };
-// Where the habits happen (by player) and where the others can be: public map callouts of valorant-api.com, as shares of
-// the minimap's width and height.
+// Where the habits happen (by player) and where the others can be, as ratios of the minimap's width and height.
 const AREAS = { abyss: ["A Main", "B Main"], ascent: ["B Main", "A Lobby", "A Main"], bind: ["A Lobby", "B Long", "A Short"], corrode: ["A Main", "B Lobby"], fracture: ["B Main", "A Main"], haven: ["C Lobby", "A Sewer", "C Long", "B Back", "A Lobby"], icebox: ["B Garage", "A Belt"], lotus: ["A Lobby", "C Lobby", "B Main"], pearl: ["B Ramp", "A Main", "B Main"], split: ["A Lobby", "B Lobby", "A Ramps", "B Tower", "Defender Spawn"], sunset: ["A Lobby", "B Main"] };
-const SPOTS = {
+export const SPOTS = {
   abyss: { "A Main": [0.63, 0.19], "B Main": [0.62, 0.86], "Attacker Spawn": [0.9, 0.42], "Defender Spawn": [0.07, 0.42] },
   ascent: { "B Main": [0.41, 0.71], "A Lobby": [0.6, 0.26], "A Main": [0.48, 0.2], "A Garden": [0.29, 0.31], "B Boat House": [0.27, 0.89], "Attacker Spawn": [0.82, 0.57], "Defender Spawn": [0.13, 0.43] },
   bind: { "A Lobby": [0.76, 0.61], "B Long": [0.19, 0.52], "A Short": [0.62, 0.5], "B Window": [0.32, 0.45], "Attacker Spawn": [0.58, 0.94], "Defender Spawn": [0.52, 0.1] },
@@ -87,10 +87,27 @@ const SPOTS = {
   haven: { "C Lobby": [0.66, 0.77], "A Sewer": [0.5, 0.38], "C Long": [0.64, 0.89], "B Back": [0.29, 0.5], "A Lobby": [0.62, 0.38], "Attacker Spawn": [0.9, 0.51], "Defender Spawn": [0.14, 0.42] },
   icebox: { "B Garage": [0.36, 0.39], "A Belt": [0.4, 0.82], "Attacker Spawn": [0.14, 0.59], "Defender Spawn": [0.95, 0.57] },
   lotus: { "A Lobby": [0.67, 0.72], "C Lobby": [0.34, 0.82], "B Main": [0.45, 0.57], "A Tree": [0.85, 0.47], "Attacker Spawn": [0.51, 0.82], "Defender Spawn": [0.58, 0.22] },
-  pearl: { "B Ramp": [0.18, 0.78], "A Main": [0.78, 0.42], "B Main": [0.14, 0.6], "A Restaurant": [0.7, 0.57], "B Tower": [0.26, 0.25], "A Secret": [0.78, 0.1], "Attacker Spawn": [0.43, 0.94], "Defender Spawn": [0.51, 0.06] },
+  pearl: { "B Ramp": [0.18, 0.78], "A Main": [0.899, 0.493], "B Main": [0.077, 0.528], "A Restaurant": [0.7, 0.57], "B Tower": [0.26, 0.25], "A Secret": [0.833, 0.171], "Attacker Spawn": [0.43, 0.94], "Defender Spawn": [0.51, 0.06] },
   split: { "A Lobby": [0.65, 0.17], "B Lobby": [0.69, 0.8], "A Ramps": [0.47, 0.36], "B Tower": [0.43, 0.68], "A Rafters": [0.35, 0.27], "Attacker Spawn": [0.85, 0.55], "Defender Spawn": [0.14, 0.53] },
-  sunset: { "A Lobby": [0.66, 0.66], "B Main": [0.06, 0.67], "Mid Top": [0.34, 0.36], "Attacker Spawn": [0.47, 0.97], "Defender Spawn": [0.34, 0.22] },
+  sunset: { "A Lobby": [0.716, 0.622], "B Main": [0.06, 0.67], "Mid Top": [0.34, 0.36], "Attacker Spawn": [0.47, 0.97], "Defender Spawn": [0.34, 0.22] },
 };
+const areas = JSON.parse(readFileSync(new URL("../../public/models/areas.json", import.meta.url), "utf8"));
+const areaAt = Object.fromEntries(Object.keys(SPOTS).map((map) => [map, gridArea(areas.maps[map], areas.size, (u, v) => [u, v])]));
+const round3 = (x) => Math.round(x * 1000) / 1000;
+
+function habitSpot(map, area, rounds) {
+  const pin = SPOTS[map][area];
+  const [u, v] = pin;
+  const metres = areas.maps[map].metres;
+  const elsewhere = Array.from({ length: 8 }, (_, i) => {
+    const angle = i * Math.PI / 4;
+    return [round3(u + 3 * Math.cos(angle) / metres), round3(v + 3 * Math.sin(angle) / metres)];
+  }).find((p) => p.every((x) => x >= 0 && x <= 1) && areaAt[map](...p) === area);
+  const near = elsewhere ? rounds - Math.floor(rounds / 4) : rounds;
+  const points = Array.from({ length: rounds }, (_, i) => i < near ? [...pin] : [...elsewhere])
+    .sort(([u1, v1], [u2, v2]) => u1 - u2 || v1 - v2);
+  return { u, v, near, points };
+}
 const ABILITY = { jett: ["cloudburst", "Cloudburst"], sova: ["recon-bolt", "Recon Bolt"], omen: ["dark-cover", "Dark Cover"], killjoy: ["alarmbot", "ALARMBOT"], "kay/o": ["zero-point", "ZERO/point"], raze: ["paint-shells", "Paint Shells"], brimstone: ["incendiary", "Incendiary"], viper: ["snake-bite", "Snake Bite"], skye: ["guiding-light", "Guiding Light"], cypher: ["trapwire", "Trapwire"], waylay: ["saturate", "Saturate"], vyse: ["arc-rose", "Arc Rose"], neon: ["relay-bolt", "Relay Bolt"], breach: ["fault-line", "Fault Line"], chamber: ["trademark", "Trademark"], fade: ["haunt", "Haunt"], harbor: ["cove", "Cove"], yoru: ["blindside", "BLINDSIDE"], astra: ["nebula", "Nebula"], deadlock: ["gravnet", "GravNet"], clove: ["ruse", "Ruse"], gekko: ["dizzy", "Dizzy"] };
 
 // A habit is plain unless something here says otherwise. `games`: rounds it was seen in and rounds it could have been
@@ -215,7 +232,7 @@ function habits(m) {
       const other = g < (h.other ?? 0);
       return { date: day, game_id: `${m.series}-${map}-${i}-${g}`, series_id: last < h.videos ? WITH_VIDEO[last] : `7${m.series.slice(-2)}${i}${g}`, opponent: RIVALS.filter((r) => r !== TEAMS[m.them].name)[g % 5], game_number: 1 + (g % 3), rounds: Array.from({ length: yes }, (_, k) => 1 + Math.floor((k * 23) / yes)), eligible_rounds: all, ...(other ? { team: { id: "900", name: TEAMS[900].name } } : {}) };
     });
-    const c = { player: { id: `${id}${1 + i}`, name: TEAMS[m.them].now[i] }, agent: COMPS[map][i], map, side: h.side, ability: { key: h.ability[0], slot: "Q", name: h.ability[1] }, area: h.area, window: { index: h.window, label: "" }, rounds_seen: seen, eligible_rounds: of, rate: seen / of, games: h.games.length, first_seen: evidence[0].date, last_seen: evidence.at(-1).date, league: { rate, players }, others: players ? { games: players * 2, used: Math.round(players * 2 * (rate ?? 0)), share: rate, min_rounds: 8, used_from_share: 0.25 } : null, kind: h.kind, evidence, spot: { u: place[0], v: place[1], spread: 0.02, casts: seen } };
+    const c = { player: { id: `${id}${1 + i}`, name: TEAMS[m.them].now[i] }, agent: COMPS[map][i], map, side: h.side, ability: { key: h.ability[0], slot: "Q", name: h.ability[1] }, area: h.area, window: { index: h.window, label: "" }, rounds_seen: seen, eligible_rounds: of, rate: seen / of, games: h.games.length, first_seen: evidence[0].date, last_seen: evidence.at(-1).date, league: { rate, players }, others: players ? { games: players * 2, used: Math.round(players * 2 * (rate ?? 0)), share: rate, min_rounds: 8, used_from_share: 0.25 } : null, kind: h.kind, evidence, spot: habitSpot(map, h.area, seen) };
     const key = [c.player.id, map, c.side, c.ability.key, c.area, c.window.index].join("|");
     const rounds = evidence.flatMap((e) => e.rounds.map((round) => ({ series: e.series_id, game: e.game_number, round })));
     const home = SPOTS[map][c.side === "attack" ? "Attacker Spawn" : "Defender Spawn"];

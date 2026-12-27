@@ -1,5 +1,6 @@
 // Builds match_starts.json for the match-prep page: for each evidence round of each habit, where the player's four
-// teammates stood when the barriers dropped and (attack habits) where the spike went (see reminders/starts.mjs).
+// teammates stood when the barriers dropped, how many were in areas with the habit's site letter, and
+// (attack habits) where the spike went (see reminders/starts.mjs).
 // Reads the same as-of view as build_reminder_candidates.mjs and the reminder_candidates.json it wrote.
 //
 //   node pipeline/build_match_starts.mjs --data D:/Temp/c9-asof-views/2843069 --candidates <match folder>/reminder_candidates.json \
@@ -71,7 +72,7 @@ async function main() {
     }
     rounds[sid] = await readRoundStarts(join(dir, sr.file), keys);
   }
-  const { starts, stats } = buildStarts({ candidates: file.candidates, rounds, callouts: meta.callouts, toUV: meta.toUV, targetSeriesId: asOf.target_series_id });
+  const { starts, stats } = buildStarts({ candidates: file.candidates, rounds, callouts: meta.callouts, areaAt: meta.areaAt, toUV: meta.toUV, targetSeriesId: asOf.target_series_id });
   await mkdir(out, { recursive: true });
   const json = JSON.stringify(starts);
   await writeFile(join(out, "match_starts.json"), json);

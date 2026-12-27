@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gridArea, nearestArea } from "./areas.mjs";
 
-// Static game metadata from valorant-api.com (public; the same source as the v2 snapshots): callouts, minimap transform, ability names.
+// Public game metadata: named area grids, Riot callouts, minimap transforms and ability names.
 const titleCase = (s) => s.replace(/(^|[\s/-])\w/g, (c) => c.toUpperCase());
+const DEFAULT_AREAS = new URL("../../web/public/models/areas.json", import.meta.url);
 
 /** Same responses as valorant-api.com, read from a folder with maps.json and agents.json (no network) or fetched when no folder is given. */
-export async function loadMeta(dir = null) {
+export async function loadMeta(dir = null, areasFile = DEFAULT_AREAS) {
   const [maps, agents] = dir
     ? [JSON.parse(readFileSync(join(dir, "maps.json"), "utf8")), JSON.parse(readFileSync(join(dir, "agents.json"), "utf8"))]
     : await Promise.all([
@@ -37,5 +39,10 @@ export async function loadMeta(dir = null) {
     const m = transform[String(map).toLowerCase()];
     return m ? [y * m.xMultiplier + m.xScalarToAdd, x * m.yMultiplier + m.yScalarToAdd] : null;
   };
-  return { callouts, abilityName, toUV };
+  const { maps: areaMaps, size } = JSON.parse(readFileSync(areasFile, "utf8"));
+  const areaAt = Object.fromEntries(Object.entries(callouts).map(([name, points]) => [
+    name,
+    Object.hasOwn(areaMaps, name) ? gridArea(areaMaps[name], size, (x, y) => toUV(name, x, y)) : nearestArea(points),
+  ]));
+  return { callouts, areaAt, abilityName, toUV };
 }

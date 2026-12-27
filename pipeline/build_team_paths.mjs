@@ -214,6 +214,7 @@ async function main() {
       series: sceneSeries,
       rounds: roundsBySeries,
       callouts: meta.callouts,
+      areaAt: meta.areaAt,
       toUV: meta.toUV,
     });
     const json = JSON.stringify(file);

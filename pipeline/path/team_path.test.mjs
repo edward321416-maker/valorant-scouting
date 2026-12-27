@@ -1,6 +1,7 @@
 // Pure team_path.mjs tests (invented data only).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { nearestArea } from "../reminders/areas.mjs";
 import { knownGames } from "../reminders/candidates.mjs";
 import { habitKey } from "../reminders/scenes.mjs";
 import { OWN_TEAMS, TEAM_PATH_KIND, TEAM_PATH_SCHEMA_VERSION, finishTeamPath, planTeamPath } from "./team_path.mjs";
@@ -65,7 +66,7 @@ const crowdPlayers = () =>
       "viper",
       "attack",
       { [K_COMMON]: 6 },
-      { [K_COMMON]: { rounds: [1, 2, 3, 4, 5, 6], casts: [] } },
+      { [K_COMMON]: { rounds: [1, 2, 3, 4, 5, 6], at: [] } },
     ),
   );
 
@@ -128,8 +129,8 @@ function makeTinyFixture() {
             "attack",
             { [K_OWN]: 6, [K_COMMON]: 5 },
             {
-              [K_OWN]: { rounds: [1, 2, 3, 4, 5, 6], casts: [[0, 0]] },
-              [K_COMMON]: { rounds: [1, 2, 3, 4, 5], casts: [[0, 0]] },
+              [K_OWN]: { rounds: [1, 2, 3, 4, 5, 6], at: Array.from({ length: 6 }, () => [0, 0]) },
+              [K_COMMON]: { rounds: [1, 2, 3, 4, 5], at: Array.from({ length: 5 }, () => [0, 0]) },
             },
           ),
           // Old agent habit on Lotus for player 1 (omen instead of viper)
@@ -139,7 +140,7 @@ function makeTinyFixture() {
             "omen",
             "attack",
             { [K_OLD_AGENT]: 6 },
-            { [K_OLD_AGENT]: { rounds: [1, 2, 3, 4, 5, 6], casts: [[0, 0]] } },
+            { [K_OLD_AGENT]: { rounds: [1, 2, 3, 4, 5, 6], at: Array.from({ length: 6 }, () => [0, 0]) } },
           ),
           // Departed player 6 habit on Lotus
           pl(
@@ -148,7 +149,7 @@ function makeTinyFixture() {
             "cypher",
             "defense",
             { "trapwire|ABILITY_1|A Lobby|0": 6 },
-            { "trapwire|ABILITY_1|A Lobby|0": { rounds: [1, 2, 3, 4, 5, 6], casts: [[0, 0]] } },
+            { "trapwire|ABILITY_1|A Lobby|0": { rounds: [1, 2, 3, 4, 5, 6], at: Array.from({ length: 6 }, () => [0, 0]) } },
           ),
           ...crowdPlayers(),
         ],
@@ -241,7 +242,7 @@ test("planTeamPath and finishTeamPath build the full team_path file with unplaye
     ]),
   };
 
-  const { file, stats } = finishTeamPath(plan, { series, rounds, callouts: CALLOUTS, toUV });
+  const { file, stats } = finishTeamPath(plan, { series, rounds, callouts: CALLOUTS, areaAt: { lotus: nearestArea(CALLOUTS.lotus) }, toUV });
   assert.equal(file.schema_version, TEAM_PATH_SCHEMA_VERSION);
   assert.equal(file.kind, TEAM_PATH_KIND);
   assert.equal(file.team_id, "10");

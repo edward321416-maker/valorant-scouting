@@ -12,7 +12,7 @@ import { History, lastLineupAndPool } from "./backtest_setups.mjs";
 export const SCHEMA_VERSION = 1;
 export const KIND = "reminder_candidates";
 export { DEFAULT_FILTER, KIND_ORDER, OTHERS, kindOf };
-const SPOT_MEANING = "where the player stood when casting (the caster position on the minimap), not where the ability landed";
+const SPOT_MEANING = "where the player stood when casting, one place per round (the first cast); the pin is where they stood most often; not where the ability landed";
 const EPS = 1e-9;
 
 /**
@@ -54,7 +54,7 @@ export function knownGames(series, cutoff = null) {
             game_number: g.game_number ?? null,
             rounds: [...d.rounds].sort((a, b) => a - b),
             eligible_rounds: p.elig,
-            casts: d.casts ?? [],
+            positions: d.at,
             map: g.map,
             team_id: teamId,
             team_name: teamName,
@@ -168,16 +168,35 @@ function windowOf(w) {
   return { index: w, label: `${WINDOWS[w][0]}-${WINDOWS[w][1]} s after the barrier drops`, from_s: WINDOWS[w][0], to_s: WINDOWS[w][1] };
 }
 
-/** Mean caster position of this setup's casts and its spread (root mean square distance from the mean), in minimap ratio units. */
-function spot(ev, toUV) {
+/** One caster position per round. The pin is the observed position with the most neighbours within two metres. */
+export function spot(ev, toUV) {
   const pts = [];
-  for (const e of ev) for (const [x, y] of e.casts) {
+  for (const e of ev) for (const [x, y] of e.positions) {
     const uv = toUV(e.map, x, y);
-    if (uv && Number.isFinite(uv[0]) && Number.isFinite(uv[1])) pts.push(uv);
+    if (uv && uv.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)) pts.push({ x, y, uv });
   }
   if (!pts.length) return null;
-  const u = pts.reduce((a, p) => a + p[0], 0) / pts.length;
-  const v = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-  const spread = Math.sqrt(pts.reduce((a, p) => a + (p[0] - u) ** 2 + (p[1] - v) ** 2, 0) / pts.length);
-  return { u, v, spread, casts: pts.length, meaning: SPOT_MEANING };
+  let pin = pts[0];
+  let near = 0;
+  let closestSum = Infinity;
+  for (const p of pts) {
+    let count = 0;
+    let sum = 0;
+    for (const q of pts) {
+      const distanceSquared = (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+      if (distanceSquared <= 200 ** 2) {
+        count++;
+        sum += Math.sqrt(distanceSquared);
+      }
+    }
+    if (count > near || (count === near && sum < closestSum)) {
+      pin = p;
+      near = count;
+      closestSum = sum;
+    }
+  }
+  const [u, v] = pin.uv;
+  const points = pts.map((p) => p.uv.map((r) => Math.round(r * 1000) / 1000))
+    .sort(([u1, v1], [u2, v2]) => u1 - u2 || v1 - v2);
+  return { u, v, near, points, meaning: SPOT_MEANING };
 }

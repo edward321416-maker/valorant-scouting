@@ -228,10 +228,11 @@ function makeFixture(root) {
       data: [
         {
           displayName: "Lotus",
-          xMultiplier: 0.001,
-          xScalarToAdd: 0,
-          yMultiplier: 0.001,
-          yScalarToAdd: 0,
+          // Map the invented caster and teammates into the actual Lotus area grid.
+          xMultiplier: -0.0005,
+          xScalarToAdd: 0.665,
+          yMultiplier: -0.0005,
+          yScalarToAdd: 0.729,
           callouts: [
             { superRegionName: "A", regionName: "Lobby", location: { x: 0, y: 0 } },
             { superRegionName: "A", regionName: "Site", location: { x: 0, y: 300 } },
@@ -332,10 +333,10 @@ test("build_team_paths end-to-end: files, habit math, --team, guards, stale clea
         game_number: 1,
         round: 1,
         mates: [
-          [0, 1],
-          [0.01, 1],
-          [0.3, 0.5],
-          [0.3, 1],
+          [0.665, 0.229],
+          [0.66, 0.229],
+          [0.515, 0.479],
+          [0.515, 0.229],
         ],
       },
     });

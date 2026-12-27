@@ -21,6 +21,8 @@ export function HabitWhy({
 }) {
   const { rows, games } = gameRows(habit, clips);
   const hasClipLink = rows.some((row) => row.rounds.some((r) => r.clip !== null));
+  const points = habit.spot?.points?.length;
+  const near = habit.spot?.near;
 
   return (
     <section className="sheet rounds">
@@ -63,7 +65,10 @@ export function HabitWhy({
       <p>{othersShare(habit)}</p>
       {crowdInfo.why ? <p>{crowdInfo.why}</p> : null}
       <p>
-        The face stands at {habit.player.name}&apos;s average spot.
+        The face stands where {habit.player.name} stood
+        {points && near
+          ? ` in ${near === points ? `all ${points}` : `${near} of the ${points}`} ${points === 1 ? "round" : "rounds"}.`
+          : " most often."}
         {crowdInfo.pieces ? " The grey pieces are the other four when one of those rounds starts." : ""}
       </p>
     </section>

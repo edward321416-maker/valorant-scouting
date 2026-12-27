@@ -1,6 +1,7 @@
 // Run: node --test pipeline/reminders/starts.test.mjs   (invented events and numbers only)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { nearestArea } from "./areas.mjs";
 import { RoundStartReader, areaLetter, buildStarts, freezeEndTeams, siteOf } from "./starts.mjs";
 import { habitKey } from "./scenes.mjs";
 
@@ -48,6 +49,8 @@ test("the area letter is A, B or C; an area without one has none", () => {
   assert.equal(areaLetter("Attacker Spawn"), null);
   assert.equal(areaLetter("Defender Side Spawn"), null);
 });
+
+const areaAt = { lotus: nearestArea(callouts.lotus) };
 
 test("a plant is at the nearest of the map's site callouts, and only sites count", () => {
   assert.equal(siteOf(callouts.lotus, 20, 280), "A");
@@ -121,7 +124,7 @@ test("per habit: the other four, how many stood at the area's letter, and where 
     ]),
     // s2 was not read at all
   };
-  const { starts, stats } = buildStarts({ candidates: [habit()], rounds, callouts, toUV, targetSeriesId: "T" });
+  const { starts, stats } = buildStarts({ candidates: [habit()], rounds, callouts, areaAt, toUV, targetSeriesId: "T" });
   assert.equal(starts.kind, "match_starts");
   assert.equal(starts.schema_version, 1);
   assert.equal(starts.target_series_id, "T");
@@ -136,19 +139,19 @@ test("per habit: the other four, how many stood at the area's letter, and where 
 test("defence habits have no spike; an area without a letter has near null; the player's own team is the one they are in", () => {
   const rounds = { s1: new Map([["g1:1", round(flat(nrgAtA), { x: 0, y: 300 })]]) };
   const one = { evidence: [{ series_id: "s1", game_id: "g1", game_number: 1, rounds: [1] }] };
-  const d = buildStarts({ candidates: [habit({ side: "defense", ...one })], rounds, callouts, toUV, targetSeriesId: "T" }).starts;
+  const d = buildStarts({ candidates: [habit({ side: "defense", ...one })], rounds, callouts, areaAt, toUV, targetSeriesId: "T" }).starts;
   assert.deepEqual(Object.keys(Object.values(d.habits)[0][0]).sort(), ["game", "mates", "near", "round", "series"]);
-  const mid = buildStarts({ candidates: [habit({ area: "Mid Bottom", ...one })], rounds, callouts, toUV, targetSeriesId: "T" }).starts;
+  const mid = buildStarts({ candidates: [habit({ area: "Mid Bottom", ...one })], rounds, callouts, areaAt, toUV, targetSeriesId: "T" }).starts;
   assert.equal(Object.values(mid.habits)[0][0].near, null);
   assert.equal(Object.values(mid.habits)[0][0].spike, "A");
-  const c = buildStarts({ candidates: [habit({ area: "C Lobby", ...one })], rounds, callouts, toUV, targetSeriesId: "T" }).starts;
+  const c = buildStarts({ candidates: [habit({ area: "C Lobby", ...one })], rounds, callouts, areaAt, toUV, targetSeriesId: "T" }).starts;
   assert.equal(Object.values(c.habits)[0][0].near, 1);
   // a habit player who is in neither team: no entry, counted
-  const lost = buildStarts({ candidates: [habit({ player: { id: "zz", name: "z" }, ...one })], rounds, callouts, toUV, targetSeriesId: "T" });
+  const lost = buildStarts({ candidates: [habit({ player: { id: "zz", name: "z" }, ...one })], rounds, callouts, areaAt, toUV, targetSeriesId: "T" });
   assert.deepEqual(Object.values(lost.starts.habits)[0], []);
   assert.equal(lost.stats.noTeam, 1);
   // a map without a minimap transform gives no entry either
-  const nomap = buildStarts({ candidates: [habit({ map: "nowhere", ...one })], rounds, callouts, toUV, targetSeriesId: "T" });
+  const nomap = buildStarts({ candidates: [habit({ map: "nowhere", ...one })], rounds, callouts, areaAt, toUV, targetSeriesId: "T" });
   assert.deepEqual(Object.values(nomap.starts.habits)[0], []);
   assert.equal(nomap.stats.noPositions, 1);
 });

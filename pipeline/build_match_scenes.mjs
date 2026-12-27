@@ -66,7 +66,7 @@ async function main() {
       casts: s.casts,
     };
   }
-  const { scenes, stats } = buildScenes({ candidates: file.candidates, series, callouts: meta.callouts, targetSeriesId: asOf.target_series_id });
+  const { scenes, stats } = buildScenes({ candidates: file.candidates, series, areaAt: meta.areaAt, targetSeriesId: asOf.target_series_id });
   await mkdir(out, { recursive: true });
   const json = JSON.stringify(scenes);
   await writeFile(join(out, "match_scenes.json"), json);
