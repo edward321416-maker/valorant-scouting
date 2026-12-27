@@ -4,15 +4,16 @@ import { othersShare, type CrowdWords } from "./habitWords";
 import { gameRows, type Clip } from "./habits";
 import { Go } from "./parts";
 import { hrefOf } from "./route";
+import type { Walk } from "./walk";
 
 export function HabitWhy({
-  series,
+  at,
   map,
   habit,
   clips,
   crowdInfo,
 }: {
-  series: string;
+  at: Walk["at"];
   map: string;
   habit: Habit;
   clips: readonly Clip[];
@@ -39,7 +40,7 @@ export function HabitWhy({
                   <Go
                     key={r.round}
                     className="rounds__yes"
-                    href={hrefOf({ match: series, map, habit: habit.player.id, show: "clip", clip: r.clip })}
+                    href={hrefOf({ ...at, map, habit: habit.player.id, show: "clip", clip: r.clip })}
                     title={`Round ${r.round}`}
                     aria-label={`Watch round ${r.round}`}
                   >

@@ -1,62 +1,53 @@
 // Five-agents screen and its "Why we say this" recent-games view for one map.
 import { useEffect } from "react";
-import { dayOf, lineupNote, type MatchEntry } from "../matchLink";
+import { dayOf } from "../matchLink";
 import type { PrepAssets } from "../prep/assets";
-import { mapGroups } from "../prep/groups";
 import type { Habit } from "../prep/habit";
-import type { MatchPrep } from "../prep/model";
 import { habitId } from "../prep/noteSync";
 import { Frame } from "./Frame";
 import { BareMap, modelSrc } from "./MapPicture";
-import { fiveOf, watchedOn } from "./five.ts";
+import { fiveOf } from "./five.ts";
 import { doesLine } from "./habitWords";
-import type { MatchPath } from "./matchPath";
+import type { PathParts } from "./matchPath";
 import { hasModel } from "./models";
 import { agentName, dayKey, mapName, shortTeam } from "./names";
 import { Crumb, Faces, Go, Stand, Steps, Title } from "./parts";
 import { hrefOf } from "./route";
-import { nextMap } from "./shelf";
+import { stepAfter, type Walk } from "./walk";
 
 export function Five({
-  entry,
-  prep,
+  walk,
   path,
   map,
   why,
   mapHabits,
   extraHabits,
-  hasSheet,
+  firstOfStage,
   assets,
   entryId,
 }: {
-  entry: MatchEntry;
-  prep: MatchPrep;
-  path: MatchPath | null;
+  walk: Walk;
+  path: PathParts | null;
   map: string;
   why: boolean;
   mapHabits: readonly Habit[];
   extraHabits: readonly Habit[];
-  hasSheet: boolean;
+  firstOfStage: boolean;
   assets: PrepAssets | null;
   entryId: string;
 }) {
-  const them = shortTeam(entry.them.name);
+  const them = walk.them;
   const mapLabel = mapName(map);
   const mapData = path ? (path.maps[map] ?? null) : null;
-  const view = fiveOf(map, them, mapData, lineupNote(entry) !== null);
+  const view = fiveOf(map, them, mapData, firstOfStage);
   const showWhy = why && view.cards.length > 0 && mapData !== null;
 
-  const following = nextMap(mapGroups(prep), (m) => watchedOn(path?.maps[m]), map);
-  const nextMapStep: [string, string] | null = following
-    ? [`Next map: ${mapName(following)}`, hrefOf({ match: entry.series, map: following })]
-    : hasSheet
-      ? ["Sheet for the players", hrefOf({ match: entry.series, view: "sheet" })]
-      : null;
+  const nextMapStep = stepAfter(walk, map);
   const next: [string, string] | null = mapHabits.length
-    ? [`Next: ${mapHabits[0].player.name}`, hrefOf({ match: entry.series, map, habit: mapHabits[0].player.id })]
+    ? [`Next: ${mapHabits[0].player.name}`, hrefOf({ ...walk.at, map, habit: mapHabits[0].player.id })]
     : nextMapStep;
 
-  const mapsHref = hrefOf({ match: entry.series });
+  const mapsHref = walk.above[walk.above.length - 1][1];
   const model = hasModel(map);
 
   // Preload the large model picture while the five are on screen so the first habit screen does not start empty.
@@ -73,7 +64,7 @@ export function Five({
     <Frame title={pageTitle} kind="five" entry={entryId}>
       <div className="split">
         <div className="say">
-          <Crumb items={[["Opponents", hrefOf({})], [them, mapsHref], [mapLabel, null]]} />
+          <Crumb items={[...walk.above, [mapLabel, null]]} />
           <div className="say__mid">
             <p className="say__when">When {them} choose their agents</p>
             <Title>{view.title}</Title>
@@ -81,7 +72,7 @@ export function Five({
             {view.more ? <p className="say__more">{view.more}</p> : null}
             {view.note ? <p className="say__more">{view.note}</p> : null}
             {view.cards.length > 0 ? (
-              <Go className="why" href={hrefOf({ match: entry.series, map, show: showWhy ? null : "why" })}>
+              <Go className="why" href={hrefOf({ ...walk.at, map, show: showWhy ? null : "why" })}>
                 {showWhy ? "Back to the five" : "Why we say this"}
               </Go>
             ) : null}
@@ -147,7 +138,7 @@ export function Five({
               );
               return (
                 <li key={c.id} className={cls}>
-                  {habit ? <Go href={hrefOf({ match: entry.series, map, habit: habit.player.id })}>{inner}</Go> : inner}
+                  {habit ? <Go href={hrefOf({ ...walk.at, map, habit: habit.player.id })}>{inner}</Go> : inner}
                 </li>
               );
             })}
@@ -159,7 +150,7 @@ export function Five({
       <Steps
         back={["Maps", mapsHref]}
         next={next}
-        faces={<Faces series={entry.series} map={map} habits={mapHabits} current={null} assets={assets} />}
+        faces={<Faces at={walk.at} map={map} habits={mapHabits} current={null} assets={assets} />}
       />
     </Frame>
   );

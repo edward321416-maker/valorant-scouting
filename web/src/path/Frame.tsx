@@ -7,7 +7,7 @@ import { Go } from "./parts";
 
 const NOTICE = `Opponent Scout was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.`;
 
-export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "habit" | "sheet" | "player" | "after" | "state";
+export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "habit" | "sheet" | "player" | "after" | "table" | "state";
 
 export function Frame({
   title,
@@ -39,9 +39,9 @@ export function Frame({
           <Go className="bar__home" href={hrefOf({})}>
             Opponent Scout
           </Go>
-          <a className="bar__all" href={import.meta.env.BASE_URL}>
+          <Go className="bar__all" href={hrefOf({ teams: "" })}>
             All {TEAM_COUNT} teams
-          </a>
+          </Go>
         </header>
       )}
       <main className={`screen screen--${kind}`}>{children}</main>
@@ -53,7 +53,7 @@ export function Frame({
       </footer>
       <div className="about" id="about" popover="auto" aria-labelledby="about-title">
         <h2 id="about-title">Data and notices</h2>
-        <p>Match data: GRID hackathon dataset, as of the match cutoff. Game art and map callouts: valorant-api.com. The map models were drawn for this project after Riot&apos;s maps.</p>
+        <p>Match data: GRID hackathon dataset. A match shows only what was known before it; the table of all teams counts every game in the data. Game art and map callouts: valorant-api.com. The map models were drawn for this project after Riot&apos;s maps.</p>
         <p>
           Opponent Scout isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in
           producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
