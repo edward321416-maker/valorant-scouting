@@ -20,7 +20,7 @@ import { createZstdDecompress } from "node:zlib";
 import { locateCast, roundStart } from "./reminders/io.mjs";
 import { setupShareProblems, setupTableProblems } from "./reminders/setup_rules.mjs";
 import { capTendencies, compGames, eligibleRounds, plantGames, setupUtilityRows, utilityGames } from "./snapshot_patterns.mjs";
-import { CATEGORY_ORDER, buildIndex, indexEntry, indexText, lastLineup } from "./team_index.mjs";
+import { CATEGORY_ORDER, buildIndex, currentMaps, eventsOf, indexEntry, indexText, lastEvents, lastLineup } from "./team_index.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(REPO_ROOT, "pipeline", "cache", "series");
@@ -394,6 +394,10 @@ async function main() {
     }
   }
 
+  const eventOf = (sid) => seriesById.get(sid)?.event;
+  const events = eventsOf(games, eventOf);
+  const last = lastEvents(events);
+
   await rm(join(OUT, "teams"), { recursive: true, force: true });
   await mkdir(join(OUT, "teams"), { recursive: true });
   const index = [];
@@ -704,10 +708,10 @@ async function main() {
     totalBytes += json.length;
     if (json.length > 900_000) console.warn(`  ${team.name}: ${Math.round(json.length / 1024)} KB, close to the 1 MB limit`);
     await writeFile(join(OUT, "teams", `${team.team_id}.json`), json);
-    index.push(indexEntry(report, lastLineup(team.team_id, games, rosters)));
+    index.push(indexEntry(report, lastLineup(team.team_id, games, rosters), currentMaps(team.team_id, category, games, eventOf, events, last)));
   }
 
-  await writeFile(join(OUT, "index.json"), indexText(buildIndex(index, new Date().toISOString().replace(/\.\d+Z$/, "Z"))));
+  await writeFile(join(OUT, "index.json"), indexText(buildIndex(index, new Date().toISOString().replace(/\.\d+Z$/, "Z"), last)));
   console.log(`${missingStart} team rounds have no start event: left out of setup_utility of_rounds`);
   console.log(`Wrote ${index.length} team reports, ${Math.round(totalBytes / 1024)} KB in total, to ${OUT}`);
 }

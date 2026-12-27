@@ -14,9 +14,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { asOfProblem } from "./reminders/aggregate.mjs";
-import { aggregateGame } from "./reminders/backtest_setups.mjs";
 import { buildCandidates } from "./reminders/candidates.mjs";
-import { cachedSeries, firstOfEachGame, readCsv } from "./reminders/io.mjs";
+import { loadSeries } from "./reminders/load.mjs";
 import { loadMeta } from "./reminders/meta.mjs";
 import { buildOutcome } from "./reminders/outcome.mjs";
 
@@ -27,43 +26,6 @@ function folder(raw) {
   const p = isAbsolute(raw) ? raw : resolve(REPO_ROOT, raw);
   if (!existsSync(p) || !statSync(p).isDirectory()) throw new Error(`data folder not found: ${p}`);
   return p;
-}
-
-/** Series (with per-player detail) for the given series ids of one data folder. */
-async function loadSeries(dir, wantIds, meta) {
-  const series = readCsv(join(dir, "val", "series.csv"));
-  const byId = new Map(series.map((s) => [s.series_id, s]));
-  const { games, repeated } = firstOfEachGame(
-    readCsv(join(dir, "meta", "games.csv")).filter((g) => g.title === "val" && g.session_valid === "True" && byId.has(g.series_id) && (!wantIds || wantIds.has(g.series_id))),
-  );
-  const rosterRows = readCsv(join(dir, "meta", "rosters.csv")).filter((r) => r.title === "val");
-  const rosterByGame = new Map();
-  const names = {};
-  for (const r of rosterRows) {
-    if (!rosterByGame.has(r.game_id)) rosterByGame.set(r.game_id, []);
-    rosterByGame.get(r.game_id).push({ team_id: r.team_id, player_id: r.player_id, character_name: r.character_name });
-    names[r.player_id] = r.player_name; // the latest row wins: rosters.csv is in match order
-  }
-  const out = [];
-  for (const sid of new Set(games.map((g) => g.series_id))) {
-    const sr = byId.get(sid);
-    const data = await cachedSeries(CACHE, dir, sr);
-    const gs = games.filter((g) => g.series_id === sid).sort((a, b) => Number(a.game_number) - Number(b.game_number));
-    out.push({
-      id: sid,
-      event: sr.event,
-      vetoes: data.vetoes.map(([, , map]) => map),
-      games: gs.map((g) => {
-        const roster = rosterByGame.get(g.game_id) ?? [];
-        const rounds = data.rounds.filter((r) => r.g === g.game_id);
-        const casts = data.casts.filter((c) => c[0] === g.game_id);
-        const setupCasts = data.setup.filter((c) => c[0] === g.game_id);
-        const players = aggregateGame(g, rounds, casts, roster, meta.callouts[g.map.toLowerCase()] ?? [], { detail: true, setupCasts });
-        return { game_id: g.game_id, game_number: Number(g.game_number), map: g.map, started_at: g.started_at, teams: { [g.team1_id]: g.team1_name, [g.team2_id]: g.team2_name }, players };
-      }),
-    });
-  }
-  return { series: out, names, repeated };
 }
 
 async function main() {
@@ -98,7 +60,7 @@ async function main() {
 
   if (!metaDir) throw new Error("--meta-dir (or VALORANT_API_DIR) is required: a folder with maps.json and agents.json from valorant-api.com. This script makes no network calls.");
   const meta = await loadMeta(folder(metaDir));
-  const { series, names, repeated } = await loadSeries(dir, null, meta);
+  const { series, names, repeated } = await loadSeries(dir, null, meta, CACHE);
   console.log(`${series.length} series, ${series.reduce((a, s) => a + s.games.length, 0)} games read, ${repeated} repeated game_id ${repeated === 1 ? "row" : "rows"} skipped`);
   await mkdir(out, { recursive: true });
   const files = new Map();
@@ -114,7 +76,7 @@ async function main() {
     const full = folder(outcomeData);
     const result = files.get(outcomeTeam);
     if (!result) throw new Error("--outcome-team must be one of the --job teams");
-    const target = await loadSeries(full, new Set([asOf.target_series_id]), meta);
+    const target = await loadSeries(full, new Set([asOf.target_series_id]), meta, CACHE);
     const games = target.series.flatMap((s) => s.games);
     if (!games.length) throw new Error(`target series ${asOf.target_series_id} not found in ${full}`);
     await writeFile(join(out, "reminder_outcome.json"), JSON.stringify(buildOutcome(result, games)));

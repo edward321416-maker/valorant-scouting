@@ -275,3 +275,18 @@ test("recent keeps at most the five newest games in order", () => {
     ["S7", "S6", "S5", "S4", "S3"],
   );
 });
+
+test("season: null keeps games from multiple years, newest first", () => {
+  const games = [
+    game({ id: "g-2024", series: "S1", map: "Lotus", at: "2024-11-15T20:00:00.000Z" }),
+    game({ id: "g-2025", series: "S2", map: "Lotus", at: "2025-05-01T20:00:00.000Z" }),
+    game({ id: "g-2026", series: "S3", map: "Lotus", at: "2026-02-10T20:00:00.000Z" }),
+  ];
+  const rosters = games.flatMap((g) => roster(g.game_id, "10", FIVE_A));
+  const res = teamGames({ games, rosters, teamId: "10", season: null });
+  assert.equal(res.left_out, 0);
+  assert.deepEqual(
+    res.games.map((g) => g.game_id),
+    ["g-2026", "g-2025", "g-2024"],
+  );
+});

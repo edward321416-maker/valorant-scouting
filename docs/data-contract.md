@@ -28,7 +28,7 @@ and the pipeline fills in real numbers in the same format.
 
 | File | Written by | Used by | What it holds | Status |
 |---|---|---|---|---|
-| `index.json` | `pipeline/build_web_snapshots.mjs`, or `pipeline/build_team_index.mjs` from the committed team files | `web/` board, team pages and search | every team, its league category, headline numbers, map totals and last lineup (schema 3) | proposed, generated from GRID |
+| `index.json` | `pipeline/build_web_snapshots.mjs`, or `pipeline/build_team_index.mjs` from the committed team files | `web/` board, team pages and search | every team, its league category, headline numbers, map totals, last lineup, league maps and per-team `current_maps` (schema 4) | proposed, generated from GRID |
 | `teams/<team_id>.json` | `pipeline/build_web_snapshots.mjs` | `web/` overview and map screens | one team: map pool, comps, plants, utility heatmaps and timing, repeated patterns | proposed, generated from GRID |
 
 ## Proposed files (schema_version 2, to agree in #3)
@@ -41,14 +41,20 @@ The TypeScript types the app uses are in `web/src/types.ts`.
 - **Purpose:** the board (every league's teams by map), each team page's comparison with its league, and the search.
 - **Size estimate:** one line per team, about 150 KB.
 - **Schema 3** (2026-12-24, issue #27) adds `first_played`, `rounds`, `pistol`, `maps` and `lineup` (with `names`); the fields of
-  schema 2 are unchanged. The rules are in `pipeline/team_index.mjs`, shared by both scripts that write the file.
+  schema 2 are unchanged.
+- **Schema 4** (2026-12-27, issue #36) adds top-level `leagues` (each league's latest event and maps in play) and per-team `current_maps`;
+  only additions, all schema 3 fields stay unchanged. The rules are in `pipeline/team_index.mjs`, shared by both scripts that write the file.
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "is_example": false,
-  "generated_at": "2026-12-24T00:00:00Z",
+  "generated_at": "2026-12-27T00:00:00Z",
   "categories": ["VCT Americas", "Masters Toronto", "Game Changers NA", "..."],
+  "leagues": [
+    {"category": "VCT Americas", "event": "VCT Americas - Stage 2 2025", "last_played": "2025-08-31",
+     "maps": ["ascent", "bind", "corrode", "haven", "icebox", "lotus", "sunset"]}
+  ],
   "teams": [
     {"team_id": "<grid team id>", "name": "<team name>",
      "category": "VCT Americas", "leagues": ["VCT Americas", "Masters Toronto"],
@@ -58,7 +64,8 @@ The TypeScript types the app uses are in `web/src/types.ts`.
      "pistol": {"played": 90, "won": 47},
      "maps": [{"map": "lotus", "n_games": 11, "n_wins": 6, "rounds": {"played": 240, "won": 125}}],
      "lineup": {"date": "2025-08-31", "player_ids": ["<id>", "<id>", "<id>", "<id>", "<id>"],
-                "names": ["<name>", "<name>", "<name>", "<name>", "<name>"], "n_games": 27}}
+                "names": ["<name>", "<name>", "<name>", "<name>", "<name>"], "n_games": 27},
+     "current_maps": ["ascent", "bind", "corrode", "haven", "icebox", "lotus", "sunset"]}
   ]
 }
 ```
@@ -67,12 +74,14 @@ The file has its head as before and then one team per line.
 
 | Field | Type | Meaning |
 |---|---|---|
+| `leagues[]` | `{category, event, last_played, maps[]}` | one entry per category of `categories` that has a valid event, in the same order: the event with the latest valid game (`started_at`; ties pick the event name that sorts first), its `YYYY-MM-DD` date, and every lower-case map played there, sorted |
 | `team_id`, `name`, `category`, `leagues`, `n_games`, `top_maps`, `last_played` | | as in the team file (`date_range.to` is `last_played`) |
 | `n_wins` | integer | maps won: the sum of the team file's `maps[].n_wins` |
 | `first_played` | string | the team file's `date_range.from` |
 | `rounds.attack/defense.played/won`, `pistol.played/won` | integer | sums over the team file's maps |
 | `maps[]` | `{map, n_games, n_wins, rounds{played, won}}` | per map, in the team file's order (most played first); `rounds` is attack and defense together |
 | `lineup` | `{date, player_ids[], names[], n_games}` or null | the players of the team's last valid map (latest `started_at`, then `game_number`; valid games and players as in the team files: `session_valid`, not `inactive`), in the roster's order, and on how many of the team's maps exactly these players played together. Every player is in the team file's `maps[].players`. `names[i]` is the name of `player_ids[i]` in that last map (`rosters.csv` `player_name`), so a renamed player shows the current name |
+| `current_maps` | string[] | lower-case sorted maps in play for the team: all maps of the event of its latest valid game (latest `started_at`, then numeric `game_number`), plus any map of its league's `leagues[].maps` that the team played in a valid game |
 
 `pipeline/tests/team_index.test.mjs` checks that the committed `index.json` agrees with every committed team file and
 says which command rebuilds it.
@@ -190,3 +199,4 @@ Copy this block for each file.
 | 2026-12-23 | Rendezvous, Barrier Mesh and Barrier Orb leave the set-up table; second check on the share of rounds cast before the barrier drop | issue #16 |
 | 2026-12-24 | `index.json` schema 3: `first_played`, `rounds`, `pistol`, `maps[]` and `lineup`, from the committed team files (`pipeline/build_team_index.mjs`) and two GRID tables. Only additions; team files unchanged | issue #27 |
 | 2026-12-24 | `index.json` schema 3 also has `lineup.names`, the players' names in the last map; still schema 3 (the field is optional for readers) | issue #27 |
+| 2026-12-27 | `index.json` schema 4: top-level `leagues[]` (latest event and maps in play per league) and per-team `current_maps`. Only additions; team files unchanged | issue #36 |
