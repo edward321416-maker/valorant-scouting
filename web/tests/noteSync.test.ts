@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { approve, edit, isLive, playerView, type CoachNote } from "../src/reminders/approval.ts";
 import { EXAMPLE_MARK, approveHabit, countNotes, draftFor, habitId, reconcile, type HabitLike } from "../src/prep/noteSync.ts";
 import { loadSaved, saveSaved, type StorageLike } from "../src/prep/store.ts";
+import { decodeLink, encodeLink, makePayload } from "../src/prep/link.ts";
 
 const NOW = "2026-01-01T00:00:00Z";
 const LATER = "2026-01-02T00:00:00Z";
@@ -13,6 +14,18 @@ const habit = (over: Partial<HabitLike> = {}): HabitLike => ({
 });
 const approved = (h: HabitLike, forPlayer = "OXY", text = "Watch A Main") =>
   approve(draftFor(h, "T1", { text, forPlayer, drill: "Run A Main five times" }), "Coach", NOW);
+
+test("a note and its encoded player link carry only the habit pin", async () => {
+  const pin = { u: 0.25, v: 0.75 };
+  const h = { ...habit({ player: { id: "sample", name: "Pine" } }), spot: { ...pin, near: 1, points: [[0.25, 0.75], [0.3, 0.8]] } };
+  const note = approved(h, "Birch");
+  assert.deepEqual(note.evidence!.spot, pin);
+  const reminders = playerView([note], { opponentTeamId: "T1", forPlayer: "Birch" });
+  const payload = makePayload("Birch", "Owls", "Scrimmage", NOW.slice(0, 10), reminders);
+  const decoded = await decodeLink(await encodeLink(payload));
+  assert.ok(decoded.ok);
+  assert.deepEqual(decoded.ok && decoded.payload.reminders[0].spot, pin);
+});
 
 test("habitId names player, map, side, ability, area and window", () => {
   assert.equal(habitId(habit()), "p-9|lotus|attack|paint-shells|A Main|4");

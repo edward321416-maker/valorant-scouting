@@ -110,7 +110,7 @@ test("aggregateGame counts a setup once per round, however many casts, and skips
     ["g", 2, "p1", "smoke", "ABILITY_2", 0, 0, 120], // after 100 s: in no window
   ];
   const roster = [{ team_id: "T", player_id: "p1", character_name: "Omen" }, { team_id: "U", player_id: "u1", character_name: "Jett" }];
-  const out = aggregateGame({ game_id: "g" }, rounds, casts, roster, [{ name: "A Main", x: 0, y: 0 }]);
+  const out = aggregateGame({ game_id: "g" }, rounds, casts, roster, () => "A Main");
   const p1 = out.find((x) => x.player_id === "p1");
   assert.equal(p1.side, "attack");
   assert.equal(p1.elig, 2);

@@ -5,7 +5,7 @@
 // seriesStateDelta). RoundStartReader takes the parsed envelopes of ONE series feed and keeps only the wanted rounds;
 // buildStarts turns them into match_starts.json. The spike is the round's first completed plant until the next round
 // starts, so a plant after the round was already won (the defenders all dead) counts too: it still shows where the
-// attack went (4 of the 74 attack rounds with a plant in the Cloud9 vs NRG match, 2843069). GRID's take-backs count:
+// attack went. GRID's take-backs count:
 // `round-!ended-freezetime` drops that round (a new attempt counts again) and `player-!completed-plantBomb` drops the plant.
 // Nothing missing is guessed: a round without all four positions gives no entry, a plant without a position is "?".
 // Positions leave this module only as minimap [u, v] ratios.
@@ -107,16 +107,18 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
  * @param {object[]} p.candidates habits as in reminder_candidates.json
  * @param {Record<string, Map<string, {teams: any[]|null, plant: null|{x:number|null, y:number|null}}>>} p.rounds per series id, RoundStartReader results
  * @param {Record<string, {name:string, x:number, y:number}[]>} p.callouts per lower-case map name
+ * @param {Record<string, (x:number, y:number) => string|null>} p.areaAt per lower-case map name
  * @param {(map:string, x:number, y:number) => [number, number] | null} p.toUV game units -> minimap ratio
  * @param {string} p.targetSeriesId
  */
-export function buildStarts({ candidates, rounds, callouts, toUV, targetSeriesId }) {
+export function buildStarts({ candidates, rounds, callouts, areaAt, toUV, targetSeriesId }) {
   const out = { schema_version: STARTS_SCHEMA_VERSION, kind: STARTS_KIND, target_series_id: targetSeriesId, habits: {} };
   const stats = { rounds: 0, entries: 0, noRound: 0, noPositions: 0, noTeam: 0, plants: 0, plantNoPosition: 0, noPlant: 0 };
   for (const h of candidates) {
     const list = [];
     const map = String(h.map).toLowerCase();
     const cs = callouts[map] ?? [];
+    const areaOf = areaAt[map] ?? (() => null);
     const letter = areaLetter(h.area);
     const attack = h.side === "attack";
     for (const e of h.evidence) {
@@ -143,7 +145,7 @@ export function buildStarts({ candidates, rounds, callouts, toUV, targetSeriesId
           game: e.game_number,
           round: n,
           mates: uv.map(([u, v]) => [r3(u), r3(v)]),
-          near: letter === null ? null : others.filter((p) => areaLetter(nearestCallout(cs, p.x, p.y)?.name) === letter).length,
+          near: letter === null ? null : others.filter((p) => areaLetter(areaOf(p.x, p.y)) === letter).length,
         };
         if (attack) {
           if (!r.plant) {

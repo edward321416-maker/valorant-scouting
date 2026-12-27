@@ -63,8 +63,8 @@ export function planTeamPath({ team, known, games, rosters, names, abilityName, 
  * Second half (after the needed feeds and cached series are read): builds crowd summaries and scene timestamps
  * for the chosen habits and assembles the final team_path file object.
  */
-export function finishTeamPath(plan, { series, rounds, callouts, toUV }) {
-  const { starts } = buildStarts({ candidates: plan.chosen, rounds, callouts, toUV, targetSeriesId: "" });
+export function finishTeamPath(plan, { series, rounds, callouts, areaAt, toUV }) {
+  const { starts } = buildStarts({ candidates: plan.chosen, rounds, callouts, areaAt, toUV, targetSeriesId: "" });
   const crowd = {};
   let noPlaced = 0;
   for (const h of plan.chosen) {
@@ -77,7 +77,7 @@ export function finishTeamPath(plan, { series, rounds, callouts, toUV }) {
   const { scenes: fullScenes, stats: sceneStats } = buildScenes({
     candidates: plan.chosen,
     series,
-    callouts,
+    areaAt,
     targetSeriesId: "",
   });
 

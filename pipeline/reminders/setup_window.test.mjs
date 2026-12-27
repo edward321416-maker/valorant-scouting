@@ -8,11 +8,10 @@ import { SETUP_MAX_OUT, SETUP_SHARE_EXCEPTIONS, SETUP_WINDOW, setupShareProblems
 const game = { game_id: "g1" };
 const rounds = [1, 2, 3].map((n) => ({ g: "g1", n, sides: { A: "attacker", B: "defender" }, w: "A" }));
 const roster = [{ team_id: "A", player_id: "pa", character_name: "Viper" }, { team_id: "B", player_id: "pb", character_name: "Omen" }];
-// callout positions: "Left" at x=0, "Right" at x=1000
-const callouts = [{ name: "Left", x: 0, y: 0 }, { name: "Right", x: 1000, y: 0 }];
+const areaAt = (x) => x < 500 ? "Left" : "Right";
 // [game, round, player, ability, slot, x, y, rel]
 const c = (n, key, x, rel, slot = "ABILITY_1", p = "pa") => ["g1", n, p, key, slot, x, 0, rel];
-const agg = (casts, setup = [], extra = {}) => aggregateGame(game, rounds, casts, roster, callouts, { setupCasts: setup, ...extra });
+const agg = (casts, setup = [], extra = {}) => aggregateGame(game, rounds, casts, roster, areaAt, { setupCasts: setup, ...extra });
 const of = (out, pid) => out.find((p) => p.player_id === pid);
 
 test("the setup window is its own index, after the four timed windows", () => {
@@ -51,15 +50,33 @@ test("abilities that are not a set-up (movement, guns, throws) are left out of t
 });
 
 test("a setup cast in a round without a verified side or winner is not counted", () => {
-  const out = aggregateGame(game, [{ g: "g1", n: 1, sides: { A: "attacker", B: "defender" }, w: null }], [], [], [], { setupCasts: [] });
+  const out = aggregateGame(game, [{ g: "g1", n: 1, sides: { A: "attacker", B: "defender" }, w: null }], [], [], areaAt, { setupCasts: [] });
   assert.deepEqual(out, []);
-  const out2 = aggregateGame(game, rounds, [], roster, callouts, { setupCasts: [c(9, "poison-cloud", 0, -5)] }); // round 9 does not exist
+  const out2 = aggregateGame(game, rounds, [], roster, areaAt, { setupCasts: [c(9, "poison-cloud", 0, -5)] }); // round 9 does not exist
   assert.deepEqual(of(out2, "pa").combos, {});
 });
 
 test("detail keeps the caster positions of setup casts too", () => {
-  const out = agg([], [c(1, "poison-cloud", 0, -20)], { detail: true });
-  assert.deepEqual(of(out, "pa").detail[`poison-cloud|ABILITY_1|Left|${SETUP_WINDOW}`], { rounds: [1], casts: [[0, 0]] });
+  const setup = [c(1, "poison-cloud", 5, -20), c(1, "poison-cloud", 10, -5), c(1, "trapwire", 20, -5), c(1, "trapwire", 30, -20)];
+  const out = agg([], setup, { detail: true });
+  assert.deepEqual(of(out, "pa").detail, {
+    [`poison-cloud|ABILITY_1|Left|${SETUP_WINDOW}`]: { rounds: [1], at: [[10, 0]] },
+    [`trapwire|ABILITY_1|Left|${SETUP_WINDOW}`]: { rounds: [1], at: [[20, 0]] },
+  });
+});
+
+test("timed detail keeps the earliest cast per round, area and window in round order", () => {
+  const timed = [
+    c(2, "trapwire", 60, 19), c(1, "trapwire", 30, 10), c(1, "trapwire", 40, 5), c(1, "trapwire", 50, 5),
+    c(1, "trapwire", 600, 5), c(1, "trapwire", 40, 25), c(1, "trapwire", 600, 25),
+  ];
+  const out = agg(timed, [], { detail: true });
+  assert.deepEqual(of(out, "pa").detail, {
+    "trapwire|ABILITY_1|Left|0": { rounds: [1, 2], at: [[40, 0], [60, 0]] },
+    "trapwire|ABILITY_1|Right|0": { rounds: [1], at: [[600, 0]] },
+    "trapwire|ABILITY_1|Left|1": { rounds: [1], at: [[40, 0]] },
+    "trapwire|ABILITY_1|Right|1": { rounds: [1], at: [[600, 0]] },
+  });
 });
 
 test("the setup window has no fixed length: a cast long before the barrier is kept", () => {

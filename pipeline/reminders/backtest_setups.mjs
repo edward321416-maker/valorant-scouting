@@ -9,18 +9,19 @@
 //
 // Outputs (counts and aggregated rates only, never raw rows) go to --out. The outcome of the chosen target match is
 // written to its own file and never into reminder files or the filtered data folder. Reads at most 6 feeds at a time.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { WINDOWS, nearestCallout, normalizeKey } from "./aggregate.mjs";
+import { WINDOWS, normalizeKey } from "./aggregate.mjs";
 import { readCsv, readSeries } from "./io.mjs";
+import { loadMeta } from "./meta.mjs";
 import { OTHERS, kindOf } from "./candidate_config.mjs";
 import { NO_PLACE_KEYS, SETUP_WINDOW, keptSetupCasts } from "./setup_rules.mjs";
 
-const CACHE_VERSION = 6; // bump when aggregateGame changes (2: setup window, 3: cast counts, 4: no Astra stars, 5: the set-up table SETUP_MAX_OUT, 6: without rendezvous, barrier-mesh, barrier-orb)
+const CACHE_VERSION = 7; // 7: combo area names come from the minimap grid
 const SIDE = { attacker: "attack", defender: "defense" };
 export const END_BUFFER_MS = 75 * 60 * 1000; // a series is "over" this long after its last game started
 export const LOOSEST = { rate: 0.3, games: 2, elig: 8 }; // loosest candidate; every grid cell is a subset
@@ -36,10 +37,10 @@ export const MIN_LEAGUE_ELIG = 8; // eligible rounds for another player to count
  * @param {{g:string, n:number, sides:Record<string,string>, w:string|null}[]} rounds
  * @param {[string, number, string, string, string, number, number, number][]} casts [game, round, player, ability, slot, x, y, rel s]
  * @param {{team_id:string, player_id:string, character_name:string}[]} roster both teams
- * @param {{name:string,x:number,y:number}[]} callouts for this map
+ * @param {(x:number, y:number) => string|null} areaAt for this map
  * @returns {{player_id:string, team_id:string, agent:string, side:string, elig:number, combos:Record<string, number>}[]}
  */
-export function aggregateGame(game, rounds, casts, roster, callouts, { detail: withDetail = false, setupCasts = [] } = {}) {
+export function aggregateGame(game, rounds, casts, roster, areaAt, { detail: withDetail = false, setupCasts = [] } = {}) {
   const who = new Map(roster.map((r) => [r.player_id, { team: r.team_id, agent: r.character_name.toLowerCase() }]));
   const sideOf = new Map(); // "team|round" -> side (verified: a known side value and a winner)
   for (const r of rounds) {
@@ -54,6 +55,18 @@ export function aggregateGame(game, rounds, casts, roster, callouts, { detail: w
     if (!out.has(k)) out.set(k, { player_id: pid, team_id: who.get(pid).team, agent: who.get(pid).agent, side, rounds: new Set(), combos: new Map() });
     return out.get(k);
   };
+  const count = (pid, side, ability, slot, area, w, n, x, y, rel) => {
+    const r = rec(pid, side);
+    const k = `${normalizeKey(ability)}|${slot}|${area}|${w}`;
+    if (!r.combos.has(k)) r.combos.set(k, new Set());
+    r.combos.get(k).add(n);
+    if (!withDetail) return;
+    r.pos ??= new Map();
+    if (!r.pos.has(k)) r.pos.set(k, new Map());
+    const byRound = r.pos.get(k);
+    const first = byRound.get(n);
+    if (!first || rel < first.rel) byRound.set(n, { rel, at: [x, y] });
+  };
   for (const r of rounds) {
     if (r.g !== game.game_id) continue;
     for (const r2 of roster) {
@@ -67,17 +80,9 @@ export function aggregateGame(game, rounds, casts, roster, callouts, { detail: w
     const side = sideOf.get(`${who.get(pid).team}|${n}`);
     if (!side) continue;
     const w =WINDOWS.findIndex(([lo, hi]) => rel >= lo && rel < hi);
-    const area = nearestCallout(callouts, x, y)?.name ?? null;
+    const area = areaAt(x, y);
     if (w < 0 || area === null) continue;
-    const r = rec(pid, side);
-    const k = `${normalizeKey(ability)}|${slot}|${area}|${w}`;
-    if (!r.combos.has(k)) r.combos.set(k, new Set());
-    r.combos.get(k).add(n);
-    if (withDetail) {
-      if (!r.pos) r.pos = new Map();
-      if (!r.pos.has(k)) r.pos.set(k, []);
-      r.pos.get(k).push([x, y]); // caster position in game units, one entry per cast of this setup
-    }
+    count(pid, side, ability, slot, area, w, n, x, y, rel);
   }
   // Setup window: casts before the barrier dropped. No movement; a single device only where it stood last; several charges: once per area and round.
   const setupUsable = keptSetupCasts(setupCasts, ([gid, , pid]) => gid === game.game_id && who.has(pid));
@@ -85,17 +90,10 @@ export function aggregateGame(game, rounds, casts, roster, callouts, { detail: w
     const [, n, pid, ability, slot, x, y] = c;
     const side = sideOf.get(`${who.get(pid).team}|${n}`);
     if (!side) continue;
-    const area = nearestCallout(callouts, x, y)?.name ?? null;
+    const area = areaAt(x, y);
     if (area === null) continue;
-    const r = rec(pid, side);
-    const k = `${normalizeKey(ability)}|${slot}|${area}|${SETUP_WINDOW}`;
-    if (!r.combos.has(k)) r.combos.set(k, new Set());
-    r.combos.get(k).add(n);
-    if (withDetail) {
-      if (!r.pos) r.pos = new Map();
-      if (!r.pos.has(k)) r.pos.set(k, []);
-      r.pos.get(k).push([x, y]);
-    }
+    // Equal times here keep the first of the casts accepted by the setup rules.
+    count(pid, side, ability, slot, area, SETUP_WINDOW, n, x, y, 0);
   }
   return [...out.values()].map((r) => ({
     player_id: r.player_id,
@@ -105,7 +103,10 @@ export function aggregateGame(game, rounds, casts, roster, callouts, { detail: w
     elig: r.rounds.size,
     combos: Object.fromEntries([...r.combos].map(([k, v]) => [k, v.size])),
     ...(withDetail
-      ? { detail: Object.fromEntries([...r.combos].map(([k, v]) => [k, { rounds: [...v].sort((a, b) => a - b), casts: r.pos?.get(k) ?? [] }])) }
+      ? { detail: Object.fromEntries([...r.combos].map(([k, v]) => {
+          const rounds = [...v].sort((a, b) => a - b);
+          return [k, { rounds, at: rounds.map((n) => r.pos.get(k).get(n).at) }];
+        })) }
       : {}),
   }));
 }
@@ -423,14 +424,17 @@ function correlation(x, y) {
 // IO: per-series cache, workers (at most 6 feeds at a time), main.
 
 if (!isMainThread && workerData?.role === "backtest-worker") {
+  let meta;
   parentPort.on("message", async (job) => {
     try {
+      meta ??= loadMeta(job.metaDir);
+      const { areaAt } = await meta;
       const s = await readSeries({ dir: job.dir, seriesId: job.seriesId, feed: job.feed, supplement: job.supplement });
       const games = job.games.map((g) => ({
         game_id: g.game_id,
         map: g.map,
         started_at: g.started_at,
-        players: aggregateGame(g, s.rounds, s.casts, job.roster[g.game_id] ?? [], job.callouts[g.map] ?? [], { setupCasts: s.setup }),
+        players: aggregateGame(g, s.rounds, s.casts, job.roster[g.game_id] ?? [], areaAt[g.map.toLowerCase()] ?? (() => null), { setupCasts: s.setup }),
       }));
       parentPort.postMessage({ ok: true, seriesId: job.seriesId, result: { v: CACHE_VERSION, games, vetoes: s.vetoes.map(([, , map]) => map), counts: castCounts(s) } });
     } catch (err) {
@@ -449,34 +453,24 @@ function castCounts(s) {
   return { setup: s.setup.length, timed: s.casts.length, first20: s.casts.filter((c) => c[7] < 20).length, between: s.between ?? 0, betweenAfterLast: s.betweenAfterLast ?? 0, byKey };
 }
 
-async function loadCallouts(metaDir) {
-  const maps = JSON.parse(readFileSync(join(metaDir, "maps.json"), "utf8")); // saved valorant-api.com response: no network
-  const out = {};
-  for (const m of maps.data) {
-    if (!m.callouts) continue;
-    out[m.displayName.toLowerCase()] = m.callouts.map((c) => ({
-      name: `${c.superRegionName} ${c.regionName}`.replace("Attacker Side", "Attacker").replace("Defender Side", "Defender"),
-      x: c.location.x,
-      y: c.location.y,
-    }));
-  }
-  return out;
-}
-
 async function runJobs(jobs, onDone) {
   const size = Math.max(1, Math.min(6, jobs.length, availableParallelism() - 1));
   let next = 0;
   await Promise.all(
-    Array.from({ length: size }, () => {
+    Array.from({ length: size }, async () => {
       const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { role: "backtest-worker" } });
-      return new Promise((done) => {
-        const feed = () => (next >= jobs.length ? (worker.terminate(), done()) : worker.postMessage(jobs[next++]));
-        worker.on("message", async (m) => {
-          await onDone(m);
+      try {
+        await new Promise((done, fail) => {
+          const feed = () => (next >= jobs.length ? done() : worker.postMessage(jobs[next++]));
+          worker.on("error", fail);
+          worker.on("message", (m) => {
+            Promise.resolve().then(() => onDone(m)).then(feed).catch(fail);
+          });
           feed();
         });
-        feed();
-      });
+      } finally {
+        await worker.terminate();
+      }
     }),
   );
 }
@@ -509,8 +503,7 @@ async function main() {
     if (!gamesBySeries.has(g.series_id)) gamesBySeries.set(g.series_id, []);
     gamesBySeries.get(g.series_id).push({ game_id: g.game_id, map: g.map, started_at: g.started_at });
   }
-  if (!metaDir) throw new Error("--meta-dir (a folder with maps.json) is required");
-  const callouts = await loadCallouts(metaDir);
+  if (!metaDir) throw new Error("--meta-dir (a folder with maps.json and agents.json) is required");
 
   const cached = new Map();
   const jobs = [];
@@ -527,7 +520,7 @@ async function main() {
     if (c?.v === CACHE_VERSION) cached.set(sid, c);
     else {
       const sr = seriesById.get(sid);
-      jobs.push({ dir: dataDir, seriesId: sid, feed: sr.file, supplement: sr.ability_supplement || null, games: gs, roster: Object.fromEntries(gs.map((g) => [g.game_id, roster[g.game_id] ?? []])), callouts });
+      jobs.push({ dir: dataDir, seriesId: sid, feed: sr.file, supplement: sr.ability_supplement || null, games: gs, roster: Object.fromEntries(gs.map((g) => [g.game_id, roster[g.game_id] ?? []])), metaDir });
     }
   }
   console.log(`${gamesBySeries.size} series, ${cached.size} cached, ${jobs.length} to read (6 at a time)`);

@@ -80,6 +80,7 @@ test("readHabits validates kind, target_series_id, and required fields without c
   const valid = makeHabit();
   const setupWindow = makeHabit({ window: { index: 4, label: "setup" } });
   const noSpot = makeHabit({ spot: null });
+  const withPoints = makeHabit({ spot: { u: 0.4, v: 0.6, near: 1, points: [[0.4, 0.6], [0, 1]] } });
   const wrap = (candidates: unknown) => ({
     kind: "reminder_candidates",
     schema_version: 99,
@@ -88,6 +89,7 @@ test("readHabits validates kind, target_series_id, and required fields without c
   });
 
   assert.deepEqual(readHabits(wrap([valid, setupWindow, noSpot]), "900001"), [valid, setupWindow, noSpot]);
+  assert.deepEqual(readHabits(wrap([withPoints]), "900001"), [withPoints]);
   assert.deepEqual(readHabits(wrap([valid]), "900002"), []);
   assert.deepEqual(readHabits({ ...wrap([valid]), kind: "other" }, "900001"), []);
   assert.deepEqual(readHabits({ kind: "reminder_candidates", as_of: { target_series_id: "900001" } }, "900001"), []);
@@ -111,6 +113,21 @@ test("readHabits validates kind, target_series_id, and required fields without c
     ["missing evidence", { ...valid, evidence: undefined }],
     ["spot without u", { ...valid, spot: { v: 0.6 } }],
     ["spot without v", { ...valid, spot: { u: 0.4 } }],
+    ["points without near", { ...valid, spot: { ...valid.spot, points: [[0.4, 0.6]] } }],
+    ["near without points", { ...valid, spot: { ...valid.spot, near: 1 } }],
+    ...[
+      { near: 1, points: [] },
+      { near: 1, points: [[0.4, 0.6, 0.2]] },
+      { near: 1, points: [[0.4]] },
+      { near: 1, points: [[0.4, -0.1]] },
+      { near: 1, points: [[1.1, 0.6]] },
+      { near: 1, points: [[NaN, 0.6]] },
+      { near: 1, points: [[0.4, Infinity]] },
+      { near: 1, points: [["0.4", 0.6]] },
+      { near: 0, points: [[0.4, 0.6]] },
+      { near: 2, points: [[0.4, 0.6]] },
+      { near: 1.5, points: [[0.4, 0.6], [0.5, 0.6]] },
+    ].map((details): [string, unknown] => ["invalid spot details", { ...valid, spot: { ...valid.spot, ...details } }]),
   ];
   for (const [label, bad] of broken) {
     assert.deepEqual(readHabits(wrap([bad, valid]), "900001"), [valid], label);

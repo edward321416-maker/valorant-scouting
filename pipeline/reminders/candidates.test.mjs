@@ -1,7 +1,7 @@
 // Synthetic checks for the reminder candidate builder. Run: node --test pipeline/reminders/candidates.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FILTER, buildCandidates, candidateRows, knownGames } from "./candidates.mjs";
+import { DEFAULT_FILTER, buildCandidates, candidateRows, knownGames, spot } from "./candidates.mjs";
 import { lastLineupAndPool } from "./backtest_setups.mjs";
 
 const DAY = 86_400_000;
@@ -13,7 +13,7 @@ const cast = (x, y) => [x, y];
 const pl = (player_id, team_id, rounds = [1, 2, 3, 4, 5], over = {}) => ({
   player_id, team_id, agent: "omen", side: "defense", elig: 10,
   combos: { [K]: rounds.length },
-  detail: { [K]: { rounds, casts: rounds.map(() => cast(1000, 2000)) } },
+  detail: { [K]: { rounds, at: rounds.map(() => cast(1000, 2000)) } },
   ...over,
 });
 const game = (id, day, players, over = {}) => ({
@@ -86,24 +86,41 @@ test("an evidence game the player played for another team names that team; games
   assert.equal("team" in ev[2], false);
 });
 
-test("the spot is the average caster position of this setup only, labelled as where the player stood", () => {
+test("the spot uses the caster positions of this setup only, labelled as where the player stood", () => {
   const mk = (d) => {
     const p = pl("p1", "T", [1, 2]);
     p.combos["other|ABILITY_1|B Main|1"] = 2;
-    p.detail[K].casts = [cast(1000, 2000), cast(3000, 4000)];
-    p.detail["other|ABILITY_1|B Main|1"] = { rounds: [4, 5], casts: [cast(9000, 9000), cast(9000, 9000)] };
+    p.detail[K].at = [cast(1000, 2000), cast(3000, 4000)];
+    p.detail["other|ABILITY_1|B Main|1"] = { rounds: [4, 5], at: [cast(9000, 9000), cast(9000, 9000)] };
     return ser(`s${d}`, d, [p, pl("u1", "U", [1]), pl("v1", "V", [1])]);
   };
   const s = run([mk(0), mk(1), mk(2)], { filter: { ...DEFAULT_FILTER, minRate: 0.1 } }).candidates.find((c) => c.ability.key === "smoke").spot;
-  assert.equal(s.casts, 6);
-  assert.ok(Math.abs(s.u - 0.2) < 1e-9 && Math.abs(s.v - 0.3) < 1e-9);
-  assert.ok(Math.abs(s.spread - Math.hypot(0.1, 0.1)) < 1e-9);
+  assert.deepEqual(s.points, [[0.1, 0.2], [0.1, 0.2], [0.1, 0.2], [0.3, 0.4], [0.3, 0.4], [0.3, 0.4]]);
+  assert.deepEqual([s.u, s.v, s.near], [0.1, 0.2, 3]);
   assert.match(s.meaning, /where the player stood/i);
   assert.match(s.meaning, /not where the ability landed/i);
 });
 
 test("no transform for the map: the spot is null, not 0", () => {
   assert.equal(run(three(), { toUV: () => null }).candidates[0].spot, null);
+});
+
+test("spot pins a cast with the most neighbours within 200 game units and the smallest sum of distances", () => {
+  const positions = [[2101, 2000], [9000, 9000], [2001, 2000], [1901, 2000], [-1, 0]];
+  const toUV = (map, x, y) => x < 0 ? null : common.toUV(map, x, y);
+  const { u, v, near, points } = spot([{ map: "haven", positions }], toUV);
+  assert.deepEqual([u, v, near], [0.2001, 0.2, 3]);
+  assert.deepEqual(points, [[0.19, 0.2], [0.2, 0.2], [0.21, 0.2], [0.9, 0.9]]);
+});
+
+test("an exact spot tie uses evidence order, and points are sorted by both coordinates", () => {
+  const ev = [
+    { map: "haven", positions: [[5000, 5104], [5000, 5000]] },
+    { map: "haven", positions: [[1000, 1104], [1000, 1000]] },
+  ];
+  const { u, v, near, points } = spot(ev, common.toUV);
+  assert.deepEqual([u, v, near], [0.5, 0.5104, 2]);
+  assert.deepEqual(points, [[0.1, 0.1], [0.1, 0.11], [0.5, 0.5], [0.5, 0.51]]);
 });
 
 test("the league rate leaves out the player's own team, and is null with fewer than 2 other players", () => {
@@ -229,7 +246,7 @@ test("order: own, mixed, unknown, common; by rate within each kind; nothing is r
 
 test("the setup window has its own label; the timed windows keep theirs", () => {
   const key = "smoke|ABILITY_2|A Main|4";
-  const mk = (d) => ser(`s${d}`, d, [pl("p1", "T", [1, 2, 3, 4, 5, 6], { combos: { [key]: 6 }, detail: { [key]: { rounds: [1, 2, 3, 4, 5, 6], casts: [] } } }), ...crowd(3, 0)]);
+  const mk = (d) => ser(`s${d}`, d, [pl("p1", "T", [1, 2, 3, 4, 5, 6], { combos: { [key]: 6 }, detail: { [key]: { rounds: [1, 2, 3, 4, 5, 6], at: [] } } }), ...crowd(3, 0)]);
   const w = run([mk(0), mk(1), mk(2)]).candidates[0].window;
   assert.equal(w.index, 4);
   assert.equal(w.from_s, null);

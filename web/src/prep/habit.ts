@@ -31,5 +31,6 @@ export interface Habit {
   league?: { rate: number | null; players: number } | null;
   others: { games: number; used: number } | null;
   evidence: Evidence[];
-  spot: { u: number; v: number } | null;
+  // Older habit files have only the pin coordinates.
+  spot: { u: number; v: number; near?: number; points?: [number, number][] } | null;
 }

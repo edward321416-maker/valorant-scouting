@@ -5,7 +5,7 @@
 // that moment to the cast that counted as evidence (same ability, slot, area and time window as the habit); for a habit
 // before the round, `t` is that round's barrier drop. Per series it also gives each map's number of rounds and the `t`
 // of its round 1, so a coach can check a recording map by map. No absolute times, no positions, no other players.
-import { WINDOWS, nearestCallout, normalizeKey } from "./aggregate.mjs";
+import { WINDOWS, normalizeKey } from "./aggregate.mjs";
 import { SETUP_WINDOW } from "./setup_rules.mjs";
 
 export const SCENES_SCHEMA_VERSION = 1;
@@ -18,10 +18,10 @@ const tenth = (s) => Math.round(s * 10) / 10;
 
 /**
  * The cast that made this round count for the habit: the first cast in the round by that player with the habit's
- * ability and slot, standing nearest the habit's area, inside the habit's time window. Null when there is none.
+ * ability and slot, standing in the habit's area, inside the habit's time window. Null when there is none.
  * @param {[string, number, string, string, string, number, number, number][]} casts [game, round, player, ability, slot, x, y, rel s]
  */
-export function evidenceCast(h, gameId, round, casts, callouts) {
+export function evidenceCast(h, gameId, round, casts, areaAt) {
   const w = WINDOWS[h.window.index];
   if (!w) return null;
   let best = null;
@@ -30,7 +30,7 @@ export function evidenceCast(h, gameId, round, casts, callouts) {
     if (g !== gameId || n !== round || pid !== h.player.id) continue;
     if (normalizeKey(ability) !== h.ability.key || slot !== h.ability.slot) continue;
     if (!(rel >= w[0] && rel < w[1])) continue;
-    if (nearestCallout(callouts, x, y)?.name !== h.area) continue;
+    if (areaAt(x, y) !== h.area) continue;
     if (!best || rel < best[7]) best = c;
   }
   return best;
@@ -41,10 +41,10 @@ export function evidenceCast(h, gameId, round, casts, callouts) {
  * @param {object[]} p.candidates habits as in reminder_candidates.json (evidence with series_id, game_id, game_number, rounds)
  * @param {Record<string, {games: {game_id:string, game_number:number, map:string}[], rounds: {g:string, n:number, fe:number}[], casts: any[]}>} p.series
  *        per series id: its games, its rounds (barrier drop `fe` in ms) and its timed casts (readSeries tuples)
- * @param {Record<string, {name:string, x:number, y:number}[]>} p.callouts per lower-case map name
+ * @param {Record<string, (x:number, y:number) => string|null>} p.areaAt per lower-case map name
  * @param {string} p.targetSeriesId
  */
-export function buildScenes({ candidates, series, callouts, targetSeriesId }) {
+export function buildScenes({ candidates, series, areaAt, targetSeriesId }) {
   const out = { schema_version: SCENES_SCHEMA_VERSION, kind: SCENES_KIND, target_series_id: targetSeriesId, series: {}, habits: {} };
   const stats = { rounds: 0, scenes: 0, noSeries: 0, noRound: 0, noCast: 0 };
   const zeroOf = new Map(); // series id -> ms of round 1's barrier drop on the first map, or null
@@ -70,6 +70,7 @@ export function buildScenes({ candidates, series, callouts, targetSeriesId }) {
   for (const h of candidates) {
     const list = [];
     const setup = h.window.index === SETUP_WINDOW;
+    const areaOf = areaAt[String(h.map).toLowerCase()] ?? (() => null);
     for (const e of h.evidence) {
       for (const n of e.rounds) {
         stats.rounds++;
@@ -86,7 +87,7 @@ export function buildScenes({ candidates, series, callouts, targetSeriesId }) {
         }
         let at = r.fe;
         if (!setup) {
-          const c = evidenceCast(h, e.game_id, n, s.casts, callouts[String(h.map).toLowerCase()] ?? []);
+          const c = evidenceCast(h, e.game_id, n, s.casts, areaOf);
           if (!c) {
             stats.noCast++;
             continue;

@@ -7,7 +7,7 @@
 // --data must hold an asof.json (pre-match information only). Writes one file per --job (<team>=<file name>).
 // --outcome-data (the FULL data folder) and --outcome-team write reminder_outcome.json next to them: what happened in the
 // target match, for checking the filter. It is a separate file and never read back by this script or by the screen.
-// Writes counts, round numbers, dates and averaged positions only: no events and no raw rows. Needs Node 24. Makes no network calls: --meta-dir
+// Writes counts, round numbers, dates and minimap positions (one per evidence round). Needs Node 24. Makes no network calls: --meta-dir
 // is a folder with maps.json and agents.json (saved valorant-api.com responses). Output goes only where --out says (default: <repo>/out/reminders/, git-ignored).
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";

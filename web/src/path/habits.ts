@@ -29,6 +29,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const nonEmptyStr = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const nonNegInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 const finiteNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const ratio = (v: unknown) => finiteNum(v) && v >= 0 && v <= 1;
 
 function isValidHabit(v: unknown): v is Habit {
   if (!isObj(v)) return false;
@@ -40,7 +41,14 @@ function isValidHabit(v: unknown): v is Habit {
   if (!isObj(v.window) || !Number.isInteger(v.window.index) || (v.window.index as number) < 0 || (v.window.index as number) > 4) return false;
   if (!nonNegInt(v.rounds_seen) || !nonNegInt(v.eligible_rounds) || !finiteNum(v.rate)) return false;
   if (!Array.isArray(v.evidence)) return false;
-  if (v.spot !== null && (!isObj(v.spot) || !finiteNum(v.spot.u) || !finiteNum(v.spot.v))) return false;
+  if (v.spot !== null) {
+    if (!isObj(v.spot) || !finiteNum(v.spot.u) || !finiteNum(v.spot.v)) return false;
+    if ("points" in v.spot || "near" in v.spot) {
+      const { points, near } = v.spot;
+      if (!Array.isArray(points) || !points.length || !nonNegInt(near) || near < 1 || near > points.length) return false;
+      if (!points.every((p) => Array.isArray(p) && p.length === 2 && ratio(p[0]) && ratio(p[1]))) return false;
+    }
+  }
   return true;
 }
 
