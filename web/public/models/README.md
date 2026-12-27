@@ -10,7 +10,6 @@ non-commercial fan projects under Riot's ["Legal Jibber Jabber" policy](https://
 | File | What it is |
 |---|---|
 | `<map>.webp` | the model, 2000 x 1400 px, for the screen of one habit |
-| `small/<map>.webp` | the same picture, cut to the island and its shadow, 1000 px wide, for the maps screen |
 
 `web/src/path/models.json` belongs to the pictures and is written together with them: the camera, the island's place on
 the picture, the middle of each plant zone, and the height of the free floor that can be seen. `web/src/path/models.ts`

@@ -31,15 +31,15 @@ test("web/public holds none of the match prep files", () => {
 });
 
 // Riot's own pictures come from valorant-api.com (map art in dev also from PREP_DATA_DIR) and are never shipped.
-test("the only pictures in web/public are our own models of the maps, a large and a small one of each", () => {
+test("the only pictures in web/public are our own models of the maps", () => {
   const dir = new URL("../public/", import.meta.url);
   const files = readdirSync(dir, { recursive: true }).map((f) => String(f).replace(/\\/g, "/"));
   const pictures = files.filter((f) => /\.(webp|png|jpe?g|gif|avif|svg|bmp)$/i.test(f)).sort();
-  assert.deepEqual(pictures, Object.keys(models).flatMap((m) => [`models/${m}.webp`, `models/small/${m}.webp`]).sort());
+  assert.deepEqual(pictures, Object.keys(models).map((m) => `models/${m}.webp`).sort());
   const sizes = pictures.map((f) => statSync(new URL(f, dir)).size);
   sizes.forEach((size, i) => assert.ok(size > 10_000 && size < 1_000_000, `public/${pictures[i]}: ${size} bytes`));
   assert.ok(sizes.reduce((a, b) => a + b, 0) < 5_000_000);
-  // models.ts and path.css count on large pictures that are 10 wide and 7 high (the size stands in a WebP file's first bytes).
+  // models.ts and path.css count on pictures that are 10 wide and 7 high (the size stands in a WebP file's first bytes).
   for (const m of Object.keys(models)) {
     const head = readFileSync(new URL(`models/${m}.webp`, dir), "latin1").slice(0, 30);
     const side = (at: number) => 1 + head.charCodeAt(at) + 256 * head.charCodeAt(at + 1) + 65536 * head.charCodeAt(at + 2);
