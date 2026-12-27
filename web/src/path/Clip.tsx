@@ -4,16 +4,36 @@ import { CANNOT_PLAY, YouTubePlayer } from "../prep/YouTube";
 import { watchUrl } from "../prep/scenes";
 import { clipLine, type Clip } from "./habits";
 
+export function ClipNotice({ problem, video, start, prefix }: { problem: string | null; video: string; start: number; prefix?: string }) {
+  if (problem) {
+    return (
+      <p className="quiet" role="alert">
+        {problem === CANNOT_PLAY ? "This video cannot be played here." : "The video has not started yet."}{" "}
+        <a href={watchUrl(video, start)} target="_blank" rel="noopener noreferrer">
+          Open it on YouTube
+        </a>
+      </p>
+    );
+  }
+  return (
+    <p className="quiet">
+      {prefix ? `${prefix}. ` : null}The camera may be on another player; the small map in the video shows all ten.
+    </p>
+  );
+}
+
 export function ClipPanel({
   playerName,
   clips,
   initialClipId,
   clipHref,
+  onClip,
 }: {
   playerName: string;
   clips: readonly Clip[];
   initialClipId: string | null;
   clipHref: (id: string) => string;
+  onClip?: (id: string) => void;
 }) {
   const [index, setIndex] = useState(() => {
     if (!initialClipId) return 0;
@@ -30,7 +50,9 @@ export function ClipPanel({
     const nextIdx = (index + 1) % clips.length;
     setIndex(nextIdx);
     setProblem(null);
-    window.history.replaceState(window.history.state, "", clipHref(clips[nextIdx].id));
+    const nextId = clips[nextIdx].id;
+    window.history.replaceState(window.history.state, "", clipHref(nextId));
+    onClip?.(nextId);
   };
 
   return (
@@ -58,16 +80,7 @@ export function ClipPanel({
           </button>
         ) : null}
       </div>
-      {problem ? (
-        <p className="quiet" role="alert">
-          {problem === CANNOT_PLAY ? "This video cannot be played here." : "The video has not started yet."}{" "}
-          <a href={watchUrl(current.video, current.start)} target="_blank" rel="noopener noreferrer">
-            Open it on YouTube
-          </a>
-        </p>
-      ) : (
-        <p className="quiet">The camera may be on another player; the small map in the video shows all ten.</p>
-      )}
+      <ClipNotice problem={problem} video={current.video} start={current.start} />
     </section>
   );
 }

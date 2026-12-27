@@ -32,12 +32,14 @@ export function Maps({
   entry,
   prep,
   path,
+  hasSheet,
   assets,
   entryId,
 }: {
   entry: MatchEntry;
   prep: MatchPrep;
   path: MatchPath | null;
+  hasSheet: boolean;
   assets: PrepAssets | null;
   entryId: string;
 }) {
@@ -95,6 +97,11 @@ export function Maps({
             </div>
           )}
           <div className="doors">
+            {hasSheet ? (
+              <Go className="door" href={hrefOf({ match: entry.series, view: "sheet" })}>
+                Sheet for the players
+              </Go>
+            ) : null}
             <Go className="why" href={hrefOf({ match: entry.series, show: "why" })}>
               Why we say this
             </Go>

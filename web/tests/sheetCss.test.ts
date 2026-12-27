@@ -16,7 +16,10 @@ const SHARED = new Set(["prep"]);
 test("the match sheet's classes are used by no other screen", () => {
   assert.ok(start > 0, "the match sheet part of prep.css is marked");
   const own = new Set([...css.slice(start, end).matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]).filter((c) => !/^\d/.test(c) && !SHARED.has(c)));
-  const files = readdirSync(SRC, { recursive: true }).map(String).filter((f: string) => f.endsWith(".tsx") && !f.endsWith("MatchSheet.tsx"));
+  // path.html is a page of its own and loads only path.css.
+  const files = readdirSync(SRC, { recursive: true })
+    .map(String)
+    .filter((f: string) => f.endsWith(".tsx") && !f.endsWith("MatchSheet.tsx") && !/^path[\\/]/.test(f));
   const clashes: string[] = [];
   for (const f of files) {
     const code = readFileSync(new URL(f.replaceAll("\\", "/"), SRC), "utf8");
@@ -26,6 +29,21 @@ test("the match sheet's classes are used by no other screen", () => {
   const before = new Set([...css.slice(0, start).matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]));
   for (const c of own) if (before.has(c)) clashes.push(`${c} also styled above in prep.css`);
   assert.deepEqual(clashes, []);
+});
+
+test("path.html imports only ./path.css (in main.tsx), never prep.css or styles.css", () => {
+  const pathDir = new URL("path/", SRC);
+  const pathFiles = readdirSync(pathDir, { recursive: true })
+    .map((f) => String(f).replaceAll("\\", "/"))
+    .filter((f) => /\.(ts|tsx)$/.test(f));
+  const cssImports: string[] = [];
+  for (const f of pathFiles) {
+    const code = readFileSync(new URL(f, pathDir), "utf8");
+    for (const m of code.matchAll(/import\s+(?:[^'"]+\s+from\s+)?["']([^"']+\.css)["']/g)) {
+      cssImports.push(`${f}:${m[1]}`);
+    }
+  }
+  assert.deepEqual(cssImports, ["main.tsx:./path.css"]);
 });
 
 test("printing resets the dark page on :root, where styles.css sets it, so the sheet prints white with background graphics on", () => {

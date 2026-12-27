@@ -54,11 +54,12 @@ const TOP = -2;
 /** The part of a piece that the face or its label may cover: the piece can still be seen. */
 const COVER = 0.12;
 
-type Box = [left: number, top: number, right: number, bottom: number];
+export type Box = [left: number, top: number, right: number, bottom: number];
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 const area = (b: Box) => (b[2] - b[0]) * (b[3] - b[1]);
 const pieceBox = (p: Point, k: number): Box => [p.x - PIECE.w * k, p.y - PIECE.up * k, p.x + PIECE.w * k, p.y + PIECE.down * k];
-const letterBox = (p: Point, k: number): Box => [p.x - LETTER.w * k, p.y - LETTER.up * k, p.x + LETTER.w * k, p.y + LETTER.down * k];
+/** The room a site letter takes. */
+export const letterBox = (p: Point, k: number): Box => [p.x - LETTER.w * k, p.y - LETTER.up * k, p.x + LETTER.w * k, p.y + LETTER.down * k];
 const footBox = (p: Point, k: number): Box => [p.x - FOOT.w * k, p.y - FOOT.h * k, p.x + FOOT.w * k, p.y + FOOT.h * k];
 
 /** Room the label takes. */
@@ -117,8 +118,33 @@ function apart(input: MarkInput): Point[] {
   return done;
 }
 
-export function layMarks(input: MarkInput): MarkLayout {
+/** The letters: at their site, else at the nearest free place around it; on a model on the floor there, if it has room. */
+function placeSites(input: Omit<MarkInput, "place" | "others">, right: number, up: number, marks: readonly Box[]): Site[] {
   const { k, foot, sites, isFloor = () => true } = input;
+  const taken = [...marks];
+  const radii = Array.from({ length: 14 }, (_, i) => (1.5 + i * 1.25) * k);
+  return sites.map((s) => {
+    const free = (q: Point) => {
+      const b = letterBox(q, k);
+      return outside(b, input) === 0 && !taken.some((t) => overlap(b, t) > 0) && !stalkThrough(foot, right, up, b);
+    };
+    const places = around(s, radii).filter(free);
+    const q = places.find(isFloor) ?? places[0] ?? s;
+    taken.push(letterBox(q, k));
+    return { letter: s.letter, x: q.x, y: q.y };
+  });
+}
+
+/** The face `right` and `up` from the foot, with the stalk that holds it. */
+const faceAt = (right: number, up: number, k: number): MarkLayout["face"] => ({
+  right,
+  up,
+  stalk: Math.hypot(right, up) - (FACE_R - 0.3) * k,
+  lean: (Math.atan2(right, up) * 180) / Math.PI,
+});
+
+export function layMarks(input: MarkInput): MarkLayout {
+  const { k, foot, sites } = input;
   const others = apart(input);
   const pieces = others.map((p) => pieceBox(p, k));
   const homes = sites.map((s) => letterBox(s, k));
@@ -157,28 +183,26 @@ export function layMarks(input: MarkInput): MarkLayout {
   const { right, up, side } = near.clear ? near : look([0, -5, 5, -7.5, 7.5, -10, 10, -12.5, 12.5], [-7, -8.75, -10.5, -12.25, -14, -15.75, -17.5, -19.25, -21]);
   const { face, label } = faceBoxes(input, right, up, side);
 
-  // The letters: at their site, else at the nearest free place around it; on a model on the floor there, if it has room.
-  const taken: Box[] = [face, label, footBox(foot, k), ...pieces];
-  const placed: Site[] = [];
-  const radii = Array.from({ length: 14 }, (_, i) => (1.5 + i * 1.25) * k);
-  for (const s of sites) {
-    const free = (q: Point) => {
-      const b = letterBox(q, k);
-      return outside(b, input) === 0 && !taken.some((t) => overlap(b, t) > 0) && !stalkThrough(foot, right, up, b);
-    };
-    const places = around(s, radii).filter(free);
-    const q = places.find(isFloor) ?? places[0] ?? s;
-    placed.push({ letter: s.letter, x: q.x, y: q.y });
-    taken.push(letterBox(q, k));
-  }
-
-  const length = Math.hypot(right, up);
   return {
     foot,
-    face: { right, up, stalk: length - (FACE_R - 0.3) * k, lean: (Math.atan2(right, up) * 180) / Math.PI },
+    face: faceAt(right, up, k),
     label: side,
     others,
-    sites: placed,
+    sites: placeSites(input, right, up, [face, label, footBox(foot, k), ...pieces]),
+  };
+}
+
+/** The player alone, for the small pictures (cut.ts): the face straight above the foot, no label and nobody else, and
+ *  the letters make room for it. `mark` is the room the player takes. */
+export function layAlone(input: Omit<MarkInput, "place" | "others" | "font">): Pick<MarkLayout, "face" | "sites"> & { mark: Box } {
+  const { foot, k } = input;
+  const up = UP * k;
+  const r = (FACE_R + RING) * k;
+  const face: Box = [foot.x - r, foot.y - up - r, foot.x + r, foot.y - up + r];
+  return {
+    face: faceAt(0, up, k),
+    sites: placeSites(input, 0, up, [face, footBox(foot, k)]),
+    mark: [face[0], face[1], face[2], foot.y + FOOT.h * k],
   };
 }
 

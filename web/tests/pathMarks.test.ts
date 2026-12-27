@@ -1,7 +1,7 @@
 // Where the marks stand on the map (src/path/marks.ts): nothing may hide anything else.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hidden, layMarks, type MarkInput, type Site } from "../src/path/marks.ts";
+import { hidden, layAlone, layMarks, letterBox, type MarkInput, type Site } from "../src/path/marks.ts";
 // @ts-expect-error: plain JavaScript module without type declarations
 import { madeUp } from "./browser/made-up.mjs";
 
@@ -112,4 +112,34 @@ test("the check itself notices what is hidden", () => {
   assert.deepEqual(say([{ x: 80, y: 30 }, { x: 80.2, y: 30.2 }], []), ["piece 1 and piece 2 on the same place"]);
   assert.deepEqual(say([], [{ letter: "A", x: 50, y: 52 }]), ["the letter A is not free"]);
   assert.deepEqual(say([], [{ letter: "A", x: 1, y: 80 }]), ["the letter A is outside the picture"]);
+});
+
+test("layAlone puts the face straight above the foot, returns the player box, and moves colliding site letters", () => {
+  const foot = { x: 50, y: 60 };
+  const out = layAlone({
+    h: 100,
+    k: 1,
+    foot,
+    sites: [
+      { letter: "A", x: 50, y: 52 }, // directly on the face
+      { letter: "B", x: 18, y: 25 }, // far away
+    ],
+  });
+  assert.equal(out.face.right, 0);
+  assert.equal(out.face.up, 7.7);
+  assert.equal(out.face.lean, 0);
+  assert.ok(Math.abs(out.face.stalk - (7.7 - 3.6)) < 1e-9);
+  // Mark box: face circle [50 - 4.25, 52.3 - 4.25, 50 + 4.25, ...], bottom at foot.y + 1.3.
+  assert.deepEqual(
+    out.mark.map((v) => Math.round(v * 100) / 100),
+    [45.75, 48.05, 54.25, 61.3],
+  );
+  // Site B stays put; site A moved off the face/foot box and stays inside picture bounds.
+  assert.deepEqual(out.sites[1], { letter: "B", x: 18, y: 25 });
+  const aBox = letterBox(out.sites[0], 1);
+  const overlapMark =
+    Math.max(0, Math.min(aBox[2], out.mark[2]) - Math.max(aBox[0], out.mark[0])) *
+    Math.max(0, Math.min(aBox[3], out.mark[3]) - Math.max(aBox[1], out.mark[1]));
+  assert.equal(overlapMark, 0, "site A still overlaps the player mark");
+  assert.ok(aBox[0] >= 1 && aBox[2] <= 99 && aBox[1] >= 0 && aBox[3] <= 100);
 });

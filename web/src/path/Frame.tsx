@@ -7,18 +7,21 @@ import { Go } from "./parts";
 
 const NOTICE = `Opponent Scout was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.`;
 
-export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "habit" | "state";
+export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "habit" | "sheet" | "player" | "state";
 
 export function Frame({
   title,
   kind,
   entry,
+  bare = false,
   children,
 }: {
   title: string;
   kind: ScreenKind;
   /** History entry id once a real screen is drawn; pass null while loading so focus/scroll waits for the real screen. */
   entry: string | null;
+  /** True on a player's link page: no top bar. */
+  bare?: boolean;
   children: ReactNode;
 }) {
   useLayoutEffect(() => {
@@ -30,15 +33,17 @@ export function Frame({
   });
 
   return (
-    <div className="app">
-      <header className="bar">
-        <Go className="bar__home" href={hrefOf({})}>
-          Opponent Scout
-        </Go>
-        <a className="bar__all" href={import.meta.env.BASE_URL}>
-          All {TEAM_COUNT} teams
-        </a>
-      </header>
+    <div className={bare ? "app app--bare" : "app"}>
+      {bare ? null : (
+        <header className="bar">
+          <Go className="bar__home" href={hrefOf({})}>
+            Opponent Scout
+          </Go>
+          <a className="bar__all" href={import.meta.env.BASE_URL}>
+            All {TEAM_COUNT} teams
+          </a>
+        </header>
+      )}
       <main className={`screen screen--${kind}`}>{children}</main>
       <footer className="legal">
         <p>{NOTICE}</p>

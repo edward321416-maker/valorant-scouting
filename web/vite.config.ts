@@ -17,7 +17,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The only files of a match that /prep-data serves (match_scenes.json, match_starts.json and match_path.json are optional). */
+/** The only files of a match that /prep-data serves (match_scenes, match_starts, match_path and example_lines are optional). */
 export const PREP_FILES = new Set([
   "match_prep.json",
   "reminder_candidates.json",
@@ -26,6 +26,7 @@ export const PREP_FILES = new Set([
   "match_scenes.json",
   "match_starts.json",
   "match_path.json",
+  "example_lines.json",
 ]);
 
 /**

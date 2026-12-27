@@ -11,7 +11,7 @@ import { readMatchStarts, type MatchStarts } from "./starts";
 import { getJson, getOptional } from "./files";
 export { fileUrl } from "./files";
 import { cleanNames } from "./names";
-export { abilityName, otherTeamWords, teamName } from "./names";
+export { C9_PLAYERS, abilityName, otherTeamWords, teamName } from "./names";
 import type { Habit, Kind } from "./habit";
 export type { Evidence, Habit, Kind } from "./habit";
 
@@ -141,8 +141,6 @@ export async function loadPrep(series: string): Promise<PrepData> {
 }
 
 // ---------- words ----------
-
-export const C9_PLAYERS = ["OXY", "v1c", "Xeppaa", "neT", "mitch"] as const;
 
 /** The map's tag, the same words and color as its card (planOrder): "Pick 2", "Practice 1", "No plan". */
 export function mapTag(m: PrepMap, d: PrepData): { cls: string; label: string } {

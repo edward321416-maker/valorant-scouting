@@ -89,3 +89,9 @@ export function doesWhat(agent: string, name: string, beforeRound: boolean): str
   const key = letters(agent + name);
   return (beforeRound ? before.get(key) : undefined) ?? says.get(key) ?? `uses ${name}`;
 }
+
+/** What somebody did, as a thing: "Birch's flash". Everything else goes by the ability's own name: "ash's Paint Shells". */
+const THING: Readonly<Record<string, string>> = { flashes: "flash", smokes: "smoke", dashes: "dash", teleports: "teleport", "sets the wall": "wall", "sets the walls": "walls" };
+
+/** "flash", "smoke", "Paint Shells". `name` and `beforeRound` as in `doesWhat`. */
+export const whatThing = (agent: string, name: string, beforeRound: boolean): string => THING[doesWhat(agent, name, beforeRound)] ?? name;
