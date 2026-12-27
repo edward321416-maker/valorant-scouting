@@ -289,6 +289,8 @@ a.square:hover { outline: 0.17em solid var(--ink); outline-offset: 0.12em; }
 .spot--dark .spot__pic { filter: none; }
 .spot--dark .spot__name { font-size: max(1.9cqw, 11px); }
 .spot__back { position: absolute; right: 0.7em; bottom: 0.7em; padding: 0.35em 0.9em; border-radius: 0.4em; background: var(--card); font-weight: 600; box-shadow: var(--shade); }
+.spot__back[data-corner~="left"] { right: auto; left: 0.7em; }
+.spot__back[data-corner~="top"] { top: 0.7em; bottom: auto; }
 .spot__back:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 /* On our model of a map the island fills the place; the air and the shadow around it may lie outside. --l --t --r --b say
    where the island is on the picture, 0 to 1 (models.ts); the picture is 10 wide and 7 high. */
@@ -440,7 +442,8 @@ a.square:hover { outline: 0.17em solid var(--ink); outline-offset: 0.12em; }
 .app:has(.screen--sheet, .screen--player, .tell, .board, .rates--team) { height: auto; min-height: max(100dvh, 640px); }
 @media (min-width: 1001px) {
   /* Beside a long form the map stays as large as it is without it: the window without bar, steps, notices and air. */
-  .split:has(.tell) > :is(.spot, .near) { align-self: start; height: 100%; max-height: calc(max(100dvh, 640px) - 7.2em - 37px); }
+  .split:has(.tell) > .spot { align-self: start; height: 100%; max-height: calc(max(100dvh, 640px) - 7.2em - 37px); }
+  .split:has(.tell) > .near { align-self: start; }
 }
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1em; }
 .head .title { margin-top: 0.12em; }

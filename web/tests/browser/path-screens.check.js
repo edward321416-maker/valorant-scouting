@@ -66,6 +66,23 @@ async (page) => {
   };
   const list = await get("matches.json");
   const isMadeUp = list.some((m) => m.league === "Test League");
+  const closeMaps = await page.evaluate(async () => {
+    const { readCloseFiles } = await import(new URL("src/path/closeFiles.ts", window.location.href).href);
+    const json = async (name) => {
+      const res = await fetch(`models/${name}`);
+      return res.ok ? res.json().catch(() => null) : null;
+    };
+    const areas = await json("areas.json");
+    const maps = await Promise.all(Object.keys(areas?.maps ?? {}).map(async (map) => {
+      const close = readCloseFiles(map, areas, await json(`close/${map}.json`));
+      return close ? [map, { own: close.own }] : null;
+    }));
+    return Object.fromEntries(maps.filter(Boolean));
+  });
+  const habitMap = (h) => ({
+    map: h.map, close: closeMaps[h.map] ?? null, area: h.area,
+    rounds: h.rounds_seen, points: h.spot.points?.length ?? null,
+  });
   const indexData = isMadeUp
     ? await page.evaluate(
         async (opps) => (await import(new URL("tests/browser/made-up-teams.mjs", window.location.href).href)).madeUpIndex(opps),
@@ -124,9 +141,10 @@ async (page) => {
         if (!exampleMatch.firstHabit && rawExample) exampleMatch.firstHabit = at;
         const clips = clipsOf(h, scenes);
         screens.push(
-          { at, kind: "habit", of: at, clips, two: [1, 2].includes(h.window.index) },
+          { at, kind: "habit", of: at, clips, two: [1, 2].includes(h.window.index), picture: habitMap(h) },
+          { at: `${at}&show=map`, kind: "whole", of: at, clips, two: [1, 2].includes(h.window.index), picture: habitMap(h) },
           { at: `${at}&show=why`, kind: "numbers", of: at, clips },
-          { at: `${at}&show=tell`, kind: "tell", of: at, clips },
+          { at: `${at}&show=tell`, kind: "tell", of: at, clips, picture: habitMap(h) },
         );
         if (clips.length) screens.push({ at: `${at}&show=clip`, kind: "clip", of: at, clips });
       }
@@ -414,13 +432,18 @@ async (page) => {
           if (!sampleTeamHabit) sampleTeamHabit = { teamId: t.id, map: m, playerId: h.player.id };
           const clips = clipsOf(h, f.scenes);
           screens.push(
-            { at, kind: "habit", of: at, clips, two: [1, 2].includes(h.window.index) },
+            { at, kind: "habit", of: at, clips, two: [1, 2].includes(h.window.index), picture: habitMap(h) },
+            { at: `${at}&show=map`, kind: "whole", of: at, clips, two: [1, 2].includes(h.window.index), picture: habitMap(h) },
             { at: `${at}&show=why`, kind: "numbers", of: at, clips },
           );
           if (clips.length) screens.push({ at: `${at}&show=clip`, kind: "clip", of: at, clips });
         }
       }
     }
+  }
+
+  if (isMadeUp && new Set(screens.filter((s) => s.kind === "habit" && s.picture.close).map((s) => s.picture.map)).size !== 13) {
+    bad("made-up habits", "the close-up checks need a habit on each of the thirteen maps");
   }
 
   const known = new Set([
@@ -442,7 +465,7 @@ async (page) => {
   ]);
 
   // ---- what every screen has to pass; runs inside the page
-  const look = () => {
+  const look = (screen) => {
     const W = document.documentElement.clientWidth;
     const H = window.innerHeight;
     const wide = W > 1000;
@@ -458,6 +481,91 @@ async (page) => {
       return range.getBoundingClientRect();
     };
     const hidden = (el) => el.closest(".sr, [popover], textarea");
+    const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+      * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const covers = (a, b, limit = 0.06) => overlap(a, b) > limit * Math.min(a.width * a.height, b.width * b.height);
+    // Count the painted part of discs. Their squared-off DOM bounds overstate coverage between a face and a dot.
+    const coverClose = (a, b) => {
+      const ar = rect(a);
+      const br = rect(b);
+      const aDisc = a.matches(".near__face, .dot");
+      const bDisc = b.matches(".near__face, .dot");
+      if (!aDisc && !bDisc) return covers(ar, br);
+      if (!overlap(ar, br)) return false;
+      const inDisc = (x, y, r) => ((2 * (x - r.left)) / r.width - 1) ** 2 + ((2 * (y - r.top)) / r.height - 1) ** 2 <= 1;
+      const left = Math.max(ar.left, br.left);
+      const top = Math.max(ar.top, br.top);
+      const width = Math.min(ar.right, br.right) - left;
+      const height = Math.min(ar.bottom, br.bottom) - top;
+      const samples = 20;
+      let painted = 0;
+      for (let i = 0; i < samples; i++) {
+        for (let j = 0; j < samples; j++) {
+          const x = left + width * (i + 0.5) / samples;
+          const y = top + height * (j + 0.5) / samples;
+          if ((!aDisc || inDisc(x, y, ar)) && (!bDisc || inDisc(x, y, br))) painted++;
+        }
+      }
+      const area = (r, disc) => r.width * r.height * (disc ? Math.PI / 4 : 1);
+      return painted * width * height / samples ** 2 > 0.06 * Math.min(area(ar, aDisc), area(br, bDisc));
+    };
+    const inside = (a, b) => a.left >= b.left - 1 && a.top >= b.top - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1;
+    const rect = (e) => e.getBoundingClientRect();
+    const checkHabitPicture = () => {
+      if (!screen?.picture) return;
+      const { close, area, points, rounds } = screen.picture;
+      const near = main.querySelector(".near__map");
+      const spot = main.querySelector(".spot__map");
+      const back = main.querySelector(".spot__back");
+      if (!close) {
+        if (!spot || near || back) out.push("the original habit map is missing");
+        return;
+      }
+      if (screen.kind === "whole") {
+        if (!spot || !back || !spot.parentElement.matches(close.own ? ".spot--model" : ".spot--dark")) {
+          out.push("the whole map or its Close up button is missing");
+          return;
+        }
+        const names = [...spot.querySelectorAll(".spot__name")];
+        const marks = [...spot.querySelectorAll(".mark__face, .mark__foot, .mark__place, .spot__piece")].map(rect);
+        const button = rect(back);
+        if (!names.length || spot.querySelector(".spot__site")) out.push("the whole map needs room names and no site letters");
+        if (marks.some((m) => covers(m, button, 0))) out.push("the Close up button covers a mark");
+        names.forEach((name, i) => {
+          if ([...marks, button, ...names.slice(i + 1).map(rect)].some((r) => covers(rect(name), r, 0))) {
+            out.push(`whole map name overlaps: "${name.textContent}"`);
+          }
+        });
+        return;
+      }
+      if (!near) {
+        out.push("the close-up is missing");
+        return;
+      }
+      const window = rect(near);
+      const names = [...near.querySelectorAll(".near__name")];
+      const own = names.filter((e) => e.matches(".near__name--own"));
+      const dots = [...near.querySelectorAll(":scope > .dot")];
+      const card = near.parentElement;
+      if (own.length !== 1 || own[0].textContent !== area) out.push(`the close-up does not name ${area} once`);
+      if (dots.length !== (points ?? 0) || (points !== null && dots.length !== rounds)) out.push(`${dots.length} dots for ${points} points and ${rounds} rounds`);
+      for (const name of names) {
+        if (!inside(rect(name), window) || parseFloat(getComputedStyle(name).fontSize) < 11) out.push(`close-up name too small or outside the window: "${name.textContent}"`);
+      }
+      const pictures = [...near.querySelectorAll(":scope > img")];
+      if (pictures.length !== (close.own ? 2 : 1) || pictures.some((image) => !inside(window, rect(image)))) out.push("the picture does not fill the close-up window");
+      const plan = card.querySelector(".near__plan");
+      const line = card.querySelector(".near__line");
+      const face = near.querySelector(".near__face");
+      if (!plan || !face || Boolean(line) !== Boolean(dots.length)) out.push("the close-up plan, face or dot legend is wrong");
+      if (plan && (screen.kind === "tell" ? plan.matches("a") || plan.textContent.trim() : !plan.matches('a[href$="&show=map"]'))) out.push("the close-up plan link is wrong");
+      if (near.getAttribute("role") !== "img" || !near.getAttribute("aria-label")?.endsWith(` at ${area}${dots.length ? ", one dot per round" : ""}`)) out.push("the close-up image label is wrong");
+      const parts = [...names, face, plan, line, ...dots].filter(Boolean);
+      parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => {
+        if (a.matches(".dot") && b.matches(".dot")) return;
+        if (coverClose(a, b)) out.push(`close-up overlap: ${a.className} and ${b.className}`);
+      }));
+    };
     /** On the map of a habit: what one mark covers of another. */
     const hiddenMarks = () => {
       const map = app.querySelector(".screen--habit .spot__map");
@@ -591,6 +699,7 @@ async (page) => {
         if (!e.contains(t) && !t.contains(e) && r.left < b.right - 1 && b.left < r.right - 1 && r.top < b.bottom - 2 && b.top < r.bottom - 2) out.push(`${e.className || "a face"} on "${short(t.textContent)}"`);
       });
     }
+    checkHabitPicture();
     out.push(...hiddenMarks(), ...hiddenAfterMarks(), ...islandOut());
     if (document.documentElement.scrollWidth > W + 1) out.push("scrolls sideways");
     if (one && document.documentElement.scrollHeight > H + 1) out.push("does not fit the window");
@@ -607,7 +716,7 @@ async (page) => {
     const seen = main.cloneNode(true);
     // The letters of the sites belong to the picture of the map; the print match line is hidden on screen;
     // a habit's card and form field text are excluded from the screen word budgets.
-    seen.querySelectorAll(".sr, .spot__site, .paper__match, .told, textarea").forEach((e) => e.remove());
+    seen.querySelectorAll(".sr, .spot__site, .near__name, .spot__name, .paper__match, .told, textarea").forEach((e) => e.remove());
     const pieces = (root) => [...root.querySelectorAll("*")].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)).join(" ");
     const words = pieces(seen).split(/\s+/).filter((x) => /[A-Za-z0-9]/.test(x)).length;
     // Digits of a name are no numbers to read: neither inside a word ("s0m") nor in a team's name ("100 Thieves").
@@ -627,8 +736,8 @@ async (page) => {
     const focus = document.activeElement?.hasAttribute("data-step-heading") ?? false;
     const links = [...app.querySelectorAll("a")].map((a) => ({ to: a.getAttribute("href"), name: (a.getAttribute("aria-label") ?? a.textContent).trim() }));
     // Where the words of a habit stand, where its map stands, and which video it shows.
-    const left = [...main.querySelectorAll(".say__when, h1, .ten, .say__fact, .say__more, .four, .say__do, .why")].map((e) => `${e.className} ${Math.round(e.getBoundingClientRect().top)}`).join(", ");
-    const spotMap = main.querySelector(".screen--habit .spot__map");
+    const left = [...main.querySelectorAll(".say__when, h1, .ten, .say__fact, .say__more, .four, .say__do, .why")].map((e) => `${e.className} ${Math.round(rect(e).left)}:${Math.round(rect(e).top)}`).join(", ");
+    const spotMap = main.querySelector(".screen--habit :is(.near, .spot__map)");
     const mapBox = spotMap ? (() => { const r = spotMap.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })() : null;
     const frame = main.querySelector("iframe");
     const video = frame ? { id: new URL(frame.src).pathname.split("/").at(-1), start: Number(new URL(frame.src).searchParams.get("start")) } : null;
@@ -640,7 +749,7 @@ async (page) => {
     p.evaluate(async () => {
       await document.fonts.ready;
       for (const i of document.images) i.loading = "eager"; // the ones far below the fold too
-      const waiting = () => !!document.querySelector(".screen--habit .spot__map:not(:has(.mark)), .whole .spot__map:not(:has(.mark)), .cut__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
+      const waiting = () => !!document.querySelector(".screen--habit .near:empty, .screen--habit .spot__map:not(:has(.mark)), .whole .spot__map:not(:has(.mark)), .cut__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
       for (let i = 0; i < 300 && waiting(); i++) await new Promise((r) => setTimeout(r, 50));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
@@ -702,7 +811,7 @@ async (page) => {
         return [];
       }
       const ground = modelOf(new URLSearchParams(window.location.search).get("map"));
-      if (!ground || document.querySelector(".five, .sheet, .clip")) return [];
+      if (!ground || document.querySelector(".five, .sheet, .clip, .near, .spot--dark")) return [];
       const map = document.querySelector(".spot--model .spot__map");
       if (!map) return [flat];
       return checkFloor(map, ground);
@@ -723,7 +832,7 @@ async (page) => {
     return move;
   };
   // A match may come without one of these files, and the small copies of the maps' pictures are optional too. The page goes on without them, but the browser still notes the 404.
-  const MAY_BE_MISSING = /\/((match_path|match_scenes|reminder_candidates|example_lines|match_outcome|reminder_outcome|paths\/\d+)\.json|art\/[a-z]+\.webp)$/;
+  const MAY_BE_MISSING = /\/((match_path|match_scenes|reminder_candidates|example_lines|match_outcome|reminder_outcome|paths\/\d+|models\/areas|models\/close\/[a-z]+)\.json|art\/[a-z]+\.webp)$/;
   const listen = (p, at) => {
     p.on("console", (m) => {
       const from = m.location()?.url ?? "";
@@ -736,7 +845,7 @@ async (page) => {
   const queue = [...screens];
   const titles = new Map();
   const places = new Map(); // of a habit's words, per address and size
-  const mapBoxes = new Map(); // of a habit's map box at 1440x900 and 1366x650
+  const mapBoxes = new Map(); // of a habit's map box against the tell form
   await Promise.all(
     Array.from({ length: PAGES }, async () => {
       const p = await page.context().newPage();
@@ -750,17 +859,17 @@ async (page) => {
         for (const [width, height] of SIZES) {
           await p.setViewportSize({ width, height });
           await settled(p);
-          const r = await p.evaluate(look);
+          const r = await p.evaluate(look, s);
           const view = `${s.at} ${width}x${height}`;
           for (const x of r.out) bad(view, x);
           if (s.kind === "table") {
             if (r.tableWords > 40 || r.tableNumbers > 0) bad(view, `table has ${r.tableWords} words, ${r.tableNumbers} numbers`);
           } else if (s.kind === "team-maps") {
             if (r.words > 66 || r.numbers > 10) bad(view, `${r.words} words, ${r.numbers} numbers`);
-          } else if ((s.kind === "habit" || s.kind === "after") && (r.words > 64 || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          } else if (["habit", "whole", "after"].includes(s.kind) && (r.words > (s.kind === "after" ? 64 : 70) || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
           else if (s.kind === "tell" && r.words > 80) bad(view, `${r.words} words on form`);
           else if (s.kind === "sheet" && s.example && r.words > 110) bad(view, `${r.words} words on example sheet`);
-          else if (!["numbers", "clip", "habit", "after", "tell", "sheet", "player"].includes(s.kind) && (r.words > MOST.words || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
+          else if (!["numbers", "clip", "habit", "whole", "after", "tell", "sheet", "player"].includes(s.kind) && (r.words > MOST.words || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
           if (s.tableCheck && width === 390) {
             const gotEnds = await p.evaluate(() => {
               const read = (rows) =>
@@ -792,13 +901,13 @@ async (page) => {
             if (places.has(spot) && places.get(spot) !== r.left) bad(view, `the words on the left moved: ${r.left} instead of ${places.get(spot)}`);
             places.set(spot, r.left);
           }
-          if ((s.kind === "habit" || s.kind === "tell") && ((width === 1440 && height === 900) || (width === 1366 && height === 650)) && r.mapBox) {
+          if ((s.kind === "habit" || s.kind === "tell") && (s.picture.close || width === 1440 || width === 1366) && r.mapBox) {
             const mk = `${s.of} ${width}x${height}`;
             const prev = mapBoxes.get(mk);
             if (prev) {
               const diff = Math.max(
                 Math.abs(prev.left - r.mapBox.left),
-                Math.abs(prev.top - r.mapBox.top),
+                ...(width > 1000 ? [Math.abs(prev.top - r.mapBox.top)] : []),
                 Math.abs(prev.width - r.mapBox.width),
                 Math.abs(prev.height - r.mapBox.height),
               );
@@ -947,6 +1056,72 @@ async (page) => {
   // ---- once each, at most 6 pages at once so the browser stays responsive
   const singles = [];
   const once = (name, run) => singles.push(() => alone(name, run));
+  const closeHabit = screens.find((s) => s.kind === "habit" && s.picture.close);
+  const habitMapSelector = ".screen--habit :is(.near__map, .spot__map)";
+  if (closeHabit) {
+    const onSameMap = (a, b) => a !== b && b.kind === "habit" && a.at.split("&habit=")[0] === b.at.split("&habit=")[0];
+    const firstWithNext = screens.find((s) => s.kind === "habit" && s.picture.close?.own && screens.some((b) => onSameMap(s, b)));
+    if (firstWithNext) once("same map, next player", async (p) => {
+      const next = screens.find((s) => onSameMap(firstWithNext, s));
+      await p.goto(`${BASE}/path.html${firstWithNext.at}`);
+      await p.waitForSelector(".near__map > img");
+      await settled(p);
+      await p.evaluate(() => { window.habitPicture = document.querySelector(".near__map > img:last-of-type"); });
+      await p.locator(`.faces a[href="${next.at}"]`).click();
+      await p.waitForFunction((to) => window.location.search === to, next.at);
+      await settled(p);
+      const same = await p.evaluate(() => {
+        const photo = document.querySelector(".near__map > img:last-of-type");
+        return photo === window.habitPicture && photo.complete && photo.naturalWidth > 0;
+      });
+      if (!same) bad("same map, next player", "the map picture was replaced");
+    });
+    once("whole map navigation", async (p) => {
+      const { at } = closeHabit;
+      const whole = `${at}&show=map`;
+      await p.goto(`${BASE}/path.html${at}`);
+      await p.waitForSelector("a.near__plan");
+      await p.locator("[data-step-heading]").focus();
+      for (let i = 0; i < 30; i++) {
+        await p.keyboard.press("Tab");
+        if (await p.locator("a.near__plan:focus").count()) break;
+      }
+      const focus = await p.locator("a.near__plan").evaluate((el) => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none");
+      if (!focus) bad("whole map navigation", "the plan did not show keyboard focus");
+      await p.keyboard.press("Enter");
+      await p.waitForSelector(".spot__back");
+      expect("whole map opened", await where(p), whole);
+      if (!(await p.title()).includes(": whole map ·")) bad("whole map navigation", "the page title does not say whole map");
+      await p.getByRole("link", { name: "Close up" }).click();
+      await p.waitForSelector("a.near__plan");
+      expect("Close up button", await where(p), at);
+      await p.locator("a.near__plan").click();
+      await p.waitForSelector(".spot__back");
+      await p.keyboard.press("Escape");
+      await p.waitForSelector("a.near__plan");
+      expect("Escape from whole map", await where(p), at);
+      await p.locator("a.near__plan").click();
+      await p.waitForSelector(".spot__back");
+      await p.goBack();
+      await p.waitForSelector("a.near__plan");
+      expect("Back from whole map", await where(p), at);
+    });
+    for (const file of ["areas.json", `close/${closeHabit.picture.map}.json`]) {
+      once(`no models/${file}`, async (p) => {
+        const rule = `**/models/${file}`;
+        const missing = (r) => r.fulfill({ status: 404, body: "not found" });
+        await p.route(rule, missing);
+        await p.goto(`${BASE}/path.html${closeHabit.at}`);
+        await p.waitForSelector(".spot__map .mark__face");
+        const s = { ...closeHabit, picture: { ...closeHabit.picture, close: null } };
+        await settled(p);
+        for (const x of (await p.evaluate(look, s)).out) bad(`no models/${file}`, x);
+        await p.unroute(rule, missing);
+        await show(p, `${closeHabit.at}&show=map`);
+        await p.waitForSelector(".spot__back");
+      });
+    }
+  }
   const alone = async (name, run) => {
     const p = await page.context().newPage();
     p.setDefaultTimeout(8000);
@@ -1058,7 +1233,7 @@ async (page) => {
     if (again?.videoId !== last.video || Math.abs(again.startSeconds - last.start) > 0.11) bad("the video", `"Play again" starts at ${again?.startSeconds}`);
     await p.keyboard.press("Escape");
     await p.waitForFunction((to) => window.location.search === to, film.of);
-    await p.waitForSelector(".spot__map");
+    await p.waitForSelector(habitMapSelector);
     if (!(await p.evaluate(() => document.activeElement?.hasAttribute("data-step-heading")))) bad("Escape", "the focus is not on the title");
     await p.goBack();
     await p.waitForSelector("iframe");
@@ -1089,7 +1264,7 @@ async (page) => {
   once("no match_scenes.json", async (p) => {
     await p.route("**/match_scenes.json", (r) => r.fulfill({ status: 404, body: "not found" }));
     await p.goto(`${BASE}/path.html${film.at}`);
-    await p.waitForSelector(".spot__map");
+    await p.waitForSelector(habitMapSelector);
     expect("no match_scenes.json", await where(p), film.of);
     if (await p.$('.say__do a[href*="show=clip"], iframe')) bad("no match_scenes.json", "still something to watch");
     await p.click("a.why");
@@ -1556,7 +1731,7 @@ async (page) => {
       await p.waitForSelector(".again ol li a");
       const to = await p.getAttribute(".again ol li a", "href");
       await p.click(`.again ol li a[href="${to}"]`);
-      await p.waitForSelector(".screen--habit .spot__map");
+      await p.waitForSelector(habitMapSelector);
       expect("numbers row opened habit", await where(p), to);
       await p.goBack();
       await p.waitForSelector(".again");

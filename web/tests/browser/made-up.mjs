@@ -21,6 +21,7 @@ import { buildMatchPath } from "../../../pipeline/path/match_path.mjs";
 import { TEAM_PATH_KIND, TEAM_PATH_SCHEMA_VERSION } from "../../../pipeline/path/team_path.mjs";
 import { buildOutcome } from "../../../pipeline/reminders/outcome.mjs";
 import { habitKey } from "../../../pipeline/reminders/scenes.mjs";
+import { readClose } from "../../src/path/close.ts";
 import { madeUpIndex, SHOWN } from "./made-up-teams.mjs";
 
 const DAY = 86400000;
@@ -61,8 +62,8 @@ const MATCHES = [
     five: { bind: [11, 4, 0, [0]], sunset: [6, 2, 0, [0]], icebox: [2, 2, 3, []], corrode: [3, 1, 2, []], pearl: [5, 5, 0, []], lotus: [1, 1, 1, []], ascent: [4, 1, 0, []] } },
   { series: "900006", them: 53367, day: "2031-08-08", stage: "Stage 2", pick: ["corrode", "haven"], practice: [], ban: [], usual: ["ascent", "bind"], hold: ["lotus", "pearl", "sunset"], fallback: null,
     five: { corrode: [4, 4, 0, [0]], haven: [6, 2, 0, [0, 1, 2, 3, 4]], ascent: [3, 2, 0, [0]], bind: [2, 1, 0, []], lotus: [2, 2, 0, []], pearl: [1, 1, 0, []], sunset: [1, 1, 0, []] } },
-  { series: "900007", them: 281, day: "2031-07-27", stage: "Stage 2", without: ["match_scenes.json", "reminder_outcome.json"], pick: ["split"], practice: [], ban: ["sunset", "corrode"], usual: [], hold: ["pearl", "haven", "ascent", "lotus"], fallback: "haven",
-    five: { split: [5, 3, 0, [0]], sunset: [4, 4, 0, []], corrode: [2, 1, 0, []], pearl: [2, 2, 0, []], haven: [1, 1, 0, []], ascent: [3, 1, 0, []], lotus: [1, 1, 0, []] } },
+  { series: "900007", them: 281, day: "2031-07-27", stage: "Stage 2", without: ["match_scenes.json", "reminder_outcome.json"], pick: ["split"], practice: [], ban: ["sunset", "corrode"], usual: [], hold: ["pearl", "haven", "ascent", "lotus", "breeze", "summit"], fallback: "haven",
+    five: { split: [5, 3, 0, [0]], sunset: [4, 4, 0, []], corrode: [2, 1, 0, []], pearl: [2, 2, 0, []], haven: [1, 1, 0, []], ascent: [3, 1, 0, []], lotus: [1, 1, 0, []], breeze: [2, 2, 0, [0]], summit: [2, 2, 0, [0]] } },
   { series: "900008", them: 99, day: "2031-07-18", stage: "Stage 2", without: ["reminder_candidates.json"], last: "Stage 1", pick: [], practice: [], ban: [], usual: [], hold: ["abyss", "ascent", "bind", "fracture", "haven", "lotus", "pearl", "sunset"], pool: "unknown", fallback: null,
     five: { abyss: [2, 1, 0, []], ascent: [6, 3, 0, [0]], bind: [4, 4, 0, []], fracture: [3, 2, 2, []], haven: [7, 2, 0, [0, 1]], lotus: [5, 1, 0, []], pearl: [3, 3, 0, []], sunset: [0, 0, 0, []] } },
   { series: "900009", them: 900, day: "2031-04-06", stage: "Stage 1", pick: ["haven"], practice: [], ban: ["fracture"], usual: [], hold: ["abyss", "bind", "corrode", "icebox", "sunset"], fallback: null,
@@ -75,13 +76,15 @@ const COMPS = {
   corrode: ["waylay", "sova", "viper", "vyse", "omen", "breach"], fracture: ["neon", "breach", "brimstone", "chamber", "fade", "raze"], haven: ["neon", "sova", "omen", "killjoy", "breach", "iso"],
   icebox: ["jett", "sova", "viper", "killjoy", "harbor", "sage"], lotus: ["raze", "fade", "omen", "vyse", "viper", "clove"], pearl: ["yoru", "fade", "astra", "deadlock", "kay/o", "tejo"],
   split: ["raze", "skye", "clove", "cypher", "breach", "viper"], sunset: ["neon", "gekko", "omen", "cypher", "breach", "reyna"],
+  summit: ["sova", "jett", "omen", "cypher", "kay/o", "skye"],
 };
 // Where the habits happen (by player) and where the others can be, as ratios of the minimap's width and height.
-const AREAS = { abyss: ["A Main", "B Main"], ascent: ["B Main", "A Lobby", "A Main"], bind: ["A Lobby", "B Long", "A Short"], corrode: ["A Main", "B Lobby"], fracture: ["B Main", "A Main"], haven: ["C Lobby", "A Sewer", "C Long", "B Back", "A Lobby"], icebox: ["B Garage", "A Belt"], lotus: ["A Lobby", "C Lobby", "B Main"], pearl: ["B Ramp", "A Main", "B Main"], split: ["A Lobby", "B Lobby", "A Ramps", "B Tower", "Defender Spawn"], sunset: ["A Lobby", "B Main"] };
+const AREAS = { abyss: ["A Main", "B Main"], ascent: ["B Main", "A Lobby", "A Main"], bind: ["A Lobby", "B Long", "A Short"], breeze: ["B Main"], corrode: ["A Main", "B Lobby"], fracture: ["B Main", "A Main"], haven: ["C Lobby", "A Sewer", "C Long", "B Back", "A Lobby"], icebox: ["B Garage", "A Belt"], lotus: ["A Lobby", "C Lobby", "B Main"], pearl: ["B Ramp", "A Main", "B Main"], split: ["A Lobby", "B Lobby", "A Ramps", "B Tower", "Defender Spawn"], summit: ["A Main"], sunset: ["A Lobby", "B Main"] };
 export const SPOTS = {
   abyss: { "A Main": [0.63, 0.19], "B Main": [0.62, 0.86], "Attacker Spawn": [0.9, 0.42], "Defender Spawn": [0.07, 0.42] },
   ascent: { "B Main": [0.41, 0.71], "A Lobby": [0.6, 0.26], "A Main": [0.48, 0.2], "A Garden": [0.29, 0.31], "B Boat House": [0.27, 0.89], "Attacker Spawn": [0.82, 0.57], "Defender Spawn": [0.13, 0.43] },
   bind: { "A Lobby": [0.76, 0.61], "B Long": [0.19, 0.52], "A Short": [0.62, 0.5], "B Window": [0.32, 0.45], "Attacker Spawn": [0.58, 0.94], "Defender Spawn": [0.52, 0.1] },
+  breeze: { "B Main": [0.142, 0.524], "Attacker Spawn": [0.456, 0.878], "Defender Spawn": [0.595, 0.126] },
   corrode: { "A Main": [0.61, 0.09], "B Lobby": [0.72, 0.62], "Attacker Spawn": [0.92, 0.5], "Defender Spawn": [0.12, 0.5] },
   fracture: { "B Main": [0.14, 0.69], "A Main": [0.83, 0.7], "Attacker Spawn": [0.48, 0.82], "Defender Spawn": [0.5, 0.44] },
   haven: { "C Lobby": [0.66, 0.77], "A Sewer": [0.5, 0.38], "C Long": [0.64, 0.89], "B Back": [0.29, 0.5], "A Lobby": [0.62, 0.38], "Attacker Spawn": [0.9, 0.51], "Defender Spawn": [0.14, 0.42] },
@@ -89,23 +92,42 @@ export const SPOTS = {
   lotus: { "A Lobby": [0.67, 0.72], "C Lobby": [0.34, 0.82], "B Main": [0.45, 0.57], "A Tree": [0.85, 0.47], "Attacker Spawn": [0.51, 0.82], "Defender Spawn": [0.58, 0.22] },
   pearl: { "B Ramp": [0.18, 0.78], "A Main": [0.899, 0.493], "B Main": [0.077, 0.528], "A Restaurant": [0.7, 0.57], "B Tower": [0.26, 0.25], "A Secret": [0.833, 0.171], "Attacker Spawn": [0.43, 0.94], "Defender Spawn": [0.51, 0.06] },
   split: { "A Lobby": [0.65, 0.17], "B Lobby": [0.69, 0.8], "A Ramps": [0.47, 0.36], "B Tower": [0.43, 0.68], "A Rafters": [0.35, 0.27], "Attacker Spawn": [0.85, 0.55], "Defender Spawn": [0.14, 0.53] },
+  summit: { "A Main": [0.7, 0.603], "Attacker Spawn": [0.481, 0.878], "Defender Spawn": [0.505, 0.13] },
   sunset: { "A Lobby": [0.716, 0.622], "B Main": [0.06, 0.67], "Mid Top": [0.34, 0.36], "Attacker Spawn": [0.47, 0.97], "Defender Spawn": [0.34, 0.22] },
 };
 const areas = JSON.parse(readFileSync(new URL("../../public/models/areas.json", import.meta.url), "utf8"));
 const areaAt = Object.fromEntries(Object.keys(SPOTS).map((map) => [map, gridArea(areas.maps[map], areas.size, (u, v) => [u, v])]));
-const round3 = (x) => Math.round(x * 1000) / 1000;
+const floorMaps = Object.fromEntries(Object.keys(SPOTS).map((map) => [
+  map,
+  readClose(areas.maps[map], JSON.parse(readFileSync(new URL(`../../public/models/close/${map}.json`, import.meta.url), "utf8"))),
+]));
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-function habitSpot(map, area, rounds) {
-  const pin = SPOTS[map][area];
+function habitSpot(map, area, rounds, legacy) {
+  const ground = floorMaps[map];
+  const room = ground.names.indexOf(area);
+  const home = SPOTS[map][area];
+  const floor = ground.cells.filter((cell) => cell.room === room);
+  const distance = ({ u, v }) => Math.hypot(u - home[0], v - home[1]);
+  const nearest = floor.reduce((a, b) => distance(a) < distance(b) ? a : b);
+  const pin = ground.isFloor(...home) ? home : [nearest.u, nearest.v];
   const [u, v] = pin;
-  const metres = areas.maps[map].metres;
-  const elsewhere = Array.from({ length: 8 }, (_, i) => {
-    const angle = i * Math.PI / 4;
-    return [round3(u + 3 * Math.cos(angle) / metres), round3(v + 3 * Math.sin(angle) / metres)];
-  }).find((p) => p.every((x) => x >= 0 && x <= 1) && areaAt[map](...p) === area);
-  const near = elsewhere ? rounds - Math.floor(rounds / 4) : rounds;
-  const points = Array.from({ length: rounds }, (_, i) => i < near ? [...pin] : [...elsewhere])
-    .sort(([u1, v1], [u2, v2]) => u1 - u2 || v1 - v2);
+  if (legacy) return { u, v };
+  const { metres } = ground;
+  const near = rounds - Math.floor(rounds / 4);
+  const points = [pin];
+  const allowed = (p) => ground.isFloor(...p) && areaAt[map](...p) === area;
+  for (let i = 1; i < rounds; i++) {
+    const radius = i < near ? 1.8 * Math.sqrt(i / (near - 1)) : 3.1 + 4.8 * (i - near) / (rounds - near);
+    const tries = Array.from({ length: 96 }, (_, turn) => {
+      const angle = (i + turn) * GOLDEN_ANGLE;
+      const r = i < near ? radius * (1 - 0.95 * Math.floor(turn / 16) / 5) : 3 + ((radius - 3 + 0.55 * Math.floor(turn / 16)) % 5);
+      return [u + r * Math.cos(angle) / metres, v + r * Math.sin(angle) / metres];
+    });
+    const point = tries.find((p) => allowed(p) && !points.some(([x, y]) => p[0] === x && p[1] === y));
+    if (!point) throw new Error(`No floor for round ${i + 1} in ${map}: ${area}`);
+    points.push(point);
+  }
   return { u, v, near, points };
 }
 const ABILITY = { jett: ["cloudburst", "Cloudburst"], sova: ["recon-bolt", "Recon Bolt"], omen: ["dark-cover", "Dark Cover"], killjoy: ["alarmbot", "ALARMBOT"], "kay/o": ["zero-point", "ZERO/point"], raze: ["paint-shells", "Paint Shells"], brimstone: ["incendiary", "Incendiary"], viper: ["snake-bite", "Snake Bite"], skye: ["guiding-light", "Guiding Light"], cypher: ["trapwire", "Trapwire"], waylay: ["saturate", "Saturate"], vyse: ["arc-rose", "Arc Rose"], neon: ["relay-bolt", "Relay Bolt"], breach: ["fault-line", "Fault Line"], chamber: ["trademark", "Trademark"], fade: ["haunt", "Haunt"], harbor: ["cove", "Cove"], yoru: ["blindside", "BLINDSIDE"], astra: ["nebula", "Nebula"], deadlock: ["gravnet", "GravNet"], clove: ["ruse", "Ruse"], gekko: ["dizzy", "Dizzy"] };
@@ -232,7 +254,7 @@ function habits(m) {
       const other = g < (h.other ?? 0);
       return { date: day, game_id: `${m.series}-${map}-${i}-${g}`, series_id: last < h.videos ? WITH_VIDEO[last] : `7${m.series.slice(-2)}${i}${g}`, opponent: RIVALS.filter((r) => r !== TEAMS[m.them].name)[g % 5], game_number: 1 + (g % 3), rounds: Array.from({ length: yes }, (_, k) => 1 + Math.floor((k * 23) / yes)), eligible_rounds: all, ...(other ? { team: { id: "900", name: TEAMS[900].name } } : {}) };
     });
-    const c = { player: { id: `${id}${1 + i}`, name: TEAMS[m.them].now[i] }, agent: COMPS[map][i], map, side: h.side, ability: { key: h.ability[0], slot: "Q", name: h.ability[1] }, area: h.area, window: { index: h.window, label: "" }, rounds_seen: seen, eligible_rounds: of, rate: seen / of, games: h.games.length, first_seen: evidence[0].date, last_seen: evidence.at(-1).date, league: { rate, players }, others: players ? { games: players * 2, used: Math.round(players * 2 * (rate ?? 0)), share: rate, min_rounds: 8, used_from_share: 0.25 } : null, kind: h.kind, evidence, spot: habitSpot(map, h.area, seen) };
+    const c = { player: { id: `${id}${1 + i}`, name: TEAMS[m.them].now[i] }, agent: COMPS[map][i], map, side: h.side, ability: { key: h.ability[0], slot: "Q", name: h.ability[1] }, area: h.area, window: { index: h.window, label: "" }, rounds_seen: seen, eligible_rounds: of, rate: seen / of, games: h.games.length, first_seen: evidence[0].date, last_seen: evidence.at(-1).date, league: { rate, players }, others: players ? { games: players * 2, used: Math.round(players * 2 * (rate ?? 0)), share: rate, min_rounds: 8, used_from_share: 0.25 } : null, kind: h.kind, evidence, spot: habitSpot(map, h.area, seen, m.series === "900009") };
     const key = [c.player.id, map, c.side, c.ability.key, c.area, c.window.index].join("|");
     const rounds = evidence.flatMap((e) => e.rounds.map((round) => ({ series: e.series_id, game: e.game_number, round })));
     const home = SPOTS[map][c.side === "attack" ? "Attacker Spawn" : "Defender Spawn"];

@@ -248,7 +248,9 @@ export function layClose(input: CloseInput): CloseLayout {
   let least = Infinity;
   for (const view of VIEWS) {
     const out = layView(input, view);
-    const bad = hiddenClose(input, out).length;
+    // A dot can still be partly covered when its centre is outside the face.
+    const touchesFace = out.dots.some((p) => Math.hypot(p.x - out.face.x, p.y - out.face.y) < out.face.r + out.dot / 2);
+    const bad = 2 * hiddenClose(input, out).length + Number(touchesFace);
     if (!bad) return out;
     if (bad < least) [best, least] = [out, bad];
   }
@@ -334,7 +336,7 @@ function layView(input: CloseInput, view: View): CloseLayout {
         }
         for (const t of [...fixed, ...written()]) if (hit(b, t, 0.3 * em)) cost += 40;
         for (const n of written()) if (crosses(foot, p, n)) cost += 40;
-        for (const d of dots) if (Math.hypot(d.x - p.x, d.y - p.y) < r + dot / 2 + 2) cost += 6;
+        for (const d of dots) if (Math.hypot(d.x - p.x, d.y - p.y) < r + dot / 2 + 2) cost += 24;
         for (const l of letters) if (hit(b, l)) cost += 5;
         if (b[0] < 4 || b[1] < 4 || b[2] > w - 4 || b[3] > h - 4) cost += 40;
         if (cost < best.cost) best = { cost, ...p, lean, long: long * em };

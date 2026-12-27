@@ -69,6 +69,7 @@ export function HabitWhy({
         {points && near
           ? ` in ${near === points ? `all ${points}` : `${near} of the ${points}`} ${points === 1 ? "round" : "rounds"}.`
           : " most often."}
+        {points ? ` A dot on the map is where ${habit.player.name} stood in one of these rounds.` : ""}
         {crowdInfo.pieces ? " The grey pieces are the other four when one of those rounds starts." : ""}
       </p>
     </section>

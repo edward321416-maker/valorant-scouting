@@ -1,10 +1,11 @@
-// Habit screen in its four states: map picture, "Why we say this" rounds sheet, video clip, and the tell-a-player form.
+// Habit screen: close-up, whole map, rounds sheet, video and the tell-a-player form.
 import { useEffect, useState } from "react";
 import type { PrepAssets } from "../prep/assets";
 import type { Habit as HabitData } from "../prep/habit";
 import { navigate } from "../prep/nav";
 import { habitId } from "../prep/noteSync";
 import { ClipPanel } from "./Clip";
+import { CloseUp } from "./CloseUp";
 import { Frame } from "./Frame";
 import { HabitWhy } from "./HabitWhy";
 import { MapPicture } from "./MapPicture";
@@ -12,6 +13,7 @@ import { Tell } from "./Tell";
 import { crowdWords, doesLine, howOften, othersLine, squaresOf, whenLine } from "./habitWords";
 import type { Clip } from "./habits";
 import { doubtWords } from "./lineWords";
+import { useClose } from "./load";
 import type { PathParts } from "./matchPath";
 import { mapName } from "./names";
 import { Crumb, Faces, Go, Piece, Steps, Title } from "./parts";
@@ -56,13 +58,16 @@ export function Habit({
   const mapLabel = mapName(map);
   const fiveHref = hrefOf({ ...walk.at, map });
   const habitHref = hrefOf({ ...walk.at, map, habit: habit.player.id });
+  const wholeHref = hrefOf({ ...walk.at, map, habit: habit.player.id, show: "map" });
   const whyHref = hrefOf({ ...walk.at, map, habit: habit.player.id, show: "why" });
   const clipHref = hrefOf({ ...walk.at, map, habit: habit.player.id, show: "clip" });
   const tellHref = hrefOf({ ...walk.at, map, habit: habit.player.id, show: "tell", clip: currentClipId });
 
-  // Escape on the video returns to the habit map, unless the "Data and notices" popover is open.
+  const close = useClose(map, entryId);
+
+  // Escape returns to the habit map, unless the "Data and notices" popover is open.
   useEffect(() => {
-    if (show !== "clip") return;
+    if (show !== "clip" && show !== "map") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (document.querySelector("#about:popover-open")) return;
@@ -98,7 +103,9 @@ export function Habit({
         ? `${name}: video · ${tail}`
         : show === "tell"
           ? `${name}: tell a player · ${tail}`
-          : `${name} · ${tail}`;
+          : show === "map"
+            ? `${name}: whole map · ${tail}`
+            : `${name} · ${tail}`;
 
   return (
     <Frame title={pageTitle} kind="habit" entry={entryId}>
@@ -186,8 +193,12 @@ export function Habit({
             clipHref={(cId) => hrefOf({ ...walk.at, map, habit: habit.player.id, show: "clip", clip: cId })}
             onClip={(cId) => setShownClip({ key: clipKey, id: cId })}
           />
+        ) : close === undefined && habit.spot ? (
+          <div className="near" />
+        ) : close && habit.spot && show !== "map" ? (
+          <CloseUp habit={habit} crowd={crowd} showPieces={crowdInfo.pieces} assets={assets} map={close} href={show === "tell" ? null : wholeHref} />
         ) : (
-          <MapPicture habit={habit} crowd={crowd} showPieces={crowdInfo.pieces} assets={assets} />
+          <MapPicture habit={habit} crowd={crowd} showPieces={crowdInfo.pieces} assets={assets} whole={close && habit.spot && show === "map" ? { map: close, back: habitHref } : undefined} />
         )}
       </div>
       <Steps

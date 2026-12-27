@@ -17,6 +17,7 @@ test("readPlace and hrefOf round-trip every valid address", () => {
     ["?match=900001&map=lotus", at({ match, map })],
     ["?match=900001&map=lotus&show=why", at({ match, map, show: "why" })],
     ["?match=900001&map=lotus&habit=971", at({ match, map, habit })],
+    ["?match=900001&map=lotus&habit=971&show=map", at({ match, map, habit, show: "map" })],
     ["?match=900001&map=lotus&habit=971&show=why", at({ match, map, habit, show: "why" })],
     ["?match=900001&map=lotus&habit=971&show=clip", at({ match, map, habit, show: "clip" })],
     ["?match=900001&map=lotus&habit=971&show=clip&clip=2748744-3-12", at({ match, map, habit, show: "clip", clip: "2748744-3-12" })],
@@ -36,6 +37,7 @@ test("readPlace and hrefOf round-trip every valid address", () => {
     ["?team=5001&map=lotus", at({ team, map })],
     ["?team=5001&map=lotus&show=why", at({ team, map, show: "why" })],
     ["?team=5001&map=lotus&habit=971", at({ team, map, habit })],
+    ["?team=5001&map=lotus&habit=971&show=map", at({ team, map, habit, show: "map" })],
     ["?team=5001&map=lotus&habit=971&show=why", at({ team, map, habit, show: "why" })],
     ["?team=5001&map=lotus&habit=971&show=clip&clip=2748744-3-12", at({ team, map, habit, show: "clip", clip: "2748744-3-12" })],
   ];
@@ -58,6 +60,7 @@ test("readPlace rejects bad values and drops parameters that depend on missing o
     ["?match=900001&habit=971&show=clip&clip=1-1-1", { match }],
     ["?match=900001&map=lotus&show=clip", { match, map }],
     ["?match=900001&map=lotus&show=tell", { match, map }],
+    ["?match=900001&map=lotus&show=map", { match, map }],
     // A bad habit id, an uppercase map, a bad show value.
     ["?match=900001&map=LOTUS&habit=abc&show=other", { match, map }],
     ["?match=900001&map=lotus&habit=1234567890123", { match, map }],
@@ -65,6 +68,7 @@ test("readPlace rejects bad values and drops parameters that depend on missing o
     // A clip without a video or a form, or in a bad format.
     ["?match=900001&map=lotus&habit=971&clip=2748744-3-12", { match, map, habit }],
     ["?match=900001&map=lotus&habit=971&show=why&clip=2748744-3-12", { match, map, habit, show: "why" }],
+    ["?match=900001&map=lotus&habit=971&show=map&clip=2748744-3-12", { match, map, habit, show: "map" }],
     ["?match=900001&map=lotus&habit=971&show=clip&clip=2748744-3-123", { match, map, habit, show: "clip" }],
     ["?match=900001&map=lotus&habit=971&show=clip&clip=x1-1-1", { match, map, habit, show: "clip" }],
     ["?match=900001&map=lotus&habit=971&show=clip&clip=1-100-1", { match, map, habit, show: "clip" }],
@@ -143,6 +147,8 @@ test("settle resolves every invalid or missing screen to the closest valid one",
   goes({ match, map: "nowhere", habit, show: "why" }, { match });
   goes({ match, map, habit: "999", show: "why" }, { match, map });
   goes({ match, map, habit: "999", show: "tell" }, { match, map });
+  goes({ match, map, habit: "999", show: "map" }, { match, map });
+  goes({ match, map, show: "map" }, { match, map });
   // Reasons on a map without games: the five.
   goes({ match, map: "icebox", show: "why" }, { match, map: "icebox" });
   // A video without clips: the habit. A form does not need a clip.
@@ -154,6 +160,7 @@ test("settle resolves every invalid or missing screen to the closest valid one",
     goes({ match, map, habit, show, clip: "801001-1-9" }, { match, map, habit, show, clip: "801001-1-9" });
   }
   goes({ match, map, habit: "972", show: "why", clip: "801001-1-4" }, { match, map, habit: "972", show: "why" });
+  goes({ match, map, habit: "972", show: "map", clip: "801001-1-4" }, { match, map, habit: "972", show: "map" });
   // A page only of a player with a line; else the sheet.
   goes({ match, view: "sheet" }, { match, view: "sheet" });
   goes({ match, view: "sheet", player: "neT" }, { match, view: "sheet", player: "neT" });
@@ -182,6 +189,7 @@ test("settle treats a team like a match, without a sheet and without anything af
   goes({ team, show: "why" }, { team, show: "why" });
   goes({ team, map: "nowhere", show: "why" }, { team });
   goes({ team, map, habit, show: "clip", clip: "801001-1-4" }, { team, map, habit, show: "clip", clip: "801001-1-4" });
+  goes({ team, map, habit, show: "map", clip: "801001-1-4" }, { team, map, habit, show: "map" });
   goes({ team, map: "ascent", habit }, { team, map: "ascent" });
   goes({ team, map }, {}, null);
   // The numbers of a team come from the table: they are there without a map that opens, and may be missing with one.
