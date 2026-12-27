@@ -1,22 +1,26 @@
 // The map (our model of it, or the flat minimap) with the player's mark, the other four and the site letters, placed by marks.ts.
 import type { CSSProperties, ReactNode } from "react";
+import { MapArt } from "../components/MapArt";
 import type { PrepAssets } from "../prep/assets";
 import type { Habit } from "../prep/habit";
 import { layMarks, type LabelSide, type MarkLayout, type Point } from "./marks";
 import type { PathCrowd } from "./matchPath";
-import { FLAT, hasModel, modelOf, type Ground } from "./models";
+import { FLAT, modelOf, type Ground } from "./models";
 import { mapName } from "./names";
 import { Piece } from "./parts";
 
 export const n2 = (v: number) => String(Math.round(v * 100) / 100);
-/** Our picture of a map: the large one, or the small one for the maps screen. */
-export const modelSrc = (map: string, small = false) => `${import.meta.env.BASE_URL}models/${small ? "small/" : ""}${map}.webp`;
+/** Our picture of a map, for showing a place on it. */
+export const modelSrc = (map: string) => `${import.meta.env.BASE_URL}models/${map}.webp`;
 
-/** Small map thumbnail on a shelf (`map__pic`) or column header (`board__pic`), falling back to the flat minimap. */
-export function MapThumb({ map, kind, assets }: { map: string; kind: "map" | "board"; assets: PrepAssets | null }) {
-  const model = hasModel(map);
-  const icon = model ? modelSrc(map, true) : (assets?.maps[map]?.minimap ?? null);
-  return <span className={model ? `${kind}__pic` : `${kind}__pic ${kind}__pic--flat`}>{icon ? <img src={icon} alt="" /> : null}</span>;
+/** A map to choose, on a shelf (`map__pic`) or above a column (`board__pic`): Riot's own picture of it, which players know
+ *  from the loading screen. `local` = there is match data, so there may be a small copy of the picture beside it. */
+export function MapThumb({ map, kind, assets, local }: { map: string; kind: "map" | "board"; assets: PrepAssets | null; local: boolean }) {
+  return (
+    <span className={`${kind}__pic`}>
+      <MapArt map={map} assets={assets} className="" local={local} />
+    </span>
+  );
 }
 
 /** The player's mark (foot, stalk, face, optional place/name label and after-match sign). */

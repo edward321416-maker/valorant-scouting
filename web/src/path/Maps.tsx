@@ -55,7 +55,7 @@ export function Maps({
     return (
       <li key={m}>
         <Go className="map" href={hrefOf({ match: entry.series, map: m })}>
-          <MapThumb map={m} kind="map" assets={assets} />
+          <MapThumb map={m} kind="map" assets={assets} local />
           <b className="map__name">{mapName(m)}</b>
           <span className="map__line">{line}</span>
         </Go>

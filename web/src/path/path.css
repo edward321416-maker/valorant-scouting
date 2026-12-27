@@ -124,11 +124,10 @@ nav + .title { margin-top: 0.12em; }
 .maps > li { flex: 1; min-width: 0; max-width: calc((100cqh - 3.2em) * 1.6); }
 .maps--all > li, .shelf--one > .group .maps > li { max-width: none; }
 .map { display: flex; flex-direction: column; height: 100%; }
-.map__pic { flex: 1; min-height: 0; margin: 0.35em 0 0.1em; }
-.map__pic img { width: 100%; height: 100%; object-fit: contain; object-position: 0 50%; }
-.map__pic--flat { padding: 1.5% 0; }
-.map__pic--flat img, .alone img { filter: grayscale(1) invert(1) brightness(1.1); }
-.shelf--one > .group .map__pic img { object-position: 50% 50%; }
+.map__pic { flex: 1; min-height: 0; margin: 0.35em 0 0.5em; }
+.map__pic, .board__pic { overflow: hidden; background: var(--plate); border-radius: 0.35em; }
+.map__pic img, .board__pic img { width: 100%; height: 100%; object-fit: cover; }
+.alone img { filter: grayscale(1) invert(1) brightness(1.1); }
 .map__name { font-weight: 700; font-size: 1.1em; line-height: 1.2; color: var(--soft); }
 .map__line { min-height: 1.4em; }
 .group--do .map__name, .group--first .map__name { font-weight: 800; font-size: 1.75em; line-height: 1.1; letter-spacing: -0.03em; color: var(--ink); }
@@ -163,8 +162,6 @@ nav + .title { margin-top: 0.12em; }
 .board tbody th a:hover { text-decoration: underline; text-decoration-thickness: 0.09em; text-underline-offset: 0.18em; }
 .board thead th { position: sticky; z-index: 2; top: 0; background: var(--page); padding-bottom: 0.35em; vertical-align: bottom; text-align: center; font-weight: 700; line-height: 1.1; }
 .board__pic { display: block; width: 100%; max-width: 5.9em; aspect-ratio: 10 / 7; margin: 0 auto; }
-.board__pic img { width: 100%; height: 100%; object-fit: contain; }
-.board__pic--flat img { filter: grayscale(1) invert(1) brightness(1.1); }
 .board__name { display: block; min-width: 4.6em; }
 .board .board__end { display: none; }
 .board .board__go { width: 1.6em; padding: 0; text-align: right; }
@@ -507,8 +504,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .group--ban .maps > li, .group--wait .maps > li { flex-basis: 30.6%; }
   .maps--all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 1.1em 1em; }
   .shelf--one > .group .maps > li { flex-basis: 100%; }
-  .map__pic { flex: none; aspect-ratio: 10 / 9; }
-  .map__pic img { object-position: 0 50%; }
+  .map__pic { flex: none; aspect-ratio: 3 / 2; }
   .doors { justify-content: flex-start; flex-wrap: wrap; gap: 0.8em 1.8em; margin-top: 1.2em; }
   .door + .door, .doors:has(.door + .door) .why { margin-left: 0; }
 

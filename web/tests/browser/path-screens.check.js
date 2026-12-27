@@ -639,6 +639,7 @@ async (page) => {
   const settled = (p) =>
     p.evaluate(async () => {
       await document.fonts.ready;
+      for (const i of document.images) i.loading = "eager"; // the ones far below the fold too
       const waiting = () => !!document.querySelector(".screen--habit .spot__map:not(:has(.mark)), .whole .spot__map:not(:has(.mark)), .cut__map:not(:has(.mark))") || [...document.images].some((i) => !i.complete);
       for (let i = 0; i < 300 && waiting(); i++) await new Promise((r) => setTimeout(r, 50));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -650,23 +651,17 @@ async (page) => {
       const { FLAT, hasModel, modelOf } = await import(new URL("src/path/models.ts", window.location.href).href);
       const { LARGER } = await import(new URL("src/path/marks.ts", window.location.href).href);
       const flat = "the flat map although there is a model";
-      const shelf = [...document.querySelectorAll("a.map, div.map")];
-      if (shelf.length) {
-        return shelf
+      // Where a map is chosen stands Riot's own picture of it: the small copy beside the match data, else the one of valorant-api.com.
+      const choices = [...document.querySelectorAll("a.map, div.map, th.board__map:has(.board__pic)")];
+      if (choices.length) {
+        const splash = new Map((await (await fetch("https://valorant-api.com/v1/maps")).json()).data.map((m) => [m.displayName.toLowerCase(), m.splash]));
+        return choices
           .filter((el) => {
-            const mp = el.tagName === "A" ? new URL(el.href).searchParams.get("map") : el.querySelector(".map__name")?.textContent?.trim().toLowerCase();
-            return mp && hasModel(mp) === !!el.querySelector(".map__pic--flat");
+            const mp = el.querySelector(".map__name, .board__name").textContent.trim().toLowerCase();
+            const pic = el.querySelector(".map__pic img, .board__pic img");
+            return !pic?.naturalWidth || (pic.src !== splash.get(mp) && !new URL(pic.src).pathname.endsWith(`/prep-data/art/${mp}.webp`));
           })
-          .map((el) => `${flat}, or the other way round: ${el.textContent}`);
-      }
-      const boardPics = [...document.querySelectorAll("th.board__map:has(.board__pic)")];
-      if (boardPics.length) {
-        return boardPics
-          .filter((th) => {
-            const mp = th.querySelector(".board__name")?.textContent?.trim().toLowerCase();
-            return mp && hasModel(mp) === !!th.querySelector(".board__pic--flat");
-          })
-          .map((th) => `${flat}, or the other way round: ${th.textContent}`);
+          .map((el) => `not Riot's picture of the map: ${el.textContent}`);
       }
       const hair = [-0.02, 0, 0.02];
       const checkFloor = (map, ground) => {
@@ -727,8 +722,8 @@ async (page) => {
     await settled(p);
     return move;
   };
-  // A match may come without one of these files. The page goes on without it, but the browser still notes the 404.
-  const MAY_BE_MISSING = /\/(match_path|match_scenes|reminder_candidates|example_lines|match_outcome|reminder_outcome|paths\/\d+)\.json$/;
+  // A match may come without one of these files, and the small copies of the maps' pictures are optional too. The page goes on without them, but the browser still notes the 404.
+  const MAY_BE_MISSING = /\/((match_path|match_scenes|reminder_candidates|example_lines|match_outcome|reminder_outcome|paths\/\d+)\.json|art\/[a-z]+\.webp)$/;
   const listen = (p, at) => {
     p.on("console", (m) => {
       const from = m.location()?.url ?? "";
@@ -955,6 +950,7 @@ async (page) => {
   const alone = async (name, run) => {
     const p = await page.context().newPage();
     p.setDefaultTimeout(8000);
+    p.setDefaultNavigationTimeout(30000); // the full pictures of the maps are large
     await p.setViewportSize({ width: 1440, height: 900 });
     try {
       await run(p);
@@ -1178,6 +1174,7 @@ async (page) => {
       watchOwnPaths(ctx);
       const p = await ctx.newPage();
       p.setDefaultTimeout(8000);
+      p.setDefaultNavigationTimeout(30000); // the full pictures of the maps are large
       try {
         await run(p, ctx);
       } catch (e) {
@@ -1402,6 +1399,7 @@ async (page) => {
     // Both are open before anything is written, so neither has read what the other writes.
     const q = await ctx.newPage();
     q.setDefaultTimeout(8000);
+    q.setDefaultNavigationTimeout(30000); // the full pictures of the maps are large
     const [one, two] = screens.filter((s) => s.kind === "habit" && s.at.startsWith(`?match=${exSeries}&`)).map((s) => s.at);
     if (!two) return bad("two tabs", "no match with two habits");
     const write = async (tab, player, line) => {
@@ -1616,6 +1614,7 @@ async (page) => {
       await ctxWithout.route(/\/(match_outcome|reminder_outcome)\.json$/, (r) => r.fulfill({ status: 404, body: "not found" }));
       const q = await ctxWithout.newPage();
       q.setDefaultTimeout(8000);
+      q.setDefaultNavigationTimeout(30000); // the full pictures of the maps are large
       const snap = async (tab, at, stripDoor, stripNext) => {
         await tab.goto(`${BASE}/path.html${at}`, { waitUntil: "networkidle" });
         await tab.waitForSelector("main h1");
