@@ -97,7 +97,7 @@ test("tabs update distinct keys and a stale form cannot replace a newer edit or 
   assert.equal(readable(second.load()).scrims[0].opponent, "New Cats");
   const undo = success(first.deleteScrim(a.id));
   success(second.addScrim(base));
-  assert.deepEqual(second.updateScrim(a.id, base, updated.changedAt), { saved: false, reason: "changed-elsewhere" });
+  assert.deepEqual(second.updateScrim(a.id, base, updated.changedAt), { saved: false, reason: "deleted-elsewhere" });
   assert.ok(!readable(second.load()).scrims.some((s) => s.id === a.id));
   const restored = success(second.undoDelete(undo));
   assert.ok(restored.changedAt > undo.deletedAt);
@@ -176,11 +176,100 @@ test("unreadable records are counted by reason, preserved byte for byte and othe
   const loaded = readable(store.load());
   assert.deepEqual(loaded.unreadable, { broken: 3, newer: 1 });
   assert.deepEqual(loaded.scrims, [one]);
-  assert.deepEqual(readable(parseScrimFile(readable(store.exportFile()).text)).scrims, [one]);
-  assert.deepEqual(store.setWantedFive("lotus", five), { saved: false, reason: "newer" });
-  assert.deepEqual(store.importFile(backup([record("new"), record("broken")])), { saved: false, reason: "broken" });
+  const exported = readable(store.exportFile());
+  assert.deepEqual(exported.unreadable, { broken: 3, newer: 1 });
+  assert.deepEqual(readable(parseScrimFile(exported.text)).scrims, [one]);
+  assert.deepEqual(store.setWantedFive("lotus", five), { saved: false, reason: "stored-unreadable" });
+  assert.deepEqual(store.updateScrim("broken", base, time), { saved: false, reason: "stored-unreadable" });
+  assert.deepEqual(store.deleteScrim("broken"), { saved: false, reason: "stored-unreadable" });
+  assert.deepEqual(store.importFile(backup([record("new"), record("broken")])), { saved: false, reason: "stored-unreadable" });
+  assert.deepEqual(store.importFile(backup([], { lotus: { five, changedAt: later } })), { saved: false, reason: "stored-unreadable" });
   assert.ok(!env.data.has(key("scrim", "new")));
   invalid.forEach((raw, key) => assert.equal(env.data.get(key), raw));
+});
+
+test("commit checks before writing, rollback keeps newer values and reports rollback-failed, and setWantedFive advances past a set-back clock", () => {
+  // N2: another tab writes between read and commit's pre-write check.
+  const n2 = setup();
+  const n2Tab = n2.tab();
+  const a = success(n2Tab.addScrim(base));
+  const aKey = key("scrim", a.id);
+  const otherTabRaw = stored({ ...a, opponent: "Other Tab", changedAt: later });
+  let injected = false;
+  const racingStore = createScrimStore({
+    ...n2.options,
+    storage: {
+      get length() { return n2.options.storage.length; },
+      key: (index) => n2.options.storage.key(index),
+      getItem(k) {
+        const value = n2.options.storage.getItem(k);
+        if (!injected && k === aKey) {
+          injected = true;
+          n2.data.set(aKey, otherTabRaw);
+        }
+        return value;
+      },
+      setItem: (k, v) => n2.options.storage.setItem(k, v),
+      removeItem: (k) => n2.options.storage.removeItem(k),
+    },
+  });
+  assert.deepEqual(racingStore.updateScrim(a.id, { ...base, opponent: "Stale Tab" }, a.changedAt), { saved: false, reason: "changed-elsewhere" });
+  assert.equal(n2.data.get(aKey), otherTabRaw);
+
+  // N3: rollback does not put an old value back over another tab's newer value.
+  const n3 = setup();
+  const n3Tab = n3.tab();
+  const b = success(n3Tab.addScrim(base));
+  const bDeletedKey = key("deleted", b.id);
+  const bScrimKey = key("scrim", b.id);
+  const newerDeletionRaw = stored({ id: b.id, deletedAt: later });
+  const rollbackRaceStore = createScrimStore({
+    ...n3.options,
+    storage: {
+      get length() { return n3.options.storage.length; },
+      key: (index) => n3.options.storage.key(index),
+      getItem: (k) => n3.options.storage.getItem(k),
+      setItem(k, v) {
+        n3.options.storage.setItem(k, v);
+        if (k === bDeletedKey) n3.data.set(bDeletedKey, newerDeletionRaw);
+      },
+      removeItem(k) {
+        if (k === bScrimKey) throw new Error("full");
+        n3.options.storage.removeItem(k);
+      },
+    },
+  });
+  assert.deepEqual(rollbackRaceStore.deleteScrim(b.id), { saved: false, reason: "storage" });
+  assert.equal(n3.data.get(bDeletedKey), newerDeletionRaw);
+
+  // N4: a failed rollback is reported as rollback-failed.
+  const n4 = setup();
+  const n4Tab = n4.tab();
+  const c = success(n4Tab.addScrim(base));
+  const failingRollbackStore = createScrimStore({
+    ...n4.options,
+    storage: {
+      get length() { return n4.options.storage.length; },
+      key: (index) => n4.options.storage.key(index),
+      getItem: (k) => n4.options.storage.getItem(k),
+      setItem: (k, v) => n4.options.storage.setItem(k, v),
+      removeItem() { throw new Error("blocked"); },
+    },
+  });
+  assert.deepEqual(failingRollbackStore.deleteScrim(c.id), { saved: false, reason: "rollback-failed" });
+
+  // N10: a new wanted five gets at least the old time + 1 ms when the clock is set back.
+  const n10 = setup();
+  const n10Tab = n10.tab();
+  success(n10Tab.setWantedFive("haven", five));
+  const oldExport = readable(n10Tab.exportFile());
+  assert.deepEqual(oldExport.unreadable, { broken: 0, newer: 0 });
+  const setBackTab = createScrimStore({ ...n10.options, now: () => new Date(earlier) });
+  success(setBackTab.setWantedFive("haven", other));
+  const storedWanted = JSON.parse(n10.data.get(key("wanted", "haven"))!) as { value: { changedAt: string } };
+  assert.ok(Date.parse(storedWanted.value.changedAt) >= Date.parse(time) + 1);
+  assert.equal(success(setBackTab.importFile(oldExport.text)).wantedChanged, 0);
+  assert.deepEqual(readable(setBackTab.load()).wanted.haven, other);
 });
 
 test("after interruption either valid pair counts the later value, with deletion winning ties", () => {

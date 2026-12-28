@@ -30,12 +30,20 @@ export interface ImportCounts {
   wantedChanged: number;
 }
 
+export type UnreadableCounts = Readonly<Record<ReadProblem, number>>;
+
 export interface LoadedScrims extends OwnScrims {
-  readonly unreadable: Readonly<Record<ReadProblem, number>>;
+  readonly unreadable: UnreadableCounts;
 }
 
-type SaveProblem = "storage" | "unavailable" | "rollback-failed" | "id" | "missing" | "undo-expired" |
-  "changed-elsewhere" | "future-change" | FileProblem;
+export interface ExportedScrims {
+  readonly name: string;
+  readonly text: string;
+  readonly unreadable: UnreadableCounts;
+}
+
+type SaveProblem = "storage" | "unavailable" | "rollback-failed" | "stored-unreadable" | "id" | "missing" |
+  "undo-expired" | "changed-elsewhere" | "deleted-elsewhere" | "future-change" | FileProblem;
 
 export type SaveResult<T> =
   | { saved: true; value: T }
@@ -152,7 +160,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     return { ok: true, value: { scrims: book.scrims, wanted, started, unreadable } };
   }
 
-  function readKeys(keys: readonly string[]): ReadResult<Map<string, { raw: string; entry: Entry }>, "unavailable" | ReadProblem> {
+  function readKeys(keys: readonly string[]): ReadResult<Map<string, { raw: string; entry: Entry }>, "unavailable" | "stored-unreadable"> {
     if (!storage) return unavailable;
     const rows = new Map<string, { raw: string; entry: Entry }>();
     try {
@@ -160,7 +168,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
         const raw = storage.getItem(key);
         if (raw === null) continue;
         const entry = decode(key, raw);
-        if (!entry.ok) return entry;
+        if (!entry.ok) return { ok: false, reason: "stored-unreadable" };
         rows.set(key, { raw, entry: entry.value });
       }
     } catch {
@@ -194,6 +202,8 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     for (const edit of edits) {
       if (edit.before === edit.after) continue;
       try {
+        // Two saves of the same record in two tabs within ~10 ms can still lose
+        // one (measured in real Chrome); localStorage cannot close this gap.
         if (target.getItem(edit.key) !== edit.before) return rollback("changed-elsewhere");
       } catch {
         return rollback("unavailable");
@@ -249,7 +259,8 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     const pair = readPair(id);
     if (!pair.ok) return failed(pair.reason);
     const { rows, key, scrim } = pair.value;
-    if (!scrim || scrim.changedAt !== seenChangedAt) return failed("changed-elsewhere");
+    if (!scrim) return failed("deleted-elsewhere");
+    if (scrim.changedAt !== seenChangedAt) return failed("changed-elsewhere");
     const updated = { ...checked.value, id, changedAt: nextTime(now(), scrim.changedAt) };
     return commit([change(key, rows, encode(updated))], updated);
   }
@@ -295,9 +306,11 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     return commit([change(STARTED_KEY, rows.value, encode(true))], null);
   }
 
-  function exportFile() {
+  function exportFile(): ReadResult<ExportedScrims, "unavailable" | "broken"> {
     const result = snapshot();
-    return result.ok ? makeScrimFile(result.value.book, now()) : result;
+    if (!result.ok) return result;
+    const file = makeScrimFile(result.value.book, now());
+    return file.ok ? { ok: true, value: { ...file.value, unreadable: result.value.unreadable } } : file;
   }
 
   function importFile(text: string): SaveResult<ImportCounts> {
