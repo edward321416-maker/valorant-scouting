@@ -41,7 +41,7 @@ export interface Loaded extends Saved {
  * The browser's localStorage whenever it can be read, or null when it is missing or blocked. Full storage still
  * counts: saved notes must show even when nothing new can be written (see canWrite).
  */
-export function browserStorage(): StorageLike | null {
+export function browserStorage(): Storage | null {
   try {
     const s = globalThis.localStorage;
     if (!s) return null;
@@ -89,7 +89,7 @@ const NOTE_KEYS = [
   "ability", "approvedAt", "approvedBy", "approvedFingerprint", "coachText", "evidence", "evidenceSummary", "forPlayer", "id", "map",
   "opponentTeamId", "playerName", "reminderText", "scrimDrill", "side", "status",
 ].sort();
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const strOrNull = (v: unknown) => v === null || typeof v === "string";
 
 /** A stored note as a CoachNote, or null when it is not one. Approval that does not hold is dropped, not trusted. */
