@@ -15,10 +15,18 @@ const base: Scrim = {
   id: "one", changedAt: "2026-12-28T00:00:00.000Z", date: "2026-12-27", opponent: "Night Cats", map: "haven",
   ours: 13, theirs: 11, five,
 };
+const typed = (input: unknown) => validateScrimInput(input, new Date(2026, 11, 28, 12));
 
 test("app map keys and every playable agent are usable when offline", () => {
   assert.equal(SCRIM_MAPS, KNOWN_MAPS);
-  assert.equal(SCRIM_AGENTS.length, 30);
+  // These persisted keys must keep working even when the live game pool changes.
+  for (const map of "abyss ascent bind breeze corrode fracture haven icebox lotus pearl split summit sunset".split(" ")) {
+    assert.ok(SCRIM_MAPS.some((key) => key === map), map);
+  }
+  for (const agent of ("astra breach brimstone chamber clove cypher deadlock fade gekko harbor hush iso jett kay/o killjoy " +
+    "miks neon omen phoenix raze reyna sage skye sova tejo veto viper vyse waylay yoru").split(" ")) {
+    assert.ok(SCRIM_AGENTS.some(({ key }) => key === agent), agent);
+  }
   assert.equal(new Set(SCRIM_AGENTS.map(({ id }) => id)).size, SCRIM_AGENTS.length);
   assert.equal(new Set(SCRIM_AGENTS.map(({ key }) => key)).size, SCRIM_AGENTS.length);
   for (const { key, name, role } of SCRIM_AGENTS) {
@@ -29,23 +37,39 @@ test("app map keys and every playable agent are usable when offline", () => {
 });
 
 test("accept ties, played-out regulation and an overtime remainder", () => {
-  assert.ok(validateScrimInput({ ...base, ours: 12, theirs: 12 }).ok);
-  assert.ok(validateScrimInput({ ...base, ours: 15, theirs: 9, attack: { won: 7, lost: 5 }, defense: { won: 8, lost: 4 } }).ok);
-  assert.ok(validateScrimInput({ ...base, ours: 15, theirs: 13, attack: { won: 6, lost: 6 }, defense: { won: 6, lost: 6 } }).ok);
-  assert.ok(validateScrimInput({ ...base, ours: 13, theirs: 0 }).ok);
-  assert.ok(validateScrimInput({ ...base, ours: 0, theirs: 1 }).ok);
+  assert.ok(typed({ ...base, ours: 12, theirs: 12 }).ok);
+  assert.ok(typed({ ...base, ours: 15, theirs: 9, attack: { won: 7, lost: 5 }, defense: { won: 8, lost: 4 } }).ok);
+  assert.ok(typed({ ...base, ours: 15, theirs: 13, attack: { won: 6, lost: 6 }, defense: { won: 6, lost: 6 } }).ok);
+  assert.ok(typed({ ...base, ours: 13, theirs: 0 }).ok);
+  assert.ok(typed({ ...base, ours: 0, theirs: 1 }).ok);
 });
 
 test("independent sides can be absent, zero or partial", () => {
   for (const side of ["attack", "defense"]) {
-    assert.ok(validateScrimInput({ ...base, [side]: { won: 2, lost: 0 } }).ok);
-    assert.ok(validateScrimInput({ ...base, [side]: { won: 0, lost: 0 } }).ok);
+    assert.ok(typed({ ...base, [side]: { won: 2, lost: 0 } }).ok);
+    assert.ok(typed({ ...base, [side]: { won: 0, lost: 0 } }).ok);
   }
   const checked = validateScrim({ ...base, date: "2024-02-29", opponent: "  " + "🐈".repeat(40) + "  ", attack: null });
   assert.ok(checked.ok);
   assert.equal(checked.value.opponent, "🐈".repeat(40));
   assert.equal(checked.value.attack, null);
   assert.equal(checked.value.defense, null);
+});
+
+test("typed names are cleaned and round and date limits apply at their boundaries", () => {
+  const checked = typed({ ...base, opponent: "  \u202ECat\u0000s \u00A0 \u200B Club\u2028\u2029\u2069 " });
+  assert.ok(checked.ok);
+  assert.equal(checked.value.opponent, "Cats Club");
+  assert.ok(!typed({ ...base, opponent: "\u2066\u0007\u200B\u2029" }).ok);
+  assert.ok(typed({ ...base, ours: 99, theirs: 99, attack: { won: 99, lost: 99 } }).ok);
+  assert.ok(!typed({ ...base, ours: 100 }).ok);
+  assert.ok(!typed({ ...base, theirs: 100 }).ok);
+  assert.ok(!typed({ ...base, date: "2019-12-31" }).ok);
+  assert.ok(typed({ ...base, date: "2020-01-01" }).ok);
+  assert.ok(typed({ ...base, date: "2026-12-29" }).ok);
+  assert.ok(!typed({ ...base, date: "2026-12-30" }).ok);
+  assert.ok(validateScrim({ ...base, date: "2099-12-31" }).ok);
+  assert.ok(!validateScrim({ ...base, date: "2100-01-01" }).ok);
 });
 
 test("return the offending field and a reason for each invalid input", () => {

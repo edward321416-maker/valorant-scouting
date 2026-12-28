@@ -1,21 +1,20 @@
-
-import { watchSaved, type StorageLike } from "../../prep/store.ts";
-import { hasOnly, makeScrimFile, parseScrimFile, readBook, readJson, type FileProblem, type ReadProblem, type ReadResult } from "./file.ts";
+import { browserStorage, isObj, type StorageLike } from "../../prep/store.ts";
 import {
-  EXAMPLE_ID_PREFIX, isChangeTime, isObject, isScrimId, isScrimMap, validateFive, validateScrim, validateScrimInput,
-  type Field, type OwnScrims, type Problem, type Scrim,
+  DAY_MS, hasOnly, makeScrimFile, parseScrimFile, readDeletion, readJson, readScrim, readWanted,
+  type FileProblem, type ReadProblem, type ReadResult, type ScrimBackup,
+} from "./file.ts";
+import {
+  isOwnScrimId, isScrimMap, validateFive, validateScrimInput,
+  type Deletion, type Field, type OwnScrims, type Problem, type Scrim, type ScrimMap, type WantedChoice,
 } from "./model.ts";
 
-export const SCRIM_STORE_KEY = "c9path.our-scrims";
+export const SCRIM_STORE_PREFIX = "c9path.our-scrims:";
 export const SCRIM_STORE_VERSION = 1;
-
-interface Deletion {
-  readonly id: string;
-  readonly deletedAt: string;
-}
-interface StoreState extends OwnScrims {
-  readonly deleted: readonly Deletion[];
-}
+const scrimKey = (id: string) => SCRIM_STORE_PREFIX + "scrim:" + id;
+const deletionKey = (id: string) => SCRIM_STORE_PREFIX + "deleted:" + id;
+const wantedKey = (map: ScrimMap) => SCRIM_STORE_PREFIX + "wanted:" + map;
+const STARTED_KEY = SCRIM_STORE_PREFIX + "started";
+const WATCH_DELAY_MS = 30;
 
 export interface UndoScrim {
   readonly scrim: Scrim;
@@ -25,217 +24,361 @@ export interface UndoScrim {
 export interface ImportCounts {
   added: number;
   changed: number;
+  removed: number;
   leftAlone: number;
+  keptDeleted: number;
+  wantedChanged: number;
 }
 
-type LoadProblem = ReadProblem | "storage";
-type SaveProblem = LoadProblem | "missing" | "undo-expired" | "clock" | "lock" | FileProblem;
+export interface LoadedScrims extends OwnScrims {
+  readonly unreadable: Readonly<Record<ReadProblem, number>>;
+}
+
+type SaveProblem = "storage" | "unavailable" | "rollback-failed" | "id" | "missing" | "undo-expired" |
+  "changed-elsewhere" | "future-change" | FileProblem;
 
 export type SaveResult<T> =
   | { saved: true; value: T }
   | { saved: false; reason: SaveProblem }
   | { saved: false; reason: "invalid"; problem: Problem<Field> };
 
-type Mutation<T> = { state: StoreState; value: T } | Extract<SaveResult<T>, { saved: false }>;
-
 interface Options {
-  storage: Pick<StorageLike, "getItem" | "setItem"> | null;
-  /** Serialize the entire read/modify/write against the same key in every tab. */
-  exclusive: (<T>(write: () => T) => Promise<T>) | null;
+  storage: (StorageLike & Pick<Storage, "length" | "key">) | null;
   now?: () => Date;
   newId?: () => string;
 }
 
-function parseStored(raw: string | null): ReadResult<StoreState, ReadProblem> {
-  if (raw === null) return { ok: true, value: { scrims: [], wanted: {}, deleted: [], started: false } };
-  const value = readJson(raw);
-  if (!isObject(value)) return { ok: false, reason: "broken" };
-  if (typeof value.version === "number" && value.version > SCRIM_STORE_VERSION) return { ok: false, reason: "newer" };
-  if (value.version !== SCRIM_STORE_VERSION || !hasOnly(value, ["version", "started", "scrims", "wanted", "deleted"])
-      || typeof value.started !== "boolean" || !Array.isArray(value.deleted)) {
-    return { ok: false, reason: "broken" };
-  }
-  const book = readBook(value.scrims, value.wanted);
-  if (!book || (!value.started && (book.scrims.length > 0 || value.deleted.length > 0))) return { ok: false, reason: "broken" };
-  const ids = new Set(book.scrims.map((scrim) => scrim.id));
-  const deleted: Deletion[] = [];
-  for (const entry of value.deleted) {
-    if (!isObject(entry) || !hasOnly(entry, ["id", "deletedAt"]) || !isScrimId(entry.id)
-        || entry.id.startsWith(EXAMPLE_ID_PREFIX) || !isChangeTime(entry.deletedAt) || ids.has(entry.id)) {
-      return { ok: false, reason: "broken" };
-    }
-    deleted.push({ id: entry.id, deletedAt: entry.deletedAt });
-    ids.add(entry.id);
-  }
-  return { ok: true, value: { ...book, deleted, started: value.started } };
-}
+type Entry =
+  | { kind: "scrim"; value: Scrim }
+  | { kind: "deleted"; value: Deletion }
+  | { kind: "wanted"; map: ScrimMap; value: WantedChoice }
+  | { kind: "started" };
+type Stored = ReadResult<Entry, ReadProblem>;
+type Edit = { key: string; before: string | null; after: string | null };
 
-function nextTime(now: Date, previous?: string): string | null {
-  const next = previous ? Math.max(now.getTime(), Date.parse(previous) + 1) : now.getTime();
-  if (!Number.isFinite(next)) return null;
-  const time = new Date(next).toISOString();
-  return isChangeTime(time) ? time : null;
-}
-
+const broken = { ok: false, reason: "broken" } as const;
+const unavailable = { ok: false, reason: "unavailable" } as const;
 const failed = <R extends SaveProblem>(reason: R) => ({ saved: false as const, reason });
+const saved = <T>(value: T) => ({ saved: true as const, value });
 const rejected = (problem: Problem<Field>) => ({ saved: false as const, reason: "invalid" as const, problem });
 
-export function createScrimStore({ storage, exclusive, now = () => new Date(), newId = () => globalThis.crypto.randomUUID() }: Options) {
-  function read(): ReadResult<StoreState, LoadProblem> {
-    if (!storage) return { ok: false, reason: "storage" };
-    try {
-      return parseStored(storage.getItem(SCRIM_STORE_KEY));
-    } catch {
-      return { ok: false, reason: "storage" };
+function decode(key: string, raw: string): Stored {
+  const row = readJson(raw);
+  if (!isObj(row)) return broken;
+  if (typeof row.version === "number" && row.version > SCRIM_STORE_VERSION) return { ok: false, reason: "newer" };
+  if (row.version !== SCRIM_STORE_VERSION || !hasOnly(row, ["version", "value"])) return broken;
+  const [kind, suffix] = key.slice(SCRIM_STORE_PREFIX.length).split(":", 2);
+  switch (kind) {
+    case "scrim": {
+      const value = readScrim(row.value);
+      return value && scrimKey(value.id) === key ? { ok: true, value: { kind, value } } : broken;
     }
-  }
-
-  function load(): ReadResult<OwnScrims, LoadProblem> {
-    const result = read();
-    if (!result.ok) return result;
-    const { scrims, wanted, started } = result.value;
-    return { ok: true, value: { scrims, wanted, started } };
-  }
-
-  async function write<T>(mutate: (current: StoreState) => Mutation<T>): Promise<SaveResult<T>> {
-    if (!storage) return failed("storage");
-    if (!exclusive) return failed("lock");
-    try {
-      return await exclusive(() => {
-        const current = read();
-        if (!current.ok) return failed(current.reason);
-        const result = mutate(current.value);
-        if ("saved" in result) return result;
-        if (result.state !== current.value) {
-          storage.setItem(SCRIM_STORE_KEY, JSON.stringify({ version: SCRIM_STORE_VERSION, ...result.state }));
-        }
-        return { saved: true, value: result.value };
-      });
-    } catch {
-      return failed("storage");
+    case "deleted": {
+      const value = readDeletion(row.value);
+      return value && deletionKey(value.id) === key ? { ok: true, value: { kind, value } } : broken;
     }
+    case "wanted": {
+      const value = readWanted(row.value);
+      return value && isScrimMap(suffix) && wantedKey(suffix) === key ? { ok: true, value: { kind, map: suffix, value } } : broken;
+    }
+    case "started":
+      return key === STARTED_KEY && row.value === true ? { ok: true, value: { kind } } : broken;
+    default:
+      return broken;
   }
+}
 
-  async function addScrim(input: unknown): Promise<SaveResult<Scrim>> {
-    const checked = validateScrimInput(input);
-    if (!checked.ok) return rejected(checked.problem);
-    return write((state) => {
-      const id = newId();
-      const changedAt = nextTime(now());
-      if (!changedAt) return failed("clock");
-      if (!isScrimId(id) || id.startsWith(EXAMPLE_ID_PREFIX)
-          || state.scrims.some((scrim) => scrim.id === id) || state.deleted.some((entry) => entry.id === id)) {
-        return rejected({ field: "id", message: "Could not create a unique scrim ID." });
+const encode = (value: unknown) => JSON.stringify({ version: SCRIM_STORE_VERSION, value });
+const later = (first: string, second: string) => Date.parse(first) > Date.parse(second);
+const deletionWins = (deletion: Deletion, scrim: Scrim) => !later(scrim.changedAt, deletion.deletedAt);
+
+function nextTime(now: Date, previous?: string): string {
+  const current = Number.isFinite(now.getTime()) ? now.getTime() : Date.now();
+  const next = new Date(previous ? Math.max(current, Date.parse(previous) + 1) : current);
+  return Number.isFinite(next.getTime()) ? next.toISOString() : new Date(current).toISOString();
+}
+
+function freshId(): string {
+  // getRandomValues is also available on non-secure origins.
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function createScrimStore({ storage, now = () => new Date(), newId = freshId }: Options) {
+  function snapshot(): ReadResult<{ book: ScrimBackup; started: boolean; unreadable: LoadedScrims["unreadable"] }, "unavailable"> {
+    if (!storage) return unavailable;
+    const scrims = new Map<string, Scrim>();
+    const deleted = new Map<string, Deletion>();
+    const wanted: Partial<Record<ScrimMap, WantedChoice>> = {};
+    const unreadable = { broken: 0, newer: 0 };
+    let started = false;
+    try {
+      const keys = new Set<string>();
+      for (let index = 0; index < storage.length; index++) {
+        const key = storage.key(index);
+        if (key?.startsWith(SCRIM_STORE_PREFIX)) keys.add(key);
       }
-      const scrim = { ...checked.value, id, changedAt };
-      return { state: { ...state, scrims: [...state.scrims, scrim], started: true }, value: scrim };
-    });
+      for (const key of keys) {
+        const raw = storage.getItem(key);
+        if (raw === null) continue;
+        started = true;
+        const entry = decode(key, raw);
+        if (!entry.ok) {
+          unreadable[entry.reason]++;
+          continue;
+        }
+        const row = entry.value;
+        if (row.kind === "scrim") scrims.set(row.value.id, row.value);
+        if (row.kind === "deleted") deleted.set(row.value.id, row.value);
+        if (row.kind === "wanted") wanted[row.map] = row.value;
+      }
+    } catch {
+      return unavailable;
+    }
+    for (const [id, deletion] of deleted) {
+      const scrim = scrims.get(id);
+      if (!scrim) continue;
+      if (deletionWins(deletion, scrim)) scrims.delete(id);
+      else deleted.delete(id);
+    }
+    return { ok: true, value: { book: { scrims: [...scrims.values()], wanted, deleted: [...deleted.values()] }, started, unreadable } };
   }
 
-  async function updateScrim(id: string, input: unknown): Promise<SaveResult<Scrim>> {
-    const checked = validateScrimInput(input);
+  function load(): ReadResult<LoadedScrims, "unavailable"> {
+    const result = snapshot();
+    if (!result.ok) return result;
+    const { book, started, unreadable } = result.value;
+    const wanted = Object.fromEntries(Object.entries(book.wanted).map(([map, choice]) => [map, choice.five]));
+    return { ok: true, value: { scrims: book.scrims, wanted, started, unreadable } };
+  }
+
+  function readKeys(keys: readonly string[]): ReadResult<Map<string, { raw: string; entry: Entry }>, "unavailable" | ReadProblem> {
+    if (!storage) return unavailable;
+    const rows = new Map<string, { raw: string; entry: Entry }>();
+    try {
+      for (const key of keys) {
+        const raw = storage.getItem(key);
+        if (raw === null) continue;
+        const entry = decode(key, raw);
+        if (!entry.ok) return entry;
+        rows.set(key, { raw, entry: entry.value });
+      }
+    } catch {
+      return unavailable;
+    }
+    return { ok: true, value: rows };
+  }
+
+  function commit<T>(edits: readonly Edit[], value: T): SaveResult<T> {
+    const target = storage;
+    if (!target) return failed("unavailable");
+    // Write each new winner before removing its old counterpart. If interrupted,
+    // a reader can resolve any remaining pair by time (a deletion wins ties).
+    const applied: Edit[] = [];
+    const put = (key: string, raw: string | null) => {
+      if (raw === null) target.removeItem(key);
+      else target.setItem(key, raw);
+    };
+    const rollback = (reason: "changed-elsewhere" | "unavailable" | "storage") => {
+      let restored = true;
+      for (const edit of applied.reverse()) {
+        try {
+          // Do not undo a different value written in the meantime by another tab.
+          if (target.getItem(edit.key) === edit.after) put(edit.key, edit.before);
+        } catch {
+          restored = false;
+        }
+      }
+      return failed(restored ? reason : "rollback-failed");
+    };
+    for (const edit of edits) {
+      if (edit.before === edit.after) continue;
+      try {
+        if (target.getItem(edit.key) !== edit.before) return rollback("changed-elsewhere");
+      } catch {
+        return rollback("unavailable");
+      }
+      try {
+        put(edit.key, edit.after);
+        applied.push(edit);
+      } catch {
+        return rollback("storage");
+      }
+    }
+    return saved(value);
+  }
+
+  const change = (key: string, rows: Map<string, { raw: string }>, after: string | null): Edit =>
+    ({ key, before: rows.get(key)?.raw ?? null, after });
+
+  function addScrim(input: unknown): SaveResult<Scrim> {
+    const checked = validateScrimInput(input, now());
     if (!checked.ok) return rejected(checked.problem);
-    return write((state) => {
-      const previous = state.scrims.find((scrim) => scrim.id === id);
-      if (!previous) return failed("missing");
-      const changedAt = nextTime(now(), previous.changedAt);
-      if (!changedAt) return failed("clock");
-      const scrim = { ...checked.value, id, changedAt };
-      return { state: { ...state, scrims: state.scrims.map((old) => old.id === id ? scrim : old) }, value: scrim };
-    });
+    let id: string;
+    try { id = newId(); } catch { return failed("id"); }
+    if (!isOwnScrimId(id)) return failed("id");
+    const key = scrimKey(id);
+    const rows = readKeys([key, deletionKey(id)]);
+    if (!rows.ok) return failed(rows.reason);
+    if (rows.value.size > 0) return failed("id");
+    const scrim = { ...checked.value, id, changedAt: nextTime(now()) };
+    return commit([change(key, rows.value, encode(scrim))], scrim);
   }
 
-  function deleteScrim(id: string): Promise<SaveResult<UndoScrim>> {
-    return write((state) => {
-      const scrim = state.scrims.find((item) => item.id === id);
-      if (!scrim) return failed("missing");
-      const deletedAt = nextTime(now(), scrim.changedAt);
-      if (!deletedAt) return failed("clock");
-      return {
-        state: { ...state, scrims: state.scrims.filter((item) => item.id !== id), deleted: [...state.deleted, { id, deletedAt }] },
-        value: { scrim, deletedAt },
-      };
-    });
+  function readPair(id: string) {
+    const key = scrimKey(id);
+    const removedKey = deletionKey(id);
+    const rows = readKeys([key, removedKey]);
+    if (!rows.ok) return rows;
+    const live = rows.value.get(key)?.entry;
+    const removed = rows.value.get(removedKey)?.entry;
+    const scrim = live?.kind === "scrim" ? live.value : null;
+    const deletion = removed?.kind === "deleted" ? removed.value : null;
+    return {
+      ok: true as const, value: {
+        rows: rows.value, key, removedKey,
+        scrim: scrim && (!deletion || !deletionWins(deletion, scrim)) ? scrim : null,
+        deletion: deletion && (!scrim || deletionWins(deletion, scrim)) ? deletion : null,
+      },
+    };
   }
 
-  async function undoDelete(undo: UndoScrim): Promise<SaveResult<Scrim>> {
-    const { deletedAt } = undo;
-    const checked = validateScrim(undo.scrim);
+  function updateScrim(id: string, input: unknown, seenChangedAt: string): SaveResult<Scrim> {
+    const checked = validateScrimInput(input, now());
     if (!checked.ok) return rejected(checked.problem);
-    return write((state) => {
-      const { id } = checked.value;
-      if (!state.deleted.some((entry) => entry.id === id && entry.deletedAt === deletedAt)) return failed("undo-expired");
-      const changedAt = nextTime(now(), deletedAt);
-      if (!changedAt) return failed("clock");
-      const scrim = { ...checked.value, changedAt };
-      return {
-        state: { ...state, scrims: [...state.scrims, scrim], deleted: state.deleted.filter((entry) => entry.id !== id) },
-        value: scrim,
-      };
-    });
+    const pair = readPair(id);
+    if (!pair.ok) return failed(pair.reason);
+    const { rows, key, scrim } = pair.value;
+    if (!scrim || scrim.changedAt !== seenChangedAt) return failed("changed-elsewhere");
+    const updated = { ...checked.value, id, changedAt: nextTime(now(), scrim.changedAt) };
+    return commit([change(key, rows, encode(updated))], updated);
   }
 
-  async function setWantedFive(map: unknown, five: unknown): Promise<SaveResult<null>> {
+  function deleteScrim(id: string): SaveResult<UndoScrim> {
+    const pair = readPair(id);
+    if (!pair.ok) return failed(pair.reason);
+    const { rows, key, removedKey, scrim } = pair.value;
+    if (!scrim) return failed("missing");
+    const deletedAt = nextTime(now(), scrim.changedAt);
+    return commit([change(removedKey, rows, encode({ id, deletedAt })), change(key, rows, null)], { scrim, deletedAt });
+  }
+
+  function undoDelete(undo: UndoScrim): SaveResult<Scrim> {
+    const original = readScrim(undo.scrim);
+    if (!original) return failed("broken");
+    const pair = readPair(original.id);
+    if (!pair.ok) return failed(pair.reason);
+    const { rows, key, removedKey, deletion } = pair.value;
+    if (!deletion || deletion.deletedAt !== undo.deletedAt) return failed("undo-expired");
+    const scrim = { ...original, changedAt: nextTime(now(), deletion.deletedAt) };
+    return commit([change(key, rows, encode(scrim)), change(removedKey, rows, null)], scrim);
+  }
+
+  function setWantedFive(map: unknown, five: unknown): SaveResult<null> {
     if (!isScrimMap(map)) return rejected({ field: "map", message: "Choose a map." });
     const checked = five === null ? { ok: true as const, value: null } : validateFive(five);
     if (!checked.ok) return rejected(checked.problem);
-    return write((state) => ({ state: { ...state, wanted: { ...state.wanted, [map]: checked.value } }, value: null }));
+    const key = wantedKey(map);
+    const rows = readKeys([key]);
+    if (!rows.ok) return failed(rows.reason);
+    const old = rows.value.get(key)?.entry;
+    const choice = { five: checked.value, changedAt: nextTime(now(), old?.kind === "wanted" ? old.value.changedAt : undefined) };
+    return commit([change(key, rows.value, encode(choice))], null);
   }
 
-  function startEmpty(): Promise<SaveResult<null>> {
-    return write((state) => ({ state: state.started ? state : { ...state, started: true }, value: null }));
+  function startEmpty(): SaveResult<null> {
+    const current = snapshot();
+    if (!current.ok) return failed(current.reason);
+    if (current.value.started) return saved(null);
+    const rows = readKeys([STARTED_KEY]);
+    if (!rows.ok) return failed(rows.reason);
+    return commit([change(STARTED_KEY, rows.value, encode(true))], null);
   }
 
   function exportFile() {
-    const result = load();
-    return result.ok ? makeScrimFile(result.value, now()) : result;
+    const result = snapshot();
+    return result.ok ? makeScrimFile(result.value.book, now()) : result;
   }
 
-  async function importFile(text: string): Promise<SaveResult<ImportCounts>> {
+  function importFile(text: string): SaveResult<ImportCounts> {
     const incoming = parseScrimFile(text);
     if (!incoming.ok) return failed(incoming.reason);
-    return write((state) => {
-      const scrims = new Map(state.scrims.map((scrim) => [scrim.id, scrim]));
-      const deleted = new Map(state.deleted.map((entry) => [entry.id, entry]));
-      const counts: ImportCounts = { added: 0, changed: 0, leftAlone: 0 };
-      for (const scrim of incoming.value.scrims) {
-        const old = scrims.get(scrim.id);
-        const previousTime = old?.changedAt ?? deleted.get(scrim.id)?.deletedAt;
-        if (previousTime && scrim.changedAt <= previousTime) {
-          counts.leftAlone++;
-          continue;
-        }
+    const { scrims, wanted, deleted } = incoming.value;
+    const limit = now().getTime() + DAY_MS;
+    const choices = Object.entries(wanted) as [ScrimMap, WantedChoice][];
+    if (scrims.some((scrim) => Date.parse(scrim.changedAt) > limit) ||
+        deleted.some((deletion) => Date.parse(deletion.deletedAt) > limit) ||
+        choices.some(([, choice]) => Date.parse(choice.changedAt) > limit)) return failed("future-change");
+
+    const counts: ImportCounts = { added: 0, changed: 0, removed: 0, leftAlone: 0, keptDeleted: 0, wantedChanged: 0 };
+    const puts: Edit[] = [];
+    const removes: Edit[] = [];
+    for (const scrim of scrims) {
+      const pair = readPair(scrim.id);
+      if (!pair.ok) return failed(pair.reason);
+      const { rows, key, removedKey, scrim: old, deletion } = pair.value;
+      if (deletion && deletionWins(deletion, scrim)) {
+        counts.keptDeleted++;
+      } else if (old && !later(scrim.changedAt, old.changedAt)) {
+        counts.leftAlone++;
+      } else {
         if (old) counts.changed++;
         else counts.added++;
-        scrims.set(scrim.id, scrim);
-        deleted.delete(scrim.id);
+        puts.push(change(key, rows, encode(scrim)));
+        removes.push(change(removedKey, rows, null));
       }
-      // A backup supplies preferences only for maps it names. A named null clears that map.
-      const wanted = { ...state.wanted, ...incoming.value.wanted };
-      const next = counts.added || counts.changed || Object.keys(incoming.value.wanted).length
-        ? { ...state, wanted, scrims: [...scrims.values()], deleted: [...deleted.values()], started: state.started || scrims.size > 0 }
-        : state;
-      return { state: next, value: counts };
-    });
+    }
+    for (const deletion of deleted) {
+      const pair = readPair(deletion.id);
+      if (!pair.ok) return failed(pair.reason);
+      const { rows, key, removedKey, scrim, deletion: old } = pair.value;
+      if (scrim && !later(deletion.deletedAt, scrim.changedAt)) continue;
+      if (old && !later(deletion.deletedAt, old.deletedAt)) continue;
+      if (scrim) counts.removed++;
+      puts.push(change(removedKey, rows, encode(deletion)));
+      removes.push(change(key, rows, null));
+    }
+    for (const [map, choice] of choices) {
+      const key = wantedKey(map);
+      const rows = readKeys([key]);
+      if (!rows.ok) return failed(rows.reason);
+      const old = rows.value.get(key)?.entry;
+      if (old?.kind === "wanted" && !later(choice.changedAt, old.value.changedAt)) continue;
+      counts.wantedChanged++;
+      puts.push(change(key, rows.value, encode(choice)));
+    }
+    if (puts.length === 0) {
+      const started = startEmpty();
+      if (!started.saved) return started;
+    }
+    return commit([...puts, ...removes], counts);
   }
 
   return { load, addScrim, updateScrim, deleteScrim, undoDelete, setWantedFive, startEmpty, exportFile, importFile };
 }
 
 export function browserScrimStore() {
-  let storage: StorageLike | null = null;
-  try {
-    storage = globalThis.localStorage ?? null;
-  } catch {
-    // Access can be blocked before even reading the key.
-  }
-  const locks = globalThis.navigator?.locks;
-  return createScrimStore({
-    storage,
-    exclusive: locks ? (write) => locks.request(SCRIM_STORE_KEY, write) : null,
-  });
+  return createScrimStore({ storage: browserStorage() });
 }
 
-export function watchScrims(changed: () => void, on?: EventTarget): () => void {
-  return watchSaved(SCRIM_STORE_KEY, changed, on);
+export function watchScrims(changed: () => void, on: EventTarget = window): () => void {
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  function schedule() {
+    clearTimeout(pending);
+    pending = setTimeout(changed, WATCH_DELAY_MS);
+  }
+  const storage = (event: Event) => {
+    const { key } = event as StorageEvent;
+    if (key === null || key?.startsWith(SCRIM_STORE_PREFIX)) schedule();
+  };
+  const pageshow = (event: Event) => {
+    if ((event as PageTransitionEvent).persisted) schedule();
+  };
+  on.addEventListener("storage", storage);
+  on.addEventListener("pageshow", pageshow);
+  return () => {
+    clearTimeout(pending);
+    on.removeEventListener("storage", storage);
+    on.removeEventListener("pageshow", pageshow);
+  };
 }

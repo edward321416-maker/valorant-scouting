@@ -1,47 +1,74 @@
-
+import { isObj } from "../../prep/store.ts";
 import {
-  EXAMPLE_ID_PREFIX, isObject, isScrimMap, validateFive, validateScrim,
-  type Scrim, type ScrimBook, type ScrimMap, type Five,
+  isChangeTime, isOwnScrimId, isScrimMap, localDay, validateFive, validateScrim,
+  type Deletion, type Scrim, type ScrimMap, type WantedChoice, type WantedChoices,
 } from "./model.ts";
 
 export const FILE_FORMAT = "our-scrims";
 export const FILE_VERSION = 1;
 export const MAX_IMPORT_BYTES = 2_000_000;
+export const DAY_MS = 86_400_000;
 
 export type ReadProblem = "broken" | "newer";
 export type FileProblem = ReadProblem | "format" | "too-large";
 export type ReadResult<T, E extends string> = { ok: true; value: T } | { ok: false; reason: E };
 
+export interface ScrimBackup {
+  readonly scrims: readonly Scrim[];
+  readonly wanted: WantedChoices;
+  readonly deleted: readonly Deletion[];
+}
+
 export const hasOnly = (value: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(value).every((key) => keys.includes(key));
 
-/** Decode the shared book shape for storage and other transports. Extra fields cannot be carried across. */
-export function readBook(scrims: unknown, wanted: unknown): ScrimBook | null {
-  if (!Array.isArray(scrims) || !isObject(wanted)) return null;
+export function readScrim(item: unknown): Scrim | null {
+  if (!isObj(item) || !hasOnly(item, ["id", "date", "opponent", "map", "ours", "theirs", "attack", "defense", "five", "changedAt"])) return null;
+  for (const side of [item.attack, item.defense]) {
+    if (isObj(side) && !hasOnly(side, ["won", "lost"])) return null;
+  }
+  const scrim = validateScrim(item);
+  return scrim.ok && isOwnScrimId(scrim.value.id) && scrim.value.opponent === item.opponent ? scrim.value : null;
+}
+
+export function readDeletion(item: unknown): Deletion | null {
+  if (!isObj(item) || !hasOnly(item, ["id", "deletedAt"]) || !isOwnScrimId(item.id) || !isChangeTime(item.deletedAt)) return null;
+  return { id: item.id, deletedAt: item.deletedAt };
+}
+
+export function readWanted(item: unknown): WantedChoice | null {
+  if (!isObj(item) || !hasOnly(item, ["five", "changedAt"]) || !isChangeTime(item.changedAt)) return null;
+  if (item.five === null) return { five: null, changedAt: item.changedAt };
+  const five = validateFive(item.five);
+  return five.ok ? { five: five.value, changedAt: item.changedAt } : null;
+}
+
+/** Decode the shared backup shape without a clock, browser storage or a file dialog. */
+export function readBook(scrims: unknown, wanted: unknown, deleted: unknown): ScrimBackup | null {
+  if (!Array.isArray(scrims) || !isObj(wanted) || !Array.isArray(deleted)) return null;
   const entries: Scrim[] = [];
+  const deletions: Deletion[] = [];
   const ids = new Set<string>();
   for (const item of scrims) {
-    if (!isObject(item) || !hasOnly(item, ["id", "date", "opponent", "map", "ours", "theirs", "attack", "defense", "five", "changedAt"])) return null;
-    for (const side of [item.attack, item.defense]) {
-      if (isObject(side) && !hasOnly(side, ["won", "lost"])) return null;
-    }
-    const scrim = validateScrim(item);
-    if (!scrim.ok || scrim.value.id.startsWith(EXAMPLE_ID_PREFIX) || ids.has(scrim.value.id)) return null;
-    ids.add(scrim.value.id);
-    entries.push(scrim.value);
+    const scrim = readScrim(item);
+    if (!scrim || ids.has(scrim.id)) return null;
+    ids.add(scrim.id);
+    entries.push(scrim);
   }
-  const fives: Partial<Record<ScrimMap, Five | null>> = {};
-  for (const [map, five] of Object.entries(wanted)) {
+  for (const item of deleted) {
+    const deletion = readDeletion(item);
+    if (!deletion || ids.has(deletion.id)) return null;
+    ids.add(deletion.id);
+    deletions.push(deletion);
+  }
+  const fives: Partial<Record<ScrimMap, WantedChoice>> = {};
+  for (const [map, item] of Object.entries(wanted)) {
     if (!isScrimMap(map)) return null;
-    if (five === null) {
-      fives[map] = null;
-    } else {
-      const checked = validateFive(five);
-      if (!checked.ok) return null;
-      fives[map] = checked.value;
-    }
+    const choice = readWanted(item);
+    if (!choice) return null;
+    fives[map] = choice;
   }
-  return { scrims: entries, wanted: fives };
+  return { scrims: entries, wanted: fives, deleted: deletions };
 }
 
 export function readJson(text: string): unknown {
@@ -52,31 +79,28 @@ export function readJson(text: string): unknown {
   }
 }
 
-export function parseScrimFile(text: string): ReadResult<ScrimBook, FileProblem> {
+export function parseScrimFile(text: string): ReadResult<ScrimBackup, FileProblem> {
   if (text.length > MAX_IMPORT_BYTES || new TextEncoder().encode(text).length > MAX_IMPORT_BYTES) {
     return { ok: false, reason: "too-large" };
   }
   const value = readJson(text);
-  if (!isObject(value)) return { ok: false, reason: "broken" };
+  if (!isObj(value)) return { ok: false, reason: "broken" };
   if (value.format !== FILE_FORMAT) return { ok: false, reason: "format" };
   if (typeof value.version === "number" && value.version > FILE_VERSION) return { ok: false, reason: "newer" };
-  if (value.version !== FILE_VERSION || !hasOnly(value, ["format", "version", "scrims", "wanted"])) {
+  if (value.version !== FILE_VERSION || !hasOnly(value, ["format", "version", "scrims", "wanted", "deleted"])) {
     return { ok: false, reason: "broken" };
   }
-  const book = readBook(value.scrims, value.wanted);
+  const book = readBook(value.scrims, value.wanted, value.deleted);
   return book ? { ok: true, value: book } : { ok: false, reason: "broken" };
 }
 
-export function makeScrimFile(book: ScrimBook, date: Date): ReadResult<{ name: string; text: string }, "broken"> {
-  const checked = readBook(book.scrims, book.wanted);
+export function makeScrimFile(book: ScrimBackup, date: Date): ReadResult<{ name: string; text: string }, "broken"> {
+  const checked = readBook(book.scrims, book.wanted, book.deleted);
   if (!checked) return { ok: false, reason: "broken" };
-  const year = String(date.getFullYear()).padStart(4, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
   return {
     ok: true,
     value: {
-      name: FILE_FORMAT + "-" + year + "-" + month + "-" + day + ".json",
+      name: FILE_FORMAT + "-" + localDay(date) + ".json",
       text: JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, ...checked }),
     },
   };

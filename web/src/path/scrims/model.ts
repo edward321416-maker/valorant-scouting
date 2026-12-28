@@ -1,5 +1,6 @@
 
 import { KNOWN_MAPS } from "../../prep/link.ts";
+import { isObj } from "../../prep/store.ts";
 import { SCRIM_AGENTS } from "./agents.ts";
 
 export const SCRIM_MAPS = KNOWN_MAPS;
@@ -38,8 +39,21 @@ export interface OwnScrims extends ScrimBook {
   readonly started: boolean;
 }
 
+export interface Deletion {
+  readonly id: string;
+  readonly deletedAt: string;
+}
+
+export interface WantedChoice {
+  readonly five: Five | null;
+  readonly changedAt: string;
+}
+
+export type WantedChoices = Readonly<Partial<Record<ScrimMap, WantedChoice>>>;
+
 export const EXAMPLE_ID_PREFIX = "example-";
 const REGULATION_ROUNDS = 24;
+const MAX_ROUNDS = 99;
 const agentKeys = new Set<string>(SCRIM_AGENTS.map((agent) => agent.key));
 
 export type Field = keyof Scrim | "scrim" | "sides";
@@ -49,20 +63,18 @@ export type Checked<T, F extends string> = { ok: true; value: T } | { ok: false;
 export const invalid = <F extends string>(field: F, message: string) => ({ ok: false as const, problem: { field, message } });
 export const valid = <T>(value: T) => ({ ok: true as const, value });
 
-export const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 export const isScrimMap = (value: unknown): value is ScrimMap =>
   typeof value === "string" && (SCRIM_MAPS as readonly string[]).includes(value);
 
+// Require canonical UTC with milliseconds so consecutive changes can be ordered exactly.
 export function isChangeTime(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  if (typeof value !== "string" || !/^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;
 }
 
 export function isDay(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isChangeTime(value + "T00:00:00.000Z");
+  return typeof value === "string" && /^20[2-9]\d-\d{2}-\d{2}$/.test(value) && isChangeTime(value + "T00:00:00.000Z");
 }
 
 export const isScrimId = (value: unknown): value is string =>
@@ -77,26 +89,31 @@ export function validateFive(value: unknown): Checked<Five, "five"> {
   return valid([a, b, c, d, e]);
 }
 
-const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+export const isOwnScrimId = (value: unknown): value is string => isScrimId(value) && !value.startsWith(EXAMPLE_ID_PREFIX);
+
+export const cleanOpponent = (name: string): string => name.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "").replace(/\s+/gu, " ").trim();
+
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_ROUNDS;
 
 function readRounds(value: unknown, field: "attack" | "defense", ours: number, theirs: number): Checked<Rounds | null, typeof field> {
   if (value === undefined || value === null) return valid(null);
-  if (!isObject(value) || !isCount(value.won) || !isCount(value.lost)) {
-    return invalid(field, "Enter whole numbers of rounds won and lost.");
+  if (!isObj(value) || !isCount(value.won) || !isCount(value.lost)) {
+    return invalid(field, "Enter whole numbers from 0 to 99 for rounds won and lost.");
   }
   if (value.won > ours || value.lost > theirs) return invalid(field, "Side rounds cannot exceed the score.");
   return valid({ won: value.won, lost: value.lost });
 }
 
-export function validateScrimInput(value: unknown): Checked<ScrimInput, Field> {
-  if (!isObject(value)) return invalid("scrim", "Enter a scrim.");
+function checkInput(value: unknown): Checked<ScrimInput, Field> {
+  if (!isObj(value)) return invalid("scrim", "Enter a scrim.");
   const { date, opponent, map, ours, theirs } = value;
-  if (!isDay(date)) return invalid("date", "Enter a date in YYYY-MM-DD.");
-  const trimmed = typeof opponent === "string" ? opponent.trim() : "";
+  if (!isDay(date)) return invalid("date", "Enter a valid date from 2020 to 2099.");
+  const trimmed = typeof opponent === "string" ? cleanOpponent(opponent) : "";
   if (trimmed.length === 0 || [...trimmed].length > 40) return invalid("opponent", "Enter 1 to 40 characters.");
   if (!isScrimMap(map)) return invalid("map", "Choose a map.");
-  if (!isCount(ours)) return invalid("ours", "Enter a whole number of rounds.");
-  if (!isCount(theirs)) return invalid("theirs", "Enter a whole number of rounds.");
+  if (!isCount(ours)) return invalid("ours", "Enter a whole number from 0 to 99.");
+  if (!isCount(theirs)) return invalid("theirs", "Enter a whole number from 0 to 99.");
   if (ours + theirs === 0) return invalid("ours", "Play at least one round.");
   const attack = readRounds(value.attack, "attack", ours, theirs);
   if (!attack.ok) return attack;
@@ -115,11 +132,26 @@ export function validateScrimInput(value: unknown): Checked<ScrimInput, Field> {
   return valid({ date, opponent: trimmed, map, ours, theirs, attack: attack.value, defense: defense.value, five: five.value });
 }
 
+export function localDay(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return year + "-" + month + "-" + day;
+}
+
+export function validateScrimInput(value: unknown, now = new Date()): Checked<ScrimInput, Field> {
+  const result = checkInput(value);
+  if (!result.ok) return result;
+  const tomorrow = new Date(now.getTime());
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return result.value.date > localDay(tomorrow) ? invalid("date", "Enter a date no later than tomorrow.") : result;
+}
+
 export function validateScrim(value: unknown): Checked<Scrim, Field> {
-  if (!isObject(value)) return invalid("scrim", "Enter a scrim.");
+  if (!isObj(value)) return invalid("scrim", "Enter a scrim.");
   const { id, changedAt } = value;
   if (!isScrimId(id)) return invalid("id", "Invalid scrim ID.");
   if (!isChangeTime(changedAt)) return invalid("changedAt", "Invalid last change time.");
-  const input = validateScrimInput(value);
+  const input = checkInput(value);
   return input.ok ? valid({ id, changedAt, ...input.value }) : input;
 }
