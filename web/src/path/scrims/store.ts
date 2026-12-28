@@ -42,7 +42,7 @@ export interface ExportedScrims {
   readonly unreadable: UnreadableCounts;
 }
 
-type SaveProblem = "storage" | "unavailable" | "rollback-failed" | "stored-unreadable" | "id" | "missing" |
+export type SaveProblem = "storage" | "unavailable" | "rollback-failed" | "stored-unreadable" | "id" | "missing" |
   "undo-expired" | "changed-elsewhere" | "deleted-elsewhere" | "future-change" | FileProblem;
 
 export type SaveResult<T> =
