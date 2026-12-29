@@ -19,6 +19,8 @@ export interface FivePickerState {
   readonly active: FiveSlot;
 }
 
+export type FiveSource = "wanted" | "last" | "manual" | "empty";
+
 export interface ScrimFormState {
   readonly date: string;
   readonly opponent: string;
@@ -31,6 +33,7 @@ export interface ScrimFormState {
   readonly defenseLost: string;
   readonly five: FivePickerState;
   readonly fiveTouched: boolean;
+  readonly fiveSource: FiveSource;
 }
 
 export const FORM_FIELD_ORDER = [
@@ -86,17 +89,22 @@ export function toFive(slots: FiveSlots): Five | null {
   return a && b && c && d && e ? [a, b, c, d, e] : null;
 }
 
-/** Default five when choosing a map: the five we want there, else the last scrim on that map, else null. */
-export function defaultFiveForMap(map: ScrimMap, book: ScrimBook): Five | null {
+/** Default five and its source when choosing a map: wanted five, else last scrim on that map, else empty. */
+export function defaultFiveWithSource(map: ScrimMap, book: ScrimBook): { five: Five | null; source: FiveSource } {
   const wanted = book.wanted[map];
-  if (wanted) return wanted;
+  if (wanted) return { five: wanted, source: "wanted" };
   const latest = listScrims(book.scrims, map)[0];
-  return latest ? latest.five : null;
+  return latest ? { five: latest.five, source: "last" } : { five: null, source: "empty" };
 }
 
-/** New blank form: date starts as today, no map chosen, empty scores and five. */
-export function emptyScrimForm(now = new Date()): ScrimFormState {
-  return {
+/** Default five when choosing a map: the five we want there, else the last scrim on that map, else null. */
+export function defaultFiveForMap(map: ScrimMap, book: ScrimBook): Five | null {
+  return defaultFiveWithSource(map, book).five;
+}
+
+/** New blank form: date starts as today, no map chosen (unless presetMap given), empty scores and five. */
+export function emptyScrimForm(now = new Date(), presetMap: ScrimMap | null = null, book?: ScrimBook): ScrimFormState {
+  const base: ScrimFormState = {
     date: localDay(now),
     opponent: "",
     map: null,
@@ -108,7 +116,9 @@ export function emptyScrimForm(now = new Date()): ScrimFormState {
     defenseLost: "",
     five: createFivePicker(null),
     fiveTouched: false,
+    fiveSource: "empty",
   };
+  return presetMap && book ? chooseFormMap(base, presetMap, book) : presetMap ? { ...base, map: presetMap } : base;
 }
 
 /** Populate the form from an existing scrim for editing. */
@@ -125,16 +135,19 @@ export function scrimFormFromScrim(scrim: Scrim): ScrimFormState {
     defenseLost: scrim.defense ? String(scrim.defense.lost) : "",
     five: createFivePicker(scrim.five),
     fiveTouched: true,
+    fiveSource: "manual",
   };
 }
 
 /** Choose a map in the form, auto-filling the five unless the coach already chose agents by hand. */
 export function chooseFormMap(state: ScrimFormState, map: ScrimMap, book: ScrimBook): ScrimFormState {
   if (state.fiveTouched) return { ...state, map };
+  const { five, source } = defaultFiveWithSource(map, book);
   return {
     ...state,
     map,
-    five: createFivePicker(defaultFiveForMap(map, book)),
+    five: createFivePicker(five),
+    fiveSource: source,
   };
 }
 
@@ -145,7 +158,12 @@ export function selectFormSlot(state: ScrimFormState, slot: FiveSlot): ScrimForm
 export function pickFormAgent(state: ScrimFormState, agent: ScrimAgent): ScrimFormState {
   const nextFive = pickFiveAgent(state.five, agent);
   const changed = nextFive.slots !== state.five.slots;
-  return { ...state, five: nextFive, fiveTouched: state.fiveTouched || changed };
+  return {
+    ...state,
+    five: nextFive,
+    fiveTouched: state.fiveTouched || changed,
+    fiveSource: changed ? "manual" : state.fiveSource,
+  };
 }
 
 /** "Save and add another": keep date and opponent and empty everything else. */
@@ -162,6 +180,7 @@ export function resetFormForAnother(state: ScrimFormState): ScrimFormState {
     defenseLost: "",
     five: createFivePicker(null),
     fiveTouched: false,
+    fiveSource: "empty",
   };
 }
 

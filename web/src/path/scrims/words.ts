@@ -43,6 +43,18 @@ export const recordedLine = (n: number): string => `${scrimCount(n)} recorded in
 /** "The five we want on Haven". */
 export const wantedFiveHeading = (map: ScrimMap): string => `The five we want on ${mapName(map)}`;
 
+/** Source hint above the five-agent picker on the scrim form. */
+export function fiveSourceLine(
+  map: ScrimMap | null,
+  source: "wanted" | "last" | "manual" | "empty",
+  hasEmptySlot: boolean,
+): string {
+  if (hasEmptySlot) return "Press a face to add an agent.";
+  if (map && source === "wanted") return `The five we want on ${mapName(map)}. Press a face to swap.`;
+  if (map && source === "last") return `The five of our last scrim on ${mapName(map)}. Press a face to swap.`;
+  return "Press a face to swap.";
+}
+
 /** On screen: "7W–3L", with draws: "7W–3L–1D". */
 export function recordText({ won, lost, drawn }: Pick<RecordCount, "won" | "lost" | "drawn">): string {
   return drawn > 0 ? `${won}W${EN_DASH}${lost}L${EN_DASH}${drawn}D` : `${won}W${EN_DASH}${lost}L`;

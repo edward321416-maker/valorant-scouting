@@ -10,10 +10,12 @@ import type { Five, Scrim, ScrimBook, ScrimMap } from "../src/path/scrims/model.
 import type { SaveProblem } from "../src/path/scrims/store.ts";
 import { knownOpponents, partitionMaps, scrimListRows } from "../src/path/scrims/view.ts";
 import {
-  allMapsHeadline, emptyMapsLine, exportUnreadableLine, formatFormDate, formatScrimDate,
+  allMapsHeadline, emptyMapsLine, exportUnreadableLine, fiveSourceLine, formatFormDate, formatScrimDate,
   importSummaryLine, loadUnreadableLine, mapHeadline, mapSummaryLine, REASON_TEXT, reasonText,
   recordedLine, recordLabel, recordText, scrimCount, wantedFiveHeading,
 } from "../src/path/scrims/words.ts";
+import { hrefOf, readPlace } from "../src/path/route.ts";
+import { settleScrimPlace, type ScrimPlace } from "../src/path/scrims/route.ts";
 import { expectedExampleCounts } from "./scrims.expected.ts";
 
 const five: Five = ["omen", "cypher", "sova", "breach", "neon"];
@@ -353,4 +355,35 @@ test("form handles defaults, map auto-fill without replacing manual picks, edit,
   assert.equal(edit.attackWon, "7");
   assert.equal(edit.fiveTouched, true);
   assert.deepEqual(toFive(chooseFormMap(edit, "lotus", EXAMPLE_SCRIMS).five.slots), EXAMPLE_SCRIMS.scrims[0].five);
+
+  // Preset map from one-map screen pre-selects map and auto-fills from own book, and source line matches.
+  const preset = emptyScrimForm(now, "haven", EXAMPLE_SCRIMS);
+  assert.equal(preset.map, "haven");
+  assert.equal(preset.fiveSource, "wanted");
+  assert.equal(fiveSourceLine("haven", "wanted", false), "The five we want on Haven. Press a face to swap.");
+  assert.equal(fiveSourceLine("icebox", "last", false), "The five of our last scrim on Icebox. Press a face to swap.");
+  assert.equal(fiveSourceLine("abyss", "empty", true), "Press a face to add an agent.");
+  assert.equal(fiveSourceLine("haven", "manual", false), "Press a face to swap.");
+});
+
+test("scrim routes round-trip, drop bad params, and settle missing edits and example-only views", () => {
+  const cases: [string, ScrimPlace][] = [
+    ["?scrims=", { view: "maps" }],
+    ["?scrims=all", { view: "all" }],
+    ["?scrims=map&map=haven", { view: "map", map: "haven" }],
+    ["?scrims=five&map=haven", { view: "five", map: "haven" }],
+    ["?scrims=add", { view: "add", map: null }],
+    ["?scrims=add&map=haven", { view: "add", map: "haven" }],
+    ["?scrims=edit&id=abc123", { view: "edit", id: "abc123" }],
+  ];
+  for (const [href, scrims] of cases) {
+    assert.deepEqual(readPlace(href).scrims, scrims, href);
+    assert.equal(hrefOf({ scrims }), href, href);
+  }
+  assert.deepEqual(readPlace("?scrims=map&map=notamap").scrims, { view: "maps" });
+  assert.deepEqual(readPlace("?scrims=edit&id=example-27-1").scrims, { view: "maps" });
+  assert.deepEqual(readPlace("?scrims=unknown").scrims, { view: "maps" });
+  assert.deepEqual(settleScrimPlace({ view: "edit", id: "gone" }, { example: false, hasScrim: () => false }), { place: { view: "maps" }, gone: true });
+  assert.deepEqual(settleScrimPlace({ view: "edit", id: "ok" }, { example: false, hasScrim: (id) => id === "ok" }), { place: { view: "edit", id: "ok" }, gone: false });
+  assert.deepEqual(settleScrimPlace({ view: "five", map: "haven" }, { example: true, hasScrim: () => false }), { place: { view: "map", map: "haven" }, gone: false });
 });

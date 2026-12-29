@@ -1,5 +1,6 @@
 // Address parsing, formatting and settling for path.html. Pure, so it can be tested.
 import { C9_PLAYERS } from "../prep/names.ts";
+import { hrefOfScrims, readScrimPlace, type ScrimPlace } from "./scrims/route.ts";
 
 export type AfterView = "after" | "after-maps";
 
@@ -20,6 +21,8 @@ export interface Place {
   team: string | null;
   /** Instead of a match: the table of all teams, with the short name of a league ("": the one it opens with). */
   teams: string | null;
+  /** Instead of a match or team: our own scrim log screens. */
+  scrims?: ScrimPlace;
 }
 
 /** What exists for a match or a team, so that a wrong address can be corrected. */
@@ -63,6 +66,8 @@ const NONE: Place = { match: null, map: null, habit: null, show: null, clip: nul
  *  ?teams=<league>&show=why. */
 export function readPlace(search: string): Place {
   const q = new URLSearchParams(search);
+  const scrims = readScrimPlace(q);
+  if (scrims) return { ...NONE, scrims };
   const id = (name: string) => {
     const v = q.get(name);
     return v && ID_RE.test(v) ? v : null;
@@ -91,6 +96,7 @@ export function readPlace(search: string): Place {
 
 /** Canonical query string for a place in fixed parameter order, dropping parts that do not count. */
 export function hrefOf(p: Partial<Place>): string {
+  if (p.scrims) return hrefOfScrims(p.scrims);
   if (!p.match && !p.team) return typeof p.teams === "string" ? `?teams=${encodeURIComponent(p.teams)}${p.show === "why" ? "&show=why" : ""}` : "?";
   if (p.match && p.view === "sheet") return `?match=${p.match}&view=sheet${p.player ? `&player=${p.player}` : ""}`;
   if (p.match && p.view) return `?match=${p.match}&view=${p.view}${p.show === "why" ? "&show=why" : ""}`;
