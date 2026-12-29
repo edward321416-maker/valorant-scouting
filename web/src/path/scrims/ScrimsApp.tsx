@@ -48,7 +48,30 @@ export function ScrimsScreen({
   const store = useMemo(() => browserScrimStore(), []);
   const [snap, setSnap] = useState(readSnapshot);
   const [banner, setBanner] = useState<ScrimBanner | null>(null);
+  const [liveText, setLiveText] = useState("");
+  const liveTimerRef = useRef<number | null>(null);
   const [showAll, setShowAll] = useState(false);
+
+  const announce = useCallback((text: string) => {
+    if (liveTimerRef.current !== null) window.clearTimeout(liveTimerRef.current);
+    setLiveText("");
+    if (!text) {
+      liveTimerRef.current = null;
+      return;
+    }
+    liveTimerRef.current = window.setTimeout(() => {
+      liveTimerRef.current = null;
+      setLiveText(text);
+    }, 20);
+  }, []);
+
+  useEffect(() => {
+    announce(banner ? banner.text : "");
+  }, [banner, announce]);
+
+  useEffect(() => () => {
+    if (liveTimerRef.current !== null) window.clearTimeout(liveTimerRef.current);
+  }, []);
   const pendingBannerRef = useRef(false);
   const returnToRef = useRef<ScrimPlace | null>(null);
   const prevEntryRef = useRef(entryId);
@@ -192,8 +215,6 @@ export function ScrimsScreen({
     leaveFor(hrefOf({ scrims: returnToRef.current ?? fallback }));
   }, [reload]);
 
-  const liveAnnouncement = banner ? banner.text : "";
-
   let view;
   if (settled.place.view === "add") {
     const fallback: ScrimPlace = settled.place.map ? { view: "map", map: settled.place.map } : { view: "maps" };
@@ -214,6 +235,7 @@ export function ScrimsScreen({
         onSavedBack={() => leaveForm({ kind: "saved", text: "Saved." }, fallback)}
         onDeletedBack={() => {}}
         onCancel={() => leaveForm(null, fallback)}
+        onAnnounce={announce}
         assets={assets}
         entryId={entryId}
       />
@@ -326,7 +348,7 @@ export function ScrimsScreen({
   return (
     <>
       <div className="sr" role="status" aria-live="polite" aria-atomic="true">
-        {liveAnnouncement}
+        {liveText}
       </div>
       {view}
     </>

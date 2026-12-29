@@ -5,7 +5,10 @@ import { Frame } from "../Frame";
 import { agentName, mapName } from "../names";
 import { Crumb, Title } from "../parts";
 import { hrefOf } from "../route";
-import { createFivePicker, pickFiveAgent, selectFiveSlot, toFive, type FivePickerState } from "./form";
+import {
+  createFivePicker, nextVersionConflict, pickFiveAgent, sameWantedFive, selectFiveSlot, toFive,
+  type FivePickerState, type VersionConflict,
+} from "./form";
 import type { Five, ScrimMap } from "./model";
 import type { SaveResult } from "./store";
 import { fiveSourceLine, reasonTextFor, wantedFiveHeading } from "./words";
@@ -33,7 +36,7 @@ export function WantedFivePage({
   const [seenFive, setSeenFive] = useState<Five | null>(() => current);
   const [picker, setPicker] = useState<FivePickerState>(() => createFivePicker(current));
   const [error, setError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<{ stored: Five | null; again: boolean } | null>(null);
+  const [conflict, setConflict] = useState<VersionConflict<Five | null> | null>(null);
   const firstSlotRef = useRef<HTMLButtonElement>(null);
   const leavingRef = useRef(false);
 
@@ -51,7 +54,7 @@ export function WantedFivePage({
     if (!res.saved) {
       if (res.reason === "changed-elsewhere") {
         const fresh = readStoredFive(map);
-        setConflict({ stored: fresh, again: conflict !== null });
+        setConflict((prev) => nextVersionConflict(prev, fresh, sameWantedFive));
         setError(null);
       } else {
         setConflict(null);

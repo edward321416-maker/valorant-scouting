@@ -290,3 +290,29 @@ export function buildScrimInput(state: ScrimFormState, now = new Date()): FormBu
   }
   return { ok: true, value: checked.value };
 }
+
+export interface VersionConflict<T> {
+  readonly stored: T;
+  readonly again: boolean;
+}
+
+/** Order-insensitive equality for a map's wanted-five choice (including none chosen). */
+export function sameWantedFive(a: Five | null, b: Five | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.every((agent) => b.includes(agent));
+}
+
+/**
+ * Decide the next conflict panel state when storage rejects a save as changed-elsewhere.
+ * Keeps the existing panel (and its headline) when the stored version matches what the panel already shows;
+ * switches to `again: true` only when the stored version differs.
+ */
+export function nextVersionConflict<T>(
+  prev: VersionConflict<T> | null,
+  fresh: T,
+  sameVersion: (a: T, b: T) => boolean,
+): VersionConflict<T> {
+  if (!prev) return { stored: fresh, again: false };
+  if (sameVersion(prev.stored, fresh)) return prev;
+  return { stored: fresh, again: true };
+}

@@ -14,16 +14,18 @@ export function FivePicker({
   onPickAgent,
   assets,
   firstSlotRef,
+  describedBy,
 }: {
   state: FivePickerState;
   onSelectSlot: (slot: FiveSlot) => void;
   onPickAgent: (agent: ScrimAgent) => void;
   assets: PrepAssets | null;
   firstSlotRef?: RefObject<HTMLButtonElement | null>;
+  describedBy?: string;
 }) {
   return (
     <div className="scrim-picker">
-      <div className="scrim-slots" role="group" aria-label="Selected five agents">
+      <div className="scrim-slots" role="group" aria-label="Selected five agents" aria-describedby={describedBy}>
         {SLOTS.map((slot) => {
           const agent = state.slots[slot];
           const name = agent ? agentName(agent) : `Agent ${slot + 1}`;

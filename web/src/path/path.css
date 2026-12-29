@@ -843,6 +843,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-form__pair { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); gap: 0.9em; }
 .scrim-field { display: flex; flex-direction: column; gap: 0.28em; min-width: 0; }
 .scrim-field label, .scrim-fieldset legend { font-weight: 700; font-size: 0.95em; color: var(--ink); }
+.scrim-fieldset legend { padding: 0; }
 .scrim-field input, .scrim-num { font: inherit; color: var(--ink); background: var(--page); border: 1.5px solid var(--rule); border-radius: 0.4em; padding: 0.42em 0.65em; min-width: 0; }
 .scrim-field input:focus, .scrim-num:focus { border-color: var(--ink); outline: 2px solid var(--here); outline-offset: 1px; }
 .scrim-field input[aria-invalid="true"], .scrim-num[aria-invalid="true"] { border-color: var(--them); }

@@ -7,7 +7,7 @@ import { agentName, mapName } from "../names";
 import { Crumb, Title } from "../parts";
 import { hrefOf } from "../route";
 import {
-  buildScrimInput, chooseFormMap, emptyScrimForm, pickFormAgent, resetFormForAnother,
+  buildScrimInput, chooseFormMap, emptyScrimForm, nextVersionConflict, pickFormAgent, resetFormForAnother,
   scrimFormFromScrim, selectFormSlot, type FormField, type FormProblems, type ScrimFormState,
 } from "./form";
 import { SCRIM_MAPS, type OwnScrims, type Scrim, type ScrimInput, type ScrimMap } from "./model";
@@ -33,6 +33,7 @@ export function ScrimFormPage({
   onSavedBack,
   onDeletedBack,
   onCancel,
+  onAnnounce,
   assets,
   entryId,
 }: {
@@ -48,6 +49,7 @@ export function ScrimFormPage({
   onSavedBack: () => void;
   onDeletedBack: (undo: UndoScrim) => void;
   onCancel: () => void;
+  onAnnounce?: (text: string) => void;
   assets: PrepAssets | null;
   entryId: string;
 }) {
@@ -114,7 +116,13 @@ export function ScrimFormPage({
         focusField(f);
       } else if (mode === "edit" && scrim && res.reason === "changed-elsewhere") {
         const fresh = readStoredScrim(scrim.id);
-        setConflict(fresh ? { kind: "changed", stored: fresh, again: conflict?.kind === "changed" } : { kind: "deleted" });
+        if (fresh) {
+          const prev = conflict?.kind === "changed" ? conflict : null;
+          const next = nextVersionConflict(prev, fresh, (a, b) => a.changedAt === b.changedAt);
+          setConflict({ kind: "changed", stored: next.stored, again: next.again });
+        } else {
+          setConflict({ kind: "deleted" });
+        }
         setStatus(null);
       } else if (mode === "edit" && res.reason === "deleted-elsewhere") {
         setConflict({ kind: "deleted" });
@@ -131,6 +139,7 @@ export function ScrimFormPage({
       setForm((prev) => resetFormForAnother(prev));
       setProblems({});
       setStatus({ kind: "saved", text: "Saved." });
+      onAnnounce?.("Saved.");
       requestAnimationFrame(() => firstMapRef.current?.focus());
     } else {
       leavingRef.current = true;
@@ -202,7 +211,7 @@ export function ScrimFormPage({
             <Title>{heading}</Title>
             {example && mode === "add" ? <p className="lead">{EXAMPLE_FORM_HINT}</p> : null}
             {status ? (
-              <div className={statusCls} role="status" aria-live="polite">
+              <div className={statusCls} role={status.kind === "error" ? "alert" : undefined}>
                 {status.text}
               </div>
             ) : null}
@@ -265,7 +274,6 @@ export function ScrimFormPage({
 
           <fieldset
             className="scrim-fieldset"
-            aria-invalid={problems.map ? "true" : undefined}
             aria-describedby={problems.map ? "scrim-err-map" : undefined}
           >
             <legend>Which map?</legend>
@@ -383,11 +391,7 @@ export function ScrimFormPage({
           </fieldset>
         </div>
 
-        <div
-          className="scrim-form__right"
-          aria-invalid={problems.five ? "true" : undefined}
-          aria-describedby={problems.five ? "scrim-err-five" : undefined}
-        >
+        <div className="scrim-form__right">
           <div className="scrim-form__five-head">
             <h2>Who did we play?</h2>
             <p className="quiet">{sourceLine}</p>
@@ -398,6 +402,7 @@ export function ScrimFormPage({
             onPickAgent={(agent) => { clearProblem("five"); setForm((f) => pickFormAgent(f, agent)); }}
             assets={assets}
             firstSlotRef={firstSlotRef}
+            describedBy={problems.five ? "scrim-err-five" : undefined}
           />
           {problems.five ? <p id="scrim-err-five" className="scrim-err" role="alert">{problems.five}</p> : null}
         </div>

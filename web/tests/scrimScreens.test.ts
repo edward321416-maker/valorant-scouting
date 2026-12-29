@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { countMaps, type MapCount } from "../src/path/scrims/counts.ts";
 import { EXAMPLE_SCRIMS } from "../src/path/scrims/example.ts";
 import {
-  buildScrimInput, chooseFormMap, createFivePicker, defaultFiveForMap, emptyScrimForm, pickFiveAgent,
-  pickFormAgent, resetFormForAnother, scrimFormFromScrim, selectFiveSlot, selectFormSlot, toFive,
+  buildScrimInput, chooseFormMap, createFivePicker, defaultFiveForMap, emptyScrimForm, nextVersionConflict,
+  pickFiveAgent, pickFormAgent, resetFormForAnother, sameWantedFive, scrimFormFromScrim, selectFiveSlot,
+  selectFormSlot, toFive,
 } from "../src/path/scrims/form.ts";
 import type { Five, Scrim, ScrimBook, ScrimMap } from "../src/path/scrims/model.ts";
 import type { SaveProblem } from "../src/path/scrims/store.ts";
@@ -396,4 +397,32 @@ test("scrim routes round-trip, drop bad params, and settle missing edits and exa
   assert.deepEqual(settleScrimPlace({ view: "edit", id: "gone" }, { example: false, hasScrim: () => false }), { place: { view: "maps" }, gone: true });
   assert.deepEqual(settleScrimPlace({ view: "edit", id: "ok" }, { example: false, hasScrim: (id) => id === "ok" }), { place: { view: "edit", id: "ok" }, gone: false });
   assert.deepEqual(settleScrimPlace({ view: "five", map: "haven" }, { example: true, hasScrim: () => false }), { place: { view: "map", map: "haven" }, gone: false });
+});
+
+test("nextVersionConflict keeps the headline on the same version and switches to once more only on a newer version", () => {
+  const sameScrim = (a: Scrim, b: Scrim) => a.changedAt === b.changedAt;
+  const v1 = makeScrim("s1", { changedAt: "2026-12-28T00:00:01.000Z" });
+  const v2 = makeScrim("s1", { changedAt: "2026-12-28T00:00:02.000Z" });
+
+  // Scrim: first conflict -> again: false; same version again -> stays false; another version -> true; same after once more -> stays true.
+  const first = nextVersionConflict(null, v1, sameScrim);
+  assert.deepEqual(first, { stored: v1, again: false });
+  assert.equal(nextVersionConflict(first, { ...v1 }, sameScrim), first);
+  const second = nextVersionConflict(first, v2, sameScrim);
+  assert.deepEqual(second, { stored: v2, again: true });
+  assert.equal(nextVersionConflict(second, { ...v2 }, sameScrim), second);
+
+  // Wanted five: order-insensitive and includes "none chosen" (null).
+  const reversed: Five = [five[4], five[3], five[2], five[1], five[0]];
+  const f1 = nextVersionConflict<Five | null>(null, five, sameWantedFive);
+  assert.deepEqual(f1, { stored: five, again: false });
+  assert.equal(nextVersionConflict(f1, reversed, sameWantedFive), f1);
+  const fCleared = nextVersionConflict(f1, null, sameWantedFive);
+  assert.deepEqual(fCleared, { stored: null, again: true });
+  assert.equal(nextVersionConflict(fCleared, null, sameWantedFive), fCleared);
+  const fFromNone = nextVersionConflict<Five | null>(null, null, sameWantedFive);
+  assert.deepEqual(fFromNone, { stored: null, again: false });
+  assert.equal(nextVersionConflict(fFromNone, null, sameWantedFive), fFromNone);
+  const fAfterNone = nextVersionConflict(fFromNone, other, sameWantedFive);
+  assert.deepEqual(fAfterNone, { stored: other, again: true });
 });
