@@ -1,5 +1,8 @@
 # Models of the maps
 
+> Retired from the site (plan 2026-12-28): the pages draw every map from the flat minimap and do not load these files.
+> They are kept, not deleted; the owner decides later whether to remove them.
+
 We made these pictures for this project after the maps of VALORANT, in Blender. The paths and walls follow Riot's
 minimaps, the floor heights Riot's public list of map areas (both from valorant-api.com); buildings, materials and plants
 are our own and only follow the look of Riot's public pictures. No GRID data, no game files, no parts of pictures and no

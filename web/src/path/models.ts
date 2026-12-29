@@ -2,7 +2,6 @@
 // the flat minimap. For a picture this says where a place of the minimap is on it and where free floor can be seen.
 // models.json is written together with the pictures (public/models/README.md says how). Pure, so it can be tested.
 import type { MarkInput, Point, Site } from "./marks.ts";
-import data from "./models.json" with { type: "json" };
 
 export interface ModelData {
   /** Three rows of four numbers. A place on the minimap (u, v from 0 to 1), its height in metres and 1 give x, y and w;
@@ -104,17 +103,9 @@ export function readModel({ camera, box, sites, ...cells }: ModelData): Ground {
   };
 }
 
-/** Is there a picture of our own of this map ("lotus")? */
-export const hasModel = (map: string): boolean => Object.hasOwn(data, map);
+/** Our own 3D map pictures are retired (plan 2026-12-28): the site shows the flat minimap only. The files in public/models
+ *  and models.json stay in the repository, unused; this stays so the callers need no change. */
+export const hasModel = (_map: string): boolean => false;
 
-const read = new Map<string, Ground>();
-
-/** The model of a map, or null while there is no picture of it. */
-export function modelOf(map: string): Ground | null {
-  const found = read.get(map);
-  if (found) return found;
-  if (!hasModel(map)) return null;
-  const model = readModel(data[map as keyof typeof data]);
-  read.set(map, model);
-  return model;
-}
+/** Always null: no map is drawn from a model any more. */
+export const modelOf = (_map: string): Ground | null => null;

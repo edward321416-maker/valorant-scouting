@@ -28,8 +28,10 @@ test("every map has its rooms and its floor, and a map with a picture everything
     assert.equal(new Set(map.cells.map((c) => c.room)).size, map.names.length, `${name}: a room without floor`);
     map.names.forEach((room, i) => assert.equal(map.names[map.roomAt(map.at[i].u, map.at[i].v)], room, `${name}: the name of ${room} does not stand in it`));
 
-    assert.equal(map.own, FILES.includes(`${name}.webp`), `${name}: a picture without data or the other way round`);
-    if (!map.own) continue;
+    assert.equal(map.own, false, `${name}: the 3D pictures are retired, the close-up is flat`);
+    assert.equal(map.tall, 1);
+    // The kept files still have to agree with each other (they are unused, not deleted).
+    if (!FILES.includes(`${name}.webp`)) continue;
     assert.deepEqual(data.camera, (modelsJson as Record<string, { camera: number[] }>)[name].camera, `${name}: the close-up is another picture than the whole map`);
     assert.deepEqual(Object.keys(data.letters!).sort(), map.names.filter((n) => / Site$/.test(n)).map((n) => n[0]).sort(), `${name}: letters`);
     for (const l of map.letters) assert.equal(map.names[map.roomAt(l.u, l.v)], `${l.letter} Site`, `${name}: the letter ${l.letter} is in another room`);

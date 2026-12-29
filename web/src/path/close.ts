@@ -40,8 +40,6 @@ export interface CloseData {
 const CELLS = 256;
 /** The minimap itself, seen straight from above. */
 const PLAN = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1];
-/** Our pictures are 10 wide and 7 high, the minimap is square. */
-const TALL = 0.7;
 
 export interface CloseMap {
   metres: number;
@@ -95,9 +93,10 @@ export function readClose(rooms: RoomsData, close: CloseData): CloseMap {
     names: rooms.names,
     at: rooms.at.map(([u, v]) => ({ u, v })),
     labels: (close.names ?? rooms.at).map(([u, v, height = 0]) => ({ u, v, height })),
-    camera: close.camera ?? PLAN,
-    tall: close.camera ? TALL : 1,
-    own: close.camera !== undefined,
+    // The 3D pictures are retired (plan 2026-12-28): `camera` in the file is ignored and the flat minimap is shown.
+    camera: PLAN,
+    tall: 1,
+    own: false,
     letters: Object.entries(close.letters ?? {}).map(([letter, [u, v, size]]) => ({ letter, u, v, size })),
     roomAt: (u, v) => room[cell(u, v)] ?? -1,
     isFloor,

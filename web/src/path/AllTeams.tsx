@@ -3,6 +3,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import type { PrepAssets } from "../prep/assets";
 import { FindTeam } from "./FindTeam";
 import { Frame } from "./Frame";
+import { teamArt } from "../prep/teamArt";
 import { MapThumb } from "./MapPicture";
 import { mapName } from "./names";
 import { Crumb, Go, Steps, Title } from "./parts";
@@ -23,6 +24,17 @@ import {
   type Team,
 } from "./table";
 import { teamPlace } from "./walk";
+
+/** Our own row: the name in bold with the team's logo on its dark tile, in the same greys as every other row. */
+function OurName({ team }: { team: Team }) {
+  const logo = teamArt(team.id)?.logo;
+  return (
+    <>
+      {logo ? <img className="board__logo" src={logo} alt="" /> : null}
+      {team.name}
+    </>
+  );
+}
 
 function BoardRow({
   team,
@@ -61,7 +73,7 @@ function BoardRow({
 
   return (
     <tr className={team.ours ? "board__us" : undefined}>
-      <th scope="row">{team.ours || why ? team.name : <Go href={rowHref}>{team.name}</Go>}</th>
+      <th scope="row">{team.ours ? <OurName team={team} /> : why ? team.name : <Go href={rowHref}>{team.name}</Go>}</th>
       {league.maps.map((m) => {
         if (why) {
           const on = team.maps.get(m);

@@ -12,10 +12,10 @@ function stripComments(s: string): string {
 }
 
 function stripRootBlocks(css: string): string {
-  return css.replace(/:root\s*\{[^}]*\}/g, "");
+  return css.replace(/:root(?:\[data-look="black"\])?\s*\{[^}]*\}/g, "");
 }
 
-test("colours appear only inside :root blocks of path.css and nowhere in web/src/path/*.ts(x)", () => {
+test("colours appear only inside the :root blocks (white and black look) of path.css and nowhere in web/src/path/*.ts(x)", () => {
   const outsideRoot = stripRootBlocks(stripComments(CSS));
   assert.equal(COLOR_RE.test(outsideRoot), false, `Found colour outside :root in path.css: ${outsideRoot.match(COLOR_RE)?.[0]}`);
 
@@ -93,24 +93,108 @@ function contrast(fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-test("text and accent colours meet WCAG AA contrast (>= 4.5)", () => {
-  const vars: Record<string, string> = {};
-  for (const m of CSS.matchAll(/--([a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\b/g)) vars[m[1]] = m[2];
-  const pairs: [string, string][] = [
-    ["ink", "page"],
-    ["ink", "card"],
-    ["ink", "light"],
-    ["soft", "page"],
-    ["soft", "card"],
-    ["soft", "light"],
-    ["us", "page"],
-    ["us", "card"],
-    ["them", "card"],
-  ];
-  for (const [fg, bg] of pairs) {
-    assert.ok(vars[fg], `Missing --${fg}`);
-    assert.ok(vars[bg], `Missing --${bg}`);
-    const ratio = contrast(vars[fg], vars[bg]);
-    assert.ok(ratio >= 4.5, `--${fg} (${vars[fg]}) on --${bg} (${vars[bg]}) has contrast ${ratio.toFixed(2)} < 4.5`);
+/** Both looks' variables. The black look is the white one with the variables of its own block laid over. */
+function looks(): Record<"white" | "black", Record<string, string>> {
+  const css = stripComments(CSS);
+  const grab = (block: string) => {
+    const out: Record<string, string> = {};
+    for (const m of block.matchAll(/--([a-z-]+)\s*:\s*(#[0-9a-fA-F]{6})\b/g)) out[m[1]] = m[2];
+    return out;
+  };
+  const white = grab(css.match(/:root\s*\{[^}]*\}/)![0]);
+  const black = { ...white, ...grab(css.match(/:root\[data-look="black"\]\s*\{[^}]*\}/)![0]) };
+  return { white, black };
+}
+
+// [words or shape, what it stands on]. Words need 4.5 (spec section 8); marks and large shapes need 3.0. A full colour is never
+// a word on a surface: words on it are ink on its tint.
+const WORDS: [string, string][] = [
+  ["ink", "page"], ["ink", "card"], ["ink", "light"], ["soft", "page"], ["soft", "card"], ["soft", "light"],
+  ["ink", "us-tint"], ["ink", "them-tint"], ["ink", "even-tint"],
+  ["on-btn", "btn"], ["on-btn", "them"], ["on-picture", "plan"], ["on-picture", "logo"],
+];
+const SHAPES: [string, string][] = [
+  ["us", "page"], ["us", "card"], ["them", "page"], ["them", "card"], ["behind", "page"], ["strong", "page"], ["strong", "card"],
+  ["them", "plan"], ["behind", "plan"],
+];
+
+// Q7, option B (owner choice, item 65): every hue of the spec's palette stays; what failed is carried by dark words and keylines.
+// The pairs below are measured, nothing is waived: the open pairs of the earlier slices are now asserted as passing, and the
+// rules that carry them are pinned in the CSS text, so a keyline cannot be dropped without a failure here.
+const rule = (selector: string): string => {
+  const css = stripComments(CSS);
+  const at = css.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `no rule for ${selector}`);
+  return css.slice(at, css.indexOf("}", at));
+};
+
+test("Q7 B: dark words on the red label are 4.5 or more in both looks, and the label rules use them", () => {
+  const { white, black } = looks();
+  for (const v of [white, black]) {
+    assert.ok(contrast(v["on-btn"], v["them"]) >= 4.5, `on-btn on them ${contrast(v["on-btn"], v["them"]).toFixed(2)}`);
+    assert.ok(contrast(v["them"], v["plan"]) >= 3, "the red label stands out from the board");
   }
+  for (const sel of [".mark__place", ".near__name--own", ".rounds__all > .rounds__yes"]) {
+    const r = rule(sel);
+    assert.ok(/color: var\(--on-btn\)/.test(r), sel);
+    assert.ok(/inset 0 0 0 0\.09em var\(--on-btn\)/.test(r), `${sel} keeps its dark keyline`);
+    assert.ok(/0 0 0 0\.13em var\(--on-picture\)/.test(r), `${sel} keeps its halo`);
+  }
+});
+
+test("Q7 B: the hues that stayed under 3.0 in the white look are the spec's own, and each one is carried by a keyline that passes", () => {
+  const { white, black } = looks();
+  const stayed: [string, string][] = [["even", "page"], ["here", "page"], ["here", "card"], ["weak-edge", "page"], ["weak-edge", "card"]];
+  // The hues did not move (spec section 8).
+  assert.deepEqual([white["even"], white["here"], white["weak-edge"], black["weak-edge"], white["them"], white["base"]], ["#8c97a0", "#00aeef", "#acb6be", "#55606b", "#e04b45", "#c3ccd3"]);
+  assert.deepEqual(stayed.filter(([fg, bg]) => contrast(white[fg], white[bg]) >= 3), [], "a hue now passes by itself: its keyline may go");
+  for (const v of [white, black]) {
+    for (const bg of ["page", "card", "light"]) assert.ok(contrast(v["soft"], v[bg]) >= 4.5, `soft keyline on ${bg}`);
+    for (const bg of ["page", "card"]) assert.ok(contrast(v["ink"], v[bg]) >= 4.5, `ink keyline on ${bg}`);
+  }
+  // The keylines are in the CSS: even and weak squares, the dot, the current step and the current face.
+  assert.ok(/inset 0 0 0 0\.1em var\(--soft\)/.test(rule(".square--even")));
+  assert.ok(/inset 0 0 0 0\.1em var\(--soft\)/.test(rule(".square--weak")));
+  assert.ok(/background: var\(--soft\)/.test(rule(".square--few::before")));
+  assert.ok(/box-shadow: 0 0 0 1px var\(--ink\)/.test(rule(".group--first > h2::before")));
+  assert.ok(/box-shadow: 0 0 0 1px var\(--ink\), inset 0 0 0 1px var\(--ink\)/.test(rule(".faces a[aria-current]")));
+});
+
+test("Q7 B: no rule leaves --weak-edge, --base or --here as the only mark of a meaningful shape", () => {
+  const css = stripComments(CSS);
+  // --weak-edge may stay defined, but nothing draws a mark with it any more.
+  assert.equal(/var\(--weak-edge\)/.test(css), false, "--weak-edge is used by a rule");
+  // The dot of "few games" is not drawn in --base.
+  assert.equal(/\.square--few::before[^}]*var\(--base\)/.test(css), false);
+});
+
+test("both looks: words meet 4.5 and marks meet 3.0 on what they stand on", () => {
+  const all = looks();
+  for (const look of ["white", "black"] as const) {
+    const vars = all[look];
+    const check = (pairs: [string, string][], need: number) => {
+      for (const [fg, bg] of pairs) {
+        assert.ok(vars[fg], `Missing --${fg} in the ${look} look`);
+        assert.ok(vars[bg], `Missing --${bg} in the ${look} look`);
+        const ratio = contrast(vars[fg], vars[bg]);
+        assert.ok(ratio >= need, `${look}: --${fg} (${vars[fg]}) on --${bg} (${vars[bg]}) has contrast ${ratio.toFixed(2)} < ${need}`);
+      }
+    };
+    check(WORDS, 4.5);
+    check(SHAPES, 3.0);
+  }
+});
+
+test("the black look overrides only names the white look has, and every name of section 8 is in the white look", () => {
+  const { white, black } = looks();
+  for (const name of Object.keys(black)) assert.ok(name in white, `--${name}`);
+  for (const name of ["page", "card", "light", "ink", "soft", "rule", "hair", "base", "strong", "weak-edge", "plate", "logo", "plan", "us", "us-tint", "them", "them-tint", "even", "even-tint", "behind", "here", "btn", "on-btn", "on-picture"]) {
+    assert.ok(name in white || CSS.includes(`--${name}:`), `--${name} is not defined`);
+  }
+});
+
+test("print is white: the black look lives in an @media screen block only", () => {
+  const i = CSS.indexOf(':root[data-look="black"]');
+  assert.ok(i > 0);
+  assert.ok(/^@media screen/.test(CSS.slice(CSS.lastIndexOf("@media", i), i)));
 });
