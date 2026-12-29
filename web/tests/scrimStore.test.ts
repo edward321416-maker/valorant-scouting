@@ -104,7 +104,9 @@ test("tabs update distinct keys and a stale form cannot replace a newer edit or 
   const currentUndo = success(first.deleteScrim(a.id));
   assert.deepEqual(second.undoDelete(undo), { saved: false, reason: "undo-expired" });
   success(second.undoDelete(currentUndo));
+  // D3: second undo after the scrim is stored again returns undo-expired while the scrim is present in storage.
   assert.deepEqual(second.undoDelete(currentUndo), { saved: false, reason: "undo-expired" });
+  assert.ok(readable(second.load()).scrims.some((s) => s.id === a.id));
 });
 
 test("wanted fives have separate map keys and import only replaces older choices including clears", () => {
