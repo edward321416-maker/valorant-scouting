@@ -835,8 +835,9 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-mark--draw { background: var(--even-tint); border: 1.5px solid var(--soft); }
 .scrim-diff { color: var(--soft); font-size: 0.82em; margin-left: 0.35em; white-space: nowrap; }
 
-.scrim-form { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: 1.6em; align-items: start; }
-.scrim-form__left, .scrim-form__right { display: flex; flex-direction: column; gap: 0.72em; min-width: 0; }
+.scrim-form { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); grid-template-areas: "left right" "actions right"; gap: 0.8em 1.6em; align-items: start; }
+.scrim-form__left { grid-area: left; display: flex; flex-direction: column; gap: 0.72em; min-width: 0; }
+.scrim-form__right { grid-area: right; display: flex; flex-direction: column; gap: 0.72em; min-width: 0; }
 .scrim-form__top { display: flex; flex-direction: column; gap: 0.25em; }
 .scrim-form__pair { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); gap: 0.9em; }
 .scrim-field { display: flex; flex-direction: column; gap: 0.28em; min-width: 0; }
@@ -864,7 +865,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-hint { font-size: 0.84em; }
 .scrim-err { color: var(--ink); background: var(--them-tint); border-left: 0.22em solid var(--them); padding: 0.24em 0.55em; border-radius: 0.28em; font-size: 0.85em; font-weight: 600; }
 
-.scrim-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75em; margin-top: 0.25em; }
+.scrim-actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75em; margin-top: 0.25em; }
 .scrim-actions .btn { font-size: 0.98em; padding: 0.58em 1.15em; }
 .scrim-delete-link { margin-left: auto; }
 
@@ -910,12 +911,25 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .scrim-maps tbody tr:first-child { border-top: 0; }
   .scrim-maps tbody th, .scrim-maps tbody td { display: block; width: auto; padding: 0; border: 0; }
   .scrim-maps tbody .scrim-maps__rate, .scrim-maps tbody .scrim-maps__five, .scrim-maps tbody .scrim-maps__with { display: none; }
-  .scrim-maps__phone-five { display: block; margin-top: 0.35em; }
+  .scrim-maps__phone-five { display: block; margin-top: 0.28em; }
   .scrim-maps__rec { text-align: right; font-weight: 700; }
   .scrim-maps__phone-sub { display: block; font-size: 0.82em; font-weight: 400; margin-top: 0.15em; }
   .scrim-map-layout { grid-template-columns: minmax(0, 1fr); gap: 1.1em; }
-  .scrim-form { grid-template-columns: minmax(0, 1fr); gap: 1.2em; }
+  .scrim-list thead { display: none; }
+  .scrim-list, .scrim-list tbody { display: block; }
+  .scrim-list tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em 0.6em; padding: 0.65em 0; border-top: 1px solid var(--hair); }
+  .scrim-list tbody tr:first-child { border-top: 0; }
+  .scrim-list tbody td { display: block; padding: 0; border: 0; }
+  .scrim-list__date { order: 1; font-size: 0.86em; }
+  .scrim-list__opp { order: 2; flex: 1 1 6em; max-width: none; }
+  .scrim-list--all .scrim-list__map { order: 3; font-size: 0.86em; }
+  .scrim-list__score { order: 4; }
+  .scrim-list__act { order: 5; }
+  .scrim-list__five { order: 6; flex: 1 1 60%; min-width: 0; }
+  .scrim-list__side { order: 7; font-size: 0.82em; }
+  .scrim-form { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "right" "actions"; gap: 1.1em; }
   .scrim-form__pair { grid-template-columns: minmax(0, 1fr); }
-  .scrim-map-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .scrim-map-grid, .scrim-empty-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .scrim-slot__pic { height: 9.5em; }
   .scrim-roster { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }

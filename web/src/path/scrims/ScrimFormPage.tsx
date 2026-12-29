@@ -350,21 +350,6 @@ export function ScrimFormPage({
             {problems.defense ? <p className="scrim-err" role="alert">{problems.defense}</p> : null}
             {problems.sides ? <p className="scrim-err" role="alert">{problems.sides}</p> : null}
           </fieldset>
-
-          <div className="scrim-actions">
-            <button type="submit" className="btn">Save</button>
-            {mode === "add" ? (
-              <button type="button" className="btn btn--light" onClick={() => submit(true)}>
-                Save and add another
-              </button>
-            ) : null}
-            <button type="button" className="why" onClick={onCancel}>Cancel</button>
-            {mode === "edit" ? (
-              <button type="button" className="why scrim-delete-link" onClick={handleDelete}>
-                Delete this scrim
-              </button>
-            ) : null}
-          </div>
         </div>
 
         <div className="scrim-form__right">
@@ -380,6 +365,21 @@ export function ScrimFormPage({
             firstSlotRef={firstSlotRef}
           />
           {problems.five ? <p className="scrim-err" role="alert">{problems.five}</p> : null}
+        </div>
+
+        <div className="scrim-actions">
+          <button type="submit" className="btn">Save</button>
+          {mode === "add" ? (
+            <button type="button" className="btn btn--light" onClick={() => submit(true)}>
+              Save and add another
+            </button>
+          ) : null}
+          <button type="button" className="why" onClick={onCancel}>Cancel</button>
+          {mode === "edit" ? (
+            <button type="button" className="why scrim-delete-link" onClick={handleDelete}>
+              Delete this scrim
+            </button>
+          ) : null}
         </div>
       </form>
     </Frame>

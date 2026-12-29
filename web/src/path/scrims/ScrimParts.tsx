@@ -110,9 +110,10 @@ export function ScrimListTable({
   editable: boolean;
   assets: PrepAssets | null;
 }) {
+  const listCls = showMap ? "scrim-list scrim-list--all" : "scrim-list";
   return (
     <div className="scrim-table-wrap">
-      <table className="scrim-list">
+      <table className={listCls}>
         <thead>
           <tr>
             <th scope="col">Date</th>

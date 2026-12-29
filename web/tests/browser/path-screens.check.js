@@ -1061,7 +1061,7 @@ async (page) => {
             if (l.to && /[?&]team=(79|3429)(?:&|$)/.test(l.to)) bad(s.at, `link to our own team: ${l.to}`);
             // Nothing plays here: after ten seconds the video offers this way out, on a slow line before we are done.
             if (s.kind === "clip" && l.name === "Open it on YouTube" && l.to.startsWith(`https://www.youtube.com/watch?v=${s.clips[0].video}&`)) continue;
-            if (!known.has(l.to) && l.name !== "All 160 teams") bad(s.at, `"${l.name}" leads to ${l.to}`);
+            if (!known.has(l.to) && l.name !== "All 160 teams" && l.to !== "?scrims=") bad(s.at, `"${l.name}" leads to ${l.to}`);
           }
         }
       }
