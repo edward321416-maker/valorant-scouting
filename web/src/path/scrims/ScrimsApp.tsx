@@ -9,9 +9,11 @@ import { hrefOfScrims, settleScrimPlace, type ScrimPlace } from "./route";
 import { browserScrimStore, watchScrims, type LoadedScrims, type UndoScrim } from "./store";
 import { reasonText } from "./words";
 import { ScrimAllPage } from "./ScrimAllPage";
+import { ScrimFormPage } from "./ScrimFormPage";
 import { ScrimMapPage } from "./ScrimMapPage";
 import { ScrimMaps } from "./ScrimMaps";
 import type { ScrimBanner } from "./ScrimParts";
+import { WantedFivePage } from "./WantedFivePage";
 
 const EMPTY_OWN: OwnScrims = { scrims: [], wanted: {}, started: false };
 
@@ -99,6 +101,84 @@ export function ScrimsScreen({
     reload();
   }, [store, reload]);
 
+  const navigateBack = useCallback((nextBanner: ScrimBanner | null, fallback?: ScrimPlace) => {
+    setBanner(nextBanner);
+    reload();
+    navigate(hrefOf({ scrims: fallback ?? returnToRef.current }));
+  }, [reload]);
+
+  if (settled.place.view === "add") {
+    return (
+      <ScrimFormPage
+        key={`add-${settled.place.map ?? "none"}-${entryId}`}
+        mode="add"
+        presetMap={settled.place.map}
+        scrim={null}
+        own={own}
+        example={display.example}
+        onSave={(input) => {
+          const res = store.addScrim(input);
+          if (res.saved) reload();
+          return res;
+        }}
+        onSavedBack={() => navigateBack({ kind: "saved", text: "Saved." })}
+        onDeletedBack={() => {}}
+        onCancel={() => navigateBack(null)}
+        assets={assets}
+        entryId={entryId}
+      />
+    );
+  }
+  if (settled.place.view === "edit") {
+    const editId = settled.place.id;
+    const target = own.scrims.find((s) => s.id === editId) ?? null;
+    if (target) {
+      return (
+        <ScrimFormPage
+          key={`edit-${target.id}`}
+          mode="edit"
+          presetMap={null}
+          scrim={target}
+          own={own}
+          example={false}
+          onSave={(input) => {
+            const res = store.updateScrim(target.id, input, target.changedAt);
+            if (res.saved) reload();
+            return res;
+          }}
+          onDelete={(id) => {
+            const res = store.deleteScrim(id);
+            if (res.saved) reload();
+            return res;
+          }}
+          onSavedBack={() => navigateBack({ kind: "saved", text: "Saved." })}
+          onDeletedBack={(undo) => navigateBack({ kind: "deleted", text: "Deleted.", undo })}
+          onCancel={() => navigateBack(null)}
+          assets={assets}
+          entryId={entryId}
+        />
+      );
+    }
+  }
+  if (settled.place.view === "five") {
+    const map = settled.place.map;
+    return (
+      <WantedFivePage
+        key={`five-${map}`}
+        map={map}
+        current={own.wanted[map] ?? null}
+        onSave={(five) => {
+          const res = store.setWantedFive(map, five);
+          if (res.saved) reload();
+          return res;
+        }}
+        onSavedBack={() => navigateBack({ kind: "saved", text: "Saved." }, { view: "map", map })}
+        onCancel={() => navigateBack(null, { view: "map", map })}
+        assets={assets}
+        entryId={entryId}
+      />
+    );
+  }
   if (settled.place.view === "map") {
     return (
       <ScrimMapPage
