@@ -46,6 +46,10 @@ export function mapLevel({ games, winRate }: RecordCount): MapLevel {
 
 export const sameFive = (first: Five, second: Five): boolean => first.every((agent) => second.includes(agent));
 
+/** Order-insensitive equality for a map's wanted-five choice (including none chosen). */
+export const sameWantedFive = (first: Five | null, second: Five | null): boolean =>
+  first === null || second === null ? first === second : sameFive(first, second);
+
 /** Null when this map has no wanted five. An empty list means the fives match. */
 export function outsideWantedFive(five: Five, wanted: Five | null | undefined): ScrimAgent[] | null {
   return wanted ? five.filter((agent) => !wanted.includes(agent)) : null;

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countMaps, type MapCount } from "../src/path/scrims/counts.ts";
+import { countMaps, sameWantedFive, type MapCount } from "../src/path/scrims/counts.ts";
 import { EXAMPLE_SCRIMS } from "../src/path/scrims/example.ts";
 import {
   buildScrimInput, chooseFormMap, createFivePicker, defaultFiveForMap, emptyScrimForm, nextVersionConflict,
-  pickFiveAgent, pickFormAgent, resetFormForAnother, sameWantedFive, scrimFormFromScrim, selectFiveSlot,
+  pickFiveAgent, pickFormAgent, resetFormForAnother, scrimFormFromScrim, selectFiveSlot,
   selectFormSlot, toFive,
 } from "../src/path/scrims/form.ts";
 import type { Five, Scrim, ScrimBook, ScrimMap } from "../src/path/scrims/model.ts";

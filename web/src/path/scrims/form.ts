@@ -296,12 +296,6 @@ export interface VersionConflict<T> {
   readonly again: boolean;
 }
 
-/** Order-insensitive equality for a map's wanted-five choice (including none chosen). */
-export function sameWantedFive(a: Five | null, b: Five | null): boolean {
-  if (a === null || b === null) return a === b;
-  return a.every((agent) => b.includes(agent));
-}
-
 /**
  * Decide the next conflict panel state when storage rejects a save as changed-elsewhere.
  * Keeps the existing panel (and its headline) when the stored version matches what the panel already shows;

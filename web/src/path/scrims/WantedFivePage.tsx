@@ -5,8 +5,9 @@ import { Frame } from "../Frame";
 import { agentName, mapName } from "../names";
 import { Crumb, Title } from "../parts";
 import { hrefOf } from "../route";
+import { sameWantedFive } from "./counts";
 import {
-  createFivePicker, nextVersionConflict, pickFiveAgent, sameWantedFive, selectFiveSlot, toFive,
+  createFivePicker, nextVersionConflict, pickFiveAgent, selectFiveSlot, toFive,
   type FivePickerState, type VersionConflict,
 } from "./form";
 import type { Five, ScrimMap } from "./model";

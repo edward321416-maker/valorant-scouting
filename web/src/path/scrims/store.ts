@@ -1,5 +1,5 @@
 import { browserStorage, isObj, type StorageLike } from "../../prep/store.ts";
-import { sameFive } from "./counts.ts";
+import { sameWantedFive } from "./counts.ts";
 import {
   DAY_MS, hasOnly, makeScrimFile, parseScrimFile, readDeletion, readJson, readScrim, readWanted,
   type FileProblem, type ReadProblem, type ReadResult, type ScrimBackup,
@@ -100,8 +100,6 @@ function decode(key: string, raw: string): Stored {
 const encode = (value: unknown) => JSON.stringify({ version: SCRIM_STORE_VERSION, value });
 const later = (first: string, second: string) => Date.parse(first) > Date.parse(second);
 const deletionWins = (deletion: Deletion, scrim: Scrim) => !later(scrim.changedAt, deletion.deletedAt);
-const sameWantedChoice = (a: Five | null, b: Five | null) =>
-  a === null || b === null ? a === b : sameFive(a, b);
 
 function nextTime(now: Date, previous?: string): string {
   const current = Number.isFinite(now.getTime()) ? now.getTime() : Date.now();
@@ -297,7 +295,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     if (!rows.ok) return failed(rows.reason);
     const old = rows.value.get(key)?.entry;
     const storedFive = old?.kind === "wanted" ? old.value.five : null;
-    if (seen !== undefined && !sameWantedChoice(storedFive, seen) && !sameWantedChoice(storedFive, checked.value)) {
+    if (seen !== undefined && !sameWantedFive(storedFive, seen) && !sameWantedFive(storedFive, checked.value)) {
       return failed("changed-elsewhere");
     }
     const choice = { five: checked.value, changedAt: nextTime(now(), old?.kind === "wanted" ? old.value.changedAt : undefined) };
@@ -365,7 +363,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
       const old = rows.value.get(key)?.entry;
       if (old?.kind === "wanted" && !later(choice.changedAt, old.value.changedAt)) continue;
       const prevFive = old?.kind === "wanted" ? old.value.five : null;
-      if (!sameWantedChoice(prevFive, choice.five)) counts.wantedChanged++;
+      if (!sameWantedFive(prevFive, choice.five)) counts.wantedChanged++;
       puts.push(change(key, rows.value, encode(choice)));
     }
     if (puts.length === 0) {
