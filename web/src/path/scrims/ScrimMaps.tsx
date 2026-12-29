@@ -1,5 +1,5 @@
 // All maps screen (?scrims=): headline, map summary table (or empty first-visit view), empty maps sentence, key and links.
-import { Fragment } from "react";
+import { Fragment, useRef, type ChangeEvent } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { Frame } from "../Frame";
 import { MapThumb } from "../MapPicture";
@@ -11,7 +11,7 @@ import { SCRIM_MAPS, type ScrimBook } from "./model";
 import type { UndoScrim } from "./store";
 import { partitionMaps } from "./view";
 import {
-  allMapsHeadline, exampleCountLine, NO_WANTED_FIVE_LABEL, recordedLine, recordLabel, recordText,
+  allMapsHeadline, exampleCountLine, LOAD_RETRY_HINT, NO_WANTED_FIVE_LABEL, recordedLine, recordLabel, recordText,
 } from "./words";
 import { AgentFace, BannerBar, ExampleNotice, type ScrimBanner } from "./ScrimParts";
 
@@ -26,26 +26,45 @@ export function ScrimMaps({
   book,
   example,
   unavailableReason,
+  unreadableNotice,
   banner,
   onStartOwn,
   onUndo,
+  onExport,
+  onImportText,
   assets,
   entryId,
 }: {
   book: ScrimBook;
   example: boolean;
   unavailableReason: string | null;
+  unreadableNotice: string | null;
   banner: ScrimBanner | null;
   onStartOwn: () => void;
   onUndo: (undo: UndoScrim) => void;
+  onExport: () => void;
+  onImportText: (text: string) => void;
   assets: PrepAssets | null;
   entryId: string;
 }) {
+  const fileRef = useRef<HTMLInputElement>(null);
   const rows = countMaps(book);
   const { lines, empty } = partitionMaps(rows);
   const headline = allMapsHeadline(rows);
   const nothingWritten = !example && lines.length === 0;
   const hasWinRate = lines.some((row) => row.winRate !== null);
+
+  const onFileChosen = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      onImportText(text);
+    } catch {
+      onImportText("{");
+    }
+  };
 
   return (
     <Frame title="Our scrims · Opponent Scout" kind="scrims" entry={entryId}>
@@ -65,7 +84,8 @@ export function ScrimMaps({
       </div>
 
       {example ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
-      <BannerBar banner={banner} onUndo={onUndo} />
+      <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} />
+      <input ref={fileRef} type="file" accept=".json,application/json" className="sr" tabIndex={-1} onChange={onFileChosen} aria-label="Choose a scrim backup file" />
 
       {nothingWritten ? (
         <section className="scrim-empty-start" aria-label="Choose the five we want on a map first">
@@ -79,6 +99,12 @@ export function ScrimMaps({
                 <span className="scrim-map-btn__name">{mapName(map)}</span>
               </Go>
             ))}
+          </div>
+          <div className="scrim-empty-load">
+            <button type="button" className="link" onClick={() => fileRef.current?.click()}>
+              Load a file
+            </button>
+            <span className="quiet scrim-load-hint">{LOAD_RETRY_HINT}</span>
           </div>
         </section>
       ) : (
@@ -200,6 +226,13 @@ export function ScrimMaps({
                   All scrims by date
                 </Go>
               ) : null}
+              <button type="button" className="link" onClick={onExport}>
+                Save a copy to a file
+              </button>
+              <button type="button" className="link" onClick={() => fileRef.current?.click()}>
+                Load a file
+              </button>
+              <span className="quiet scrim-load-hint">{LOAD_RETRY_HINT}</span>
             </div>
           </div>
         </>

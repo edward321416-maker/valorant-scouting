@@ -8,7 +8,7 @@ import { hrefOf } from "../route";
 import { createFivePicker, pickFiveAgent, selectFiveSlot, toFive, type FivePickerState } from "./form";
 import type { Five, ScrimMap } from "./model";
 import type { SaveResult } from "./store";
-import { fiveSourceLine, reasonText, wantedFiveHeading } from "./words";
+import { fiveSourceLine, reasonTextFor, wantedFiveHeading } from "./words";
 import { FivePicker } from "./FivePicker";
 
 export function WantedFivePage({
@@ -42,7 +42,7 @@ export function WantedFivePage({
     }
     const res = onSave(five);
     if (!res.saved) {
-      setError(res.reason === "invalid" ? res.problem.message : reasonText(res.reason));
+      setError(res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "wanted"));
       return;
     }
     onSavedBack();

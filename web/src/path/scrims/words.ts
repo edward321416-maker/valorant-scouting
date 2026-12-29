@@ -34,6 +34,18 @@ export const REASON_TEXT: Readonly<Record<SaveProblem, string>> = {
 
 export const reasonText = (reason: SaveProblem): string => REASON_TEXT[reason];
 
+export type StoreAction = "export" | "undo" | "add" | "update" | "delete" | "wanted" | "start" | "import";
+
+/** Context-aware error text where the generic table sentence would be untrue, backed by exhaustive REASON_TEXT. */
+export function reasonTextFor(reason: SaveProblem, action: StoreAction): string {
+  if (reason === "broken" && action === "export") return "Could not make the backup file.";
+  if (reason === "broken" && action === "undo") return REASON_TEXT["undo-expired"];
+  if (reason === "changed-elsewhere" && (action === "wanted" || action === "start" || action === "add" || action === "import")) {
+    return "Something changed in another tab. Try again.";
+  }
+  return REASON_TEXT[reason];
+}
+
 /** "1 scrim", "46 scrims". */
 export const scrimCount = (n: number): string => `${n} ${n === 1 ? "scrim" : "scrims"}`;
 

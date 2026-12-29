@@ -11,7 +11,7 @@ import type { SaveProblem } from "../src/path/scrims/store.ts";
 import { knownOpponents, partitionMaps, scrimListRows } from "../src/path/scrims/view.ts";
 import {
   allMapsHeadline, emptyMapsLine, exampleCountLine, exportUnreadableLine, fiveSourceLine, formatFormDate, formatScrimDate,
-  importSummaryLine, loadUnreadableLine, mapHeadline, mapSummaryLine, REASON_TEXT, reasonText,
+  importSummaryLine, loadUnreadableLine, mapHeadline, mapSummaryLine, REASON_TEXT, reasonText, reasonTextFor,
   recordedLine, recordLabel, recordText, scrimCount, wantedFiveHeading,
 } from "../src/path/scrims/words.ts";
 import { hrefOf, readPlace } from "../src/path/route.ts";
@@ -123,6 +123,13 @@ test("every SaveProblem reason has the exact expected text", () => {
     assert.equal(reasonText(reason), expected[reason]);
     assert.ok(!reasonText(reason).toLowerCase().includes("wanted five"));
   }
+  assert.equal(reasonTextFor("broken", "export"), "Could not make the backup file.");
+  assert.equal(reasonTextFor("broken", "undo"), expected["undo-expired"]);
+  assert.equal(reasonTextFor("changed-elsewhere", "wanted"), "Something changed in another tab. Try again.");
+  assert.equal(reasonTextFor("changed-elsewhere", "start"), "Something changed in another tab. Try again.");
+  assert.equal(reasonTextFor("changed-elsewhere", "add"), "Something changed in another tab. Try again.");
+  assert.equal(reasonTextFor("changed-elsewhere", "import"), "Something changed in another tab. Try again.");
+  assert.equal(reasonTextFor("changed-elsewhere", "update"), expected["changed-elsewhere"]);
 });
 
 test("example scrims partition into 7 lines totaling 46 scrims (none left out) and match expected counts", () => {

@@ -68,23 +68,34 @@ export function ExampleNotice({
 
 export function BannerBar({
   banner,
+  unreadableNotice,
   onUndo,
 }: {
   banner: ScrimBanner | null;
+  unreadableNotice?: string | null;
   onUndo?: (undo: UndoScrim) => void;
 }) {
-  if (!banner) return null;
-  const isError = banner.kind === "error";
+  if (!banner && !unreadableNotice) return null;
+  const isError = banner?.kind === "error";
   const cls = isError ? "scrim-banner scrim-banner--error" : "scrim-banner";
   return (
-    <div className={cls} role="status" aria-live="polite">
-      <span>{banner.text}</span>
-      {banner.undo && onUndo ? (
-        <button type="button" className="link" onClick={() => onUndo(banner.undo!)}>
-          Undo
-        </button>
+    <>
+      {unreadableNotice ? (
+        <div className="scrim-notice" role="status">
+          <span>{unreadableNotice}</span>
+        </div>
       ) : null}
-    </div>
+      {banner ? (
+        <div className={cls} role="status" aria-live="polite">
+          <span>{banner.text}</span>
+          {banner.undo && onUndo ? (
+            <button type="button" className="link" onClick={() => onUndo(banner.undo!)}>
+              Undo
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
   );
 }
 

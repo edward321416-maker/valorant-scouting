@@ -13,6 +13,7 @@ export function ScrimAllPage({
   book,
   example,
   unavailableReason,
+  unreadableNotice,
   banner,
   onStartOwn,
   onUndo,
@@ -22,6 +23,7 @@ export function ScrimAllPage({
   book: ScrimBook;
   example: boolean;
   unavailableReason: string | null;
+  unreadableNotice: string | null;
   banner: ScrimBanner | null;
   onStartOwn: () => void;
   onUndo: (undo: UndoScrim) => void;
@@ -46,7 +48,7 @@ export function ScrimAllPage({
       </div>
 
       {example ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
-      <BannerBar banner={banner} onUndo={onUndo} />
+      <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} />
 
       <section className="scrim-card" aria-label="All scrims by date">
         {rows.length > 0 ? (

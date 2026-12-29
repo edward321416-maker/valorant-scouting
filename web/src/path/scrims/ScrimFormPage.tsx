@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { Frame } from "../Frame";
 import { MapThumb } from "../MapPicture";
-import { mapName } from "../names";
+import { agentName, mapName } from "../names";
 import { Crumb, Title } from "../parts";
 import { hrefOf } from "../route";
 import {
@@ -13,16 +13,18 @@ import {
 import { SCRIM_MAPS, type OwnScrims, type Scrim, type ScrimInput, type ScrimMap } from "./model";
 import type { SaveResult, UndoScrim } from "./store";
 import { knownOpponents } from "./view";
-import { EXAMPLE_FORM_HINT, fiveSourceLine, reasonText } from "./words";
+import { EXAMPLE_FORM_HINT, fiveSourceLine, formatScrimDate, reasonTextFor } from "./words";
 import { FivePicker } from "./FivePicker";
 
 export function ScrimFormPage({
   mode,
   presetMap,
   scrim,
+  latestStored,
   own,
   example,
   onSave,
+  onSaveAgain,
   onDelete,
   onSavedBack,
   onDeletedBack,
@@ -33,9 +35,11 @@ export function ScrimFormPage({
   mode: "add" | "edit";
   presetMap: ScrimMap | null;
   scrim: Scrim | null;
+  latestStored: Scrim | null;
   own: OwnScrims;
   example: boolean;
-  onSave: (input: ScrimInput) => SaveResult<Scrim>;
+  onSave: (input: ScrimInput, seenChangedAt: string) => SaveResult<Scrim>;
+  onSaveAgain?: (input: ScrimInput) => SaveResult<Scrim>;
   onDelete?: (id: string) => SaveResult<UndoScrim>;
   onSavedBack: () => void;
   onDeletedBack: (undo: UndoScrim) => void;
@@ -45,11 +49,13 @@ export function ScrimFormPage({
 }) {
   // Never read example scrims for opponent suggestions or five auto-fill: only `own`.
   const opponents = useMemo(() => knownOpponents(own.scrims), [own.scrims]);
+  const [seenChangedAt, setSeenChangedAt] = useState(() => scrim?.changedAt ?? "");
   const [form, setForm] = useState<ScrimFormState>(() =>
     mode === "edit" && scrim ? scrimFormFromScrim(scrim) : emptyScrimForm(new Date(), presetMap, own),
   );
   const [problems, setProblems] = useState<FormProblems>({});
   const [status, setStatus] = useState<{ kind: "saved" | "error"; text: string } | null>(null);
+  const [conflict, setConflict] = useState<"changed-elsewhere" | "deleted-elsewhere" | null>(null);
   const clearProblem = (...fields: FormField[]) =>
     setProblems((p) => {
       if (!fields.some((f) => p[f] !== undefined)) return p;
@@ -82,26 +88,32 @@ export function ScrimFormPage({
     map[field]?.focus();
   };
 
-  const submit = (stayAndAddAnother: boolean) => {
+  const submit = (stayAndAddAnother: boolean, overrideChangedAt?: string) => {
     const built = buildScrimInput(form);
     if (!built.ok) {
       setProblems(built.problems);
       setStatus(null);
+      setConflict(null);
       focusField(built.firstField);
       return;
     }
     setProblems({});
-    const res = onSave(built.value);
+    const res = onSave(built.value, overrideChangedAt ?? seenChangedAt);
     if (!res.saved) {
       if (res.reason === "invalid") {
         const f = res.problem.field as FormField;
         setProblems({ [f]: res.problem.message });
         focusField(f);
+      } else if (mode === "edit" && (res.reason === "changed-elsewhere" || res.reason === "deleted-elsewhere")) {
+        setConflict(res.reason);
+        setStatus(null);
       } else {
-        setStatus({ kind: "error", text: reasonText(res.reason) });
+        setConflict(null);
+        setStatus({ kind: "error", text: reasonTextFor(res.reason, mode === "edit" ? "update" : "add") });
       }
       return;
     }
+    setConflict(null);
     if (stayAndAddAnother) {
       setForm((prev) => resetFormForAnother(prev));
       setProblems({});
@@ -110,6 +122,34 @@ export function ScrimFormPage({
     } else {
       onSavedBack();
     }
+  };
+
+  const handleSaveMine = () => {
+    if (latestStored) {
+      setSeenChangedAt(latestStored.changedAt);
+      submit(false, latestStored.changedAt);
+    } else {
+      submit(false);
+    }
+  };
+
+  const handleSaveAgain = () => {
+    if (!onSaveAgain) return;
+    const built = buildScrimInput(form);
+    if (!built.ok) {
+      setProblems(built.problems);
+      setConflict(null);
+      focusField(built.firstField);
+      return;
+    }
+    const res = onSaveAgain(built.value);
+    if (!res.saved) {
+      setConflict(null);
+      setStatus({ kind: "error", text: res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "add") });
+      return;
+    }
+    setConflict(null);
+    onSavedBack();
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -121,7 +161,7 @@ export function ScrimFormPage({
     if (!scrim || !onDelete) return;
     const res = onDelete(scrim.id);
     if (!res.saved) {
-      setStatus({ kind: "error", text: res.reason === "invalid" ? res.problem.message : reasonText(res.reason) });
+      setStatus({ kind: "error", text: res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "delete") });
       return;
     }
     onDeletedBack(res.value);
@@ -143,6 +183,29 @@ export function ScrimFormPage({
             {status ? (
               <div className={statusCls} role="status" aria-live="polite">
                 {status.text}
+              </div>
+            ) : null}
+            {conflict === "changed-elsewhere" ? (
+              <div className="scrim-conflict" role="alert">
+                <p><strong>{reasonTextFor("changed-elsewhere", "update")}</strong></p>
+                {latestStored ? (
+                  <p className="quiet">
+                    Stored now: {formatScrimDate(latestStored.date)} · {latestStored.opponent} · {mapName(latestStored.map)} · {latestStored.ours}–{latestStored.theirs} ({latestStored.five.map(agentName).join(", ")})
+                  </p>
+                ) : null}
+                <div className="scrim-conflict__actions">
+                  <button type="button" className="btn btn--light" onClick={handleSaveMine}>Save mine</button>
+                  <button type="button" className="why" onClick={onCancel}>Keep that one</button>
+                </div>
+              </div>
+            ) : null}
+            {conflict === "deleted-elsewhere" ? (
+              <div className="scrim-conflict" role="alert">
+                <p><strong>{reasonTextFor("deleted-elsewhere", "update")}</strong></p>
+                <div className="scrim-conflict__actions">
+                  <button type="button" className="btn btn--light" onClick={handleSaveAgain}>Save it again</button>
+                  <button type="button" className="why" onClick={onCancel}>Leave it deleted</button>
+                </div>
               </div>
             ) : null}
           </div>

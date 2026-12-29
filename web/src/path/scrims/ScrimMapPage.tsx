@@ -17,6 +17,7 @@ export function ScrimMapPage({
   book,
   example,
   unavailableReason,
+  unreadableNotice,
   banner,
   onStartOwn,
   onUndo,
@@ -27,6 +28,7 @@ export function ScrimMapPage({
   book: ScrimBook;
   example: boolean;
   unavailableReason: string | null;
+  unreadableNotice: string | null;
   banner: ScrimBanner | null;
   onStartOwn: () => void;
   onUndo: (undo: UndoScrim) => void;
@@ -45,7 +47,7 @@ export function ScrimMapPage({
       {summary ? <p className="lead">{summary}</p> : null}
 
       {example ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
-      <BannerBar banner={banner} onUndo={onUndo} />
+      <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} />
 
       <div className="scrim-map-layout">
         <aside className="scrim-side" aria-label={`The five we want on ${title}`}>
