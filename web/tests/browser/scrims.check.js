@@ -178,7 +178,13 @@ async (page) => {
     p.setDefaultTimeout(10_000);
     const consoleErrors = [];
     const prepReqs = [];
-    p.on("console", (m) => { if (m.type() === "error" && p.url().includes("scrims=")) consoleErrors.push(m.text()); });
+    const OPTIONAL_ART = /\/prep-data\/art\/[a-z]+\.webp$/;
+    p.on("console", (m) => {
+      const from = m.location()?.url ?? "";
+      if (m.type() === "error" && !(OPTIONAL_ART.test(from) && m.text().includes("404"))) {
+        consoleErrors.push(from ? `${m.text()} (${from})` : m.text());
+      }
+    });
     p.on("pageerror", (e) => consoleErrors.push(e.message));
     p.on("request", (req) => { if (p.url().includes("scrims=") && req.url().includes("/prep-data/")) prepReqs.push(req.url()); });
 
