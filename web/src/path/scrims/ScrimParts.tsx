@@ -51,7 +51,7 @@ export function ExampleNotice({
   onStartOwn: () => void;
 }) {
   return (
-    <div className="scrim-notice" role="status">
+    <div className="scrim-notice">
       {unavailableReason ? (
         <span>{unavailableReason}</span>
       ) : (
@@ -81,12 +81,12 @@ export function BannerBar({
   return (
     <>
       {unreadableNotice ? (
-        <div className="scrim-notice" role="status">
+        <div className="scrim-notice">
           <span>{unreadableNotice}</span>
         </div>
       ) : null}
       {banner ? (
-        <div className={cls} role="status" aria-live="polite">
+        <div className={cls}>
           <span>{banner.text}</span>
           {banner.undo && onUndo ? (
             <button type="button" className="link" onClick={() => onUndo(banner.undo!)}>

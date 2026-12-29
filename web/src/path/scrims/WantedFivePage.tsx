@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { Frame } from "../Frame";
-import { mapName } from "../names";
+import { agentName, mapName } from "../names";
 import { Crumb, Title } from "../parts";
 import { hrefOf } from "../route";
 import { createFivePicker, pickFiveAgent, selectFiveSlot, toFive, type FivePickerState } from "./form";
@@ -14,6 +14,7 @@ import { FivePicker } from "./FivePicker";
 export function WantedFivePage({
   map,
   current,
+  readStoredFive,
   onSave,
   onSavedBack,
   onCancel,
@@ -22,34 +23,58 @@ export function WantedFivePage({
 }: {
   map: ScrimMap;
   current: Five | null;
-  onSave: (five: Five | null) => SaveResult<null>;
+  readStoredFive: (map: ScrimMap) => Five | null;
+  onSave: (five: Five | null, seen: Five | null) => SaveResult<null>;
   onSavedBack: () => void;
   onCancel: () => void;
   assets: PrepAssets | null;
   entryId: string;
 }) {
+  const [seenFive, setSeenFive] = useState<Five | null>(() => current);
   const [picker, setPicker] = useState<FivePickerState>(() => createFivePicker(current));
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<{ stored: Five | null; again: boolean } | null>(null);
   const firstSlotRef = useRef<HTMLButtonElement>(null);
+  const leavingRef = useRef(false);
 
-  const handleSave = () => {
+  const saveWith = (seen: Five | null) => {
+    if (leavingRef.current) return;
     const allEmpty = picker.slots.every((s) => s === null);
     const five = allEmpty ? null : toFive(picker.slots);
     if (!allEmpty && !five) {
       setError("Choose five agents, or none.");
+      setConflict(null);
       firstSlotRef.current?.focus();
       return;
     }
-    const res = onSave(five);
+    const res = onSave(five, seen);
     if (!res.saved) {
-      setError(res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "wanted"));
+      if (res.reason === "changed-elsewhere") {
+        const fresh = readStoredFive(map);
+        setConflict({ stored: fresh, again: conflict !== null });
+        setError(null);
+      } else {
+        setConflict(null);
+        setError(res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "wanted"));
+      }
       return;
     }
+    setConflict(null);
+    leavingRef.current = true;
     onSavedBack();
+  };
+
+  const handleSave = () => saveWith(seenFive);
+
+  const handleSaveMine = () => {
+    if (!conflict) return;
+    setSeenFive(conflict.stored);
+    saveWith(conflict.stored);
   };
 
   const handleClear = () => {
     setError(null);
+    setConflict(null);
     setPicker(createFivePicker(null));
   };
 
@@ -68,6 +93,24 @@ export function WantedFivePage({
       <p className="lead">{fiveSourceLine(null, "manual", hasEmptySlot)}</p>
 
       {error ? <div className="scrim-banner scrim-banner--error" role="alert">{error}</div> : null}
+      {conflict ? (
+        <div className="scrim-conflict" role="alert">
+          <p>
+            <strong>
+              {conflict.again
+                ? `The five we want on ${title} was changed once more in another tab.`
+                : `The five we want on ${title} was changed in another tab.`}
+            </strong>
+          </p>
+          <p className="quiet">
+            What is saved now: {conflict.stored ? conflict.stored.map(agentName).join(", ") : "none chosen"}.
+          </p>
+          <div className="scrim-conflict__actions">
+            <button type="button" className="btn btn--light" onClick={handleSaveMine}>Save mine</button>
+            <button type="button" className="why" onClick={onCancel}>Keep that one</button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="scrim-wanted-editor">
         <FivePicker

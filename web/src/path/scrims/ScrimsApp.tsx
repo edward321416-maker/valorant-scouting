@@ -4,10 +4,10 @@ import type { PrepAssets } from "../../prep/assets";
 import { leaveFor, navigate } from "../../prep/nav";
 import { hrefOf } from "../route";
 import { scrimsForDisplay } from "./example";
-import type { OwnScrims, Scrim } from "./model";
+import type { OwnScrims, Scrim, ScrimMap } from "./model";
 import { hrefOfScrims, settleScrimPlace, type ScrimPlace } from "./route";
 import { browserScrimStore, watchScrims, type LoadedScrims, type UndoScrim } from "./store";
-import { exportUnreadableLine, importSummaryLine, loadUnreadableLine, reasonText, reasonTextFor } from "./words";
+import { deletedLine, exportUnreadableLine, importSummaryLine, loadUnreadableLine, reasonText, reasonTextFor } from "./words";
 import { ScrimAllPage } from "./ScrimAllPage";
 import { ScrimFormPage } from "./ScrimFormPage";
 import { ScrimMapPage } from "./ScrimMapPage";
@@ -49,7 +49,7 @@ export function ScrimsScreen({
   const [snap, setSnap] = useState(readSnapshot);
   const [banner, setBanner] = useState<ScrimBanner | null>(null);
   const pendingBannerRef = useRef(false);
-  const returnToRef = useRef<ScrimPlace>({ view: "maps" });
+  const returnToRef = useRef<ScrimPlace | null>(null);
   const prevEntryRef = useRef(entryId);
   // Keep the scrim snapshot as it was when the edit form opened so another tab's edit or delete never closes or overwrites the form.
   const openedEditRef = useRef<{ entryId: string; id: string; scrim: Scrim } | null>(null);
@@ -86,12 +86,26 @@ export function ScrimsScreen({
     [place, display.example, own.scrims, editSession],
   );
 
+  const isTransient = settled.place.view === "add" || settled.place.view === "edit" || settled.place.view === "five";
+
   // Track where non-form views are so Save / Cancel / Delete can return there.
   useEffect(() => {
-    if (settled.place.view === "maps" || settled.place.view === "map" || settled.place.view === "all") {
-      returnToRef.current = settled.place;
+    if (!isTransient) returnToRef.current = settled.place;
+  }, [isTransient, settled.place]);
+
+  // Mark form/picker history entries as transient so any in-page link (crumb or bar) leaves via leaveFor.
+  const want = hrefOfScrims(settled.place);
+  useEffect(() => {
+    const state = (window.history.state as Record<string, unknown> | null) ?? {};
+    const needUrl = (window.location.search || "?") !== want;
+    const needFlag = Boolean(state.transient) !== isTransient;
+    if (needUrl || needFlag) {
+      const nextState = { ...state };
+      if (isTransient) nextState.transient = true;
+      else delete nextState.transient;
+      window.history.replaceState(nextState, "", want);
     }
-  }, [settled.place]);
+  }, [want, isTransient, entryId]);
 
   // Banner belongs only to the screen returned to and clears on the next navigation step.
   useEffect(() => {
@@ -111,12 +125,15 @@ export function ScrimsScreen({
     }
   }, [entryId, settled.gone]);
 
-  const want = hrefOfScrims(settled.place);
-  useEffect(() => {
-    if ((window.location.search || "?") !== want) {
-      window.history.replaceState(window.history.state, "", want);
-    }
-  }, [want]);
+  const readStoredScrim = useCallback((id: string): Scrim | null => {
+    const res = store.load();
+    return res.ok ? (res.value.scrims.find((s) => s.id === id) ?? null) : null;
+  }, [store]);
+
+  const readStoredFive = useCallback((map: ScrimMap) => {
+    const res = store.load();
+    return res.ok ? (res.value.wanted[map] ?? null) : null;
+  }, [store]);
 
   const handleStartOwn = useCallback(() => {
     const res = store.startEmpty();
@@ -132,12 +149,19 @@ export function ScrimsScreen({
   const handleUndo = useCallback((undo: UndoScrim) => {
     const res = store.undoDelete(undo);
     if (!res.saved) {
+      if (res.reason === "undo-expired" && readStoredScrim(undo.scrim.id)) {
+        setBanner({ kind: "saved", text: "It is back already." });
+        reload();
+        requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-step-heading]")?.focus({ preventScroll: true }));
+        return;
+      }
       setBanner({ kind: "error", text: res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "undo") });
       return;
     }
     setBanner({ kind: "saved", text: "It is back." });
     reload();
-  }, [store, reload]);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-step-heading]")?.focus({ preventScroll: true }));
+  }, [store, reload, readStoredScrim]);
 
   const handleExport = useCallback(() => {
     const res = store.exportFile();
@@ -160,21 +184,25 @@ export function ScrimsScreen({
     setBanner({ kind: "saved", text: importSummaryLine(res.value) });
   }, [store, reload]);
 
-  const leaveForm = useCallback((nextBanner: ScrimBanner | null, fallback?: ScrimPlace) => {
+  const leaveForm = useCallback((nextBanner: ScrimBanner | null, fallback: ScrimPlace) => {
     pendingBannerRef.current = nextBanner !== null;
     setBanner(nextBanner);
     reload();
-    leaveFor(hrefOf({ scrims: fallback ?? returnToRef.current }));
+    leaveFor(hrefOf({ scrims: returnToRef.current ?? fallback }));
   }, [reload]);
 
+  const liveAnnouncement = banner ? banner.text : "";
+
+  let view;
   if (settled.place.view === "add") {
-    return (
+    const fallback: ScrimPlace = settled.place.map ? { view: "map", map: settled.place.map } : { view: "maps" };
+    view = (
       <ScrimFormPage
         key={`add-${settled.place.map ?? "none"}-${entryId}`}
         mode="add"
         presetMap={settled.place.map}
         scrim={null}
-        latestStored={null}
+        readStoredScrim={readStoredScrim}
         own={own}
         example={display.example}
         onSave={(input) => {
@@ -182,24 +210,23 @@ export function ScrimsScreen({
           if (res.saved) reload();
           return res;
         }}
-        onSavedBack={() => leaveForm({ kind: "saved", text: "Saved." })}
+        onSavedBack={() => leaveForm({ kind: "saved", text: "Saved." }, fallback)}
         onDeletedBack={() => {}}
-        onCancel={() => leaveForm(null)}
+        onCancel={() => leaveForm(null, fallback)}
         assets={assets}
         entryId={entryId}
       />
     );
-  }
-  if (settled.place.view === "edit" && editSession) {
+  } else if (settled.place.view === "edit" && editSession) {
     const editId = editSession.id;
-    const latestStored = own.scrims.find((s) => s.id === editId) ?? null;
-    return (
+    const fallback: ScrimPlace = { view: "maps" };
+    view = (
       <ScrimFormPage
         key={`edit-${editId}-${entryId}`}
         mode="edit"
         presetMap={null}
         scrim={editSession}
-        latestStored={latestStored}
+        readStoredScrim={readStoredScrim}
         own={own}
         example={false}
         onSave={(input, seenChangedAt) => {
@@ -217,35 +244,35 @@ export function ScrimsScreen({
           if (res.saved) reload();
           return res;
         }}
-        onSavedBack={() => leaveForm({ kind: "saved", text: "Saved." })}
-        onDeletedBack={(undo) => leaveForm({ kind: "deleted", text: "Deleted.", undo })}
-        onCancel={() => leaveForm(null)}
+        onSavedBack={() => leaveForm({ kind: "saved", text: "Saved." }, fallback)}
+        onDeletedBack={(undo) => leaveForm({ kind: "deleted", text: deletedLine(undo.scrim), undo }, fallback)}
+        onCancel={() => leaveForm(null, fallback)}
         assets={assets}
         entryId={entryId}
       />
     );
-  }
-  if (settled.place.view === "five") {
+  } else if (settled.place.view === "five") {
     const map = settled.place.map;
-    return (
+    const fallback: ScrimPlace = { view: "map", map };
+    view = (
       <WantedFivePage
         key={`five-${map}-${entryId}`}
         map={map}
         current={own.wanted[map] ?? null}
-        onSave={(five) => {
-          const res = store.setWantedFive(map, five);
+        readStoredFive={readStoredFive}
+        onSave={(five, seen) => {
+          const res = store.setWantedFive(map, five, seen);
           if (res.saved) reload();
           return res;
         }}
-        onSavedBack={() => leaveForm({ kind: "saved", text: "Saved." }, { view: "map", map })}
-        onCancel={() => leaveForm(null, { view: "map", map })}
+        onSavedBack={() => leaveForm({ kind: "saved", text: "Saved." }, fallback)}
+        onCancel={() => leaveForm(null, fallback)}
         assets={assets}
         entryId={entryId}
       />
     );
-  }
-  if (settled.place.view === "map") {
-    return (
+  } else if (settled.place.view === "map") {
+    view = (
       <ScrimMapPage
         map={settled.place.map}
         book={display.book}
@@ -259,9 +286,8 @@ export function ScrimsScreen({
         entryId={entryId}
       />
     );
-  }
-  if (settled.place.view === "all") {
-    return (
+  } else if (settled.place.view === "all") {
+    view = (
       <ScrimAllPage
         book={display.book}
         example={display.example}
@@ -274,20 +300,30 @@ export function ScrimsScreen({
         entryId={entryId}
       />
     );
+  } else {
+    view = (
+      <ScrimMaps
+        book={display.book}
+        example={display.example}
+        unavailableReason={unavailableReason}
+        unreadableNotice={unreadableNotice}
+        banner={banner}
+        onStartOwn={handleStartOwn}
+        onUndo={handleUndo}
+        onExport={handleExport}
+        onImportText={handleImportText}
+        assets={assets}
+        entryId={entryId}
+      />
+    );
   }
+
   return (
-    <ScrimMaps
-      book={display.book}
-      example={display.example}
-      unavailableReason={unavailableReason}
-      unreadableNotice={unreadableNotice}
-      banner={banner}
-      onStartOwn={handleStartOwn}
-      onUndo={handleUndo}
-      onExport={handleExport}
-      onImportText={handleImportText}
-      assets={assets}
-      entryId={entryId}
-    />
+    <>
+      <div className="sr" role="status" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
+      {view}
+    </>
   );
 }

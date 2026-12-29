@@ -16,11 +16,15 @@ import { knownOpponents } from "./view";
 import { EXAMPLE_FORM_HINT, fiveSourceLine, formatScrimDate, reasonTextFor } from "./words";
 import { FivePicker } from "./FivePicker";
 
+type ScrimConflict =
+  | { readonly kind: "changed"; readonly stored: Scrim; readonly again: boolean }
+  | { readonly kind: "deleted" };
+
 export function ScrimFormPage({
   mode,
   presetMap,
   scrim,
-  latestStored,
+  readStoredScrim,
   own,
   example,
   onSave,
@@ -35,7 +39,7 @@ export function ScrimFormPage({
   mode: "add" | "edit";
   presetMap: ScrimMap | null;
   scrim: Scrim | null;
-  latestStored: Scrim | null;
+  readStoredScrim: (id: string) => Scrim | null;
   own: OwnScrims;
   example: boolean;
   onSave: (input: ScrimInput, seenChangedAt: string) => SaveResult<Scrim>;
@@ -55,7 +59,9 @@ export function ScrimFormPage({
   );
   const [problems, setProblems] = useState<FormProblems>({});
   const [status, setStatus] = useState<{ kind: "saved" | "error"; text: string } | null>(null);
-  const [conflict, setConflict] = useState<"changed-elsewhere" | "deleted-elsewhere" | null>(null);
+  const [conflict, setConflict] = useState<ScrimConflict | null>(null);
+  const leavingRef = useRef(false);
+  const addCooldownRef = useRef(0);
   const clearProblem = (...fields: FormField[]) =>
     setProblems((p) => {
       if (!fields.some((f) => p[f] !== undefined)) return p;
@@ -89,6 +95,8 @@ export function ScrimFormPage({
   };
 
   const submit = (stayAndAddAnother: boolean, overrideChangedAt?: string) => {
+    if (leavingRef.current) return;
+    if (stayAndAddAnother && Date.now() < addCooldownRef.current) return;
     const built = buildScrimInput(form);
     if (!built.ok) {
       setProblems(built.problems);
@@ -104,8 +112,12 @@ export function ScrimFormPage({
         const f = res.problem.field as FormField;
         setProblems({ [f]: res.problem.message });
         focusField(f);
-      } else if (mode === "edit" && (res.reason === "changed-elsewhere" || res.reason === "deleted-elsewhere")) {
-        setConflict(res.reason);
+      } else if (mode === "edit" && scrim && res.reason === "changed-elsewhere") {
+        const fresh = readStoredScrim(scrim.id);
+        setConflict(fresh ? { kind: "changed", stored: fresh, again: conflict?.kind === "changed" } : { kind: "deleted" });
+        setStatus(null);
+      } else if (mode === "edit" && res.reason === "deleted-elsewhere") {
+        setConflict({ kind: "deleted" });
         setStatus(null);
       } else {
         setConflict(null);
@@ -115,31 +127,38 @@ export function ScrimFormPage({
     }
     setConflict(null);
     if (stayAndAddAnother) {
+      addCooldownRef.current = Date.now() + 500;
       setForm((prev) => resetFormForAnother(prev));
       setProblems({});
       setStatus({ kind: "saved", text: "Saved." });
       requestAnimationFrame(() => firstMapRef.current?.focus());
     } else {
+      leavingRef.current = true;
       onSavedBack();
     }
   };
 
   const handleSaveMine = () => {
-    if (latestStored) {
-      setSeenChangedAt(latestStored.changedAt);
-      submit(false, latestStored.changedAt);
-    } else {
-      submit(false);
-    }
+    if (leavingRef.current || conflict?.kind !== "changed") return;
+    // Write over the exact version shown in the conflict panel; if another tab changed it again, updateScrim refuses.
+    setSeenChangedAt(conflict.stored.changedAt);
+    submit(false, conflict.stored.changedAt);
   };
 
   const handleSaveAgain = () => {
-    if (!onSaveAgain) return;
+    if (leavingRef.current || !onSaveAgain || !scrim) return;
     const built = buildScrimInput(form);
     if (!built.ok) {
       setProblems(built.problems);
       setConflict(null);
       focusField(built.firstField);
+      return;
+    }
+    // Check fresh storage first: if another tab brought the scrim back, switch to the changed-scrim conflict instead of duplicating.
+    const fresh = readStoredScrim(scrim.id);
+    if (fresh) {
+      setConflict({ kind: "changed", stored: fresh, again: false });
+      setStatus(null);
       return;
     }
     const res = onSaveAgain(built.value);
@@ -149,6 +168,7 @@ export function ScrimFormPage({
       return;
     }
     setConflict(null);
+    leavingRef.current = true;
     onSavedBack();
   };
 
@@ -158,12 +178,13 @@ export function ScrimFormPage({
   };
 
   const handleDelete = () => {
-    if (!scrim || !onDelete) return;
+    if (leavingRef.current || !scrim || !onDelete) return;
     const res = onDelete(scrim.id);
     if (!res.saved) {
       setStatus({ kind: "error", text: res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "delete") });
       return;
     }
+    leavingRef.current = true;
     onDeletedBack(res.value);
   };
 
@@ -185,21 +206,19 @@ export function ScrimFormPage({
                 {status.text}
               </div>
             ) : null}
-            {conflict === "changed-elsewhere" ? (
+            {conflict?.kind === "changed" ? (
               <div className="scrim-conflict" role="alert">
-                <p><strong>{reasonTextFor("changed-elsewhere", "update")}</strong></p>
-                {latestStored ? (
-                  <p className="quiet">
-                    Stored now: {formatScrimDate(latestStored.date)} · {latestStored.opponent} · {mapName(latestStored.map)} · {latestStored.ours}–{latestStored.theirs} ({latestStored.five.map(agentName).join(", ")})
-                  </p>
-                ) : null}
+                <p><strong>{conflict.again ? "This scrim was changed once more in another tab." : reasonTextFor("changed-elsewhere", "update")}</strong></p>
+                <p className="quiet">
+                  What is saved now: {formatScrimDate(conflict.stored.date)} · {conflict.stored.opponent} · {mapName(conflict.stored.map)} · {conflict.stored.ours}–{conflict.stored.theirs} ({conflict.stored.five.map(agentName).join(", ")})
+                </p>
                 <div className="scrim-conflict__actions">
                   <button type="button" className="btn btn--light" onClick={handleSaveMine}>Save mine</button>
                   <button type="button" className="why" onClick={onCancel}>Keep that one</button>
                 </div>
               </div>
             ) : null}
-            {conflict === "deleted-elsewhere" ? (
+            {conflict?.kind === "deleted" ? (
               <div className="scrim-conflict" role="alert">
                 <p><strong>{reasonTextFor("deleted-elsewhere", "update")}</strong></p>
                 <div className="scrim-conflict__actions">

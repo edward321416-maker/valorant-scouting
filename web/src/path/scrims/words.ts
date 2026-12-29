@@ -104,6 +104,11 @@ export function formatFormDate(day: string): string {
   return parts ? `${parts.month} ${parts.date}, ${parts.year}` : day;
 }
 
+/** "Deleted: Dec 27 vs Night Cats." */
+export function deletedLine(scrim: { readonly date: string; readonly opponent: string }, now = new Date()): string {
+  return `Deleted: ${formatScrimDate(scrim.date, now)} vs ${scrim.opponent}.`;
+}
+
 /** Top sentence on the all-maps screen, using `countMaps` order and maps with 3+ scrims. */
 export function allMapsHeadline(rows: readonly MapCount[]): string {
   if (rows.every((row) => row.games === 0)) return "Write down your first scrim.";

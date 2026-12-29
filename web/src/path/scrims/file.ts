@@ -84,8 +84,12 @@ export function parseScrimFile(text: string): ReadResult<ScrimBackup, FileProble
     return { ok: false, reason: "too-large" };
   }
   const value = readJson(text);
-  if (!isObj(value)) return { ok: false, reason: "broken" };
-  if (value.format !== FILE_FORMAT) return { ok: false, reason: "format" };
+  if (value === null) {
+    return /^\s*\{\s*"format"\s*:\s*"our-scrims"/.test(text)
+      ? { ok: false, reason: "broken" }
+      : { ok: false, reason: "format" };
+  }
+  if (!isObj(value) || value.format !== FILE_FORMAT) return { ok: false, reason: "format" };
   if (typeof value.version === "number" && value.version > FILE_VERSION) return { ok: false, reason: "newer" };
   if (value.version !== FILE_VERSION || !hasOnly(value, ["format", "version", "scrims", "wanted", "deleted"])) {
     return { ok: false, reason: "broken" };

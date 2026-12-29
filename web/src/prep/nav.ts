@@ -84,6 +84,10 @@ const same = (a: string, b: string) => a.replace(/\?$/, "") === b.replace(/\?$/,
 
 /** Go to another step or match: a new history entry, then everyone listening reads the address again. */
 export function navigate(href: string) {
+  if ((window.history.state as { transient?: boolean } | null)?.transient) {
+    leaveFor(href);
+    return;
+  }
   const to = new URL(href, window.location.href).href;
   // Already there (the top bar's "Match prep" on the first step): no second entry, just the top of the step.
   if (same(to, window.location.href)) {

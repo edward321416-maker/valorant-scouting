@@ -123,6 +123,24 @@ test("wanted fives have separate map keys and import only replaces older choices
   assert.deepEqual(b.setWantedFive("haven", [five[0], ...five.slice(0, 4)]), {
     saved: false, reason: "invalid", problem: { field: "five", message: "Choose five different agents." },
   });
+  // D2: setWantedFive with `seen` compares by agents (order-insensitive) and flags changed-elsewhere only when stored differs from both seen and new.
+  assert.deepEqual(a.setWantedFive("haven", five, null), { saved: false, reason: "changed-elsewhere" });
+  assert.ok(a.setWantedFive("haven", five, [other[4], other[3], other[2], other[1], other[0]]).saved);
+  assert.ok(b.setWantedFive("haven", five, null).saved); // stored already equals the five being saved
+  // D9: importing a newer null/unchanged wanted five stores the newer time without inflating wantedChanged.
+  const freshEnv = setup();
+  const freshStore = freshEnv.tab();
+  const imported = success(freshStore.importFile(backup([], {
+    haven: { five, changedAt: time },
+    split: { five: null, changedAt: time },
+  })));
+  assert.equal(imported.wantedChanged, 1);
+  assert.ok(freshEnv.data.has(key("wanted", "split")));
+  const reimported = success(freshStore.importFile(backup([], {
+    haven: { five: [...five].reverse(), changedAt: later },
+    split: { five: null, changedAt: later },
+  })));
+  assert.equal(reimported.wantedChanged, 0);
 });
 
 test("delete, undo and batch import restore earlier keys when a write fails", () => {
@@ -322,7 +340,8 @@ test("invalid, foreign, newer, dirty and oversized imports cannot write even a v
   assert.ok(parseScrimFile(exact).ok);
   const valid = record("valid");
   const cases = [
-    ["{", "broken"], [backup([], {}, [], FILE_VERSION, "other-file"), "format"], [backup([], {}, [], FILE_VERSION + 1), "newer"],
+    ["{", "format"], ["", "format"], ["\x89PNG\r\n", "format"], [backup([valid]).slice(0, 40), "broken"],
+    [backup([], {}, [], FILE_VERSION, "other-file"), "format"], [backup([], {}, [], FILE_VERSION + 1), "newer"],
     [exact + " ", "too-large"], [backup().replace(FILE_FORMAT, "한".repeat(700_000)), "too-large"],
     [backup([valid, { ...record("invalid"), ours: 0, theirs: 0 }]), "broken"],
     [backup([valid, valid]), "broken"], [backup(EXAMPLE_SCRIMS.scrims), "broken"],

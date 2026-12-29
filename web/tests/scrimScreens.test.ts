@@ -10,7 +10,7 @@ import type { Five, Scrim, ScrimBook, ScrimMap } from "../src/path/scrims/model.
 import type { SaveProblem } from "../src/path/scrims/store.ts";
 import { knownOpponents, partitionMaps, scrimListRows } from "../src/path/scrims/view.ts";
 import {
-  allMapsHeadline, emptyMapsLine, exampleCountLine, exportUnreadableLine, fiveSourceLine, formatFormDate, formatScrimDate,
+  allMapsHeadline, deletedLine, emptyMapsLine, exampleCountLine, exportUnreadableLine, fiveSourceLine, formatFormDate, formatScrimDate,
   importSummaryLine, loadUnreadableLine, mapHeadline, mapSummaryLine, REASON_TEXT, reasonText, reasonTextFor,
   recordedLine, recordLabel, recordText, scrimCount, wantedFiveHeading,
 } from "../src/path/scrims/words.ts";
@@ -57,6 +57,7 @@ test("record, date, count and heading formatting follow the wording rules", () =
   assert.equal(formatScrimDate("2026-12-27", now), "Dec 27");
   assert.equal(formatScrimDate("2025-12-27", now), "Dec 27, 2025");
   assert.equal(formatFormDate("2026-12-28"), "Dec 28, 2026");
+  assert.equal(deletedLine({ date: "2026-12-27", opponent: "Night Cats" }, now), "Deleted: Dec 27 vs Night Cats.");
   assert.equal(emptyMapsLine([]), null);
   assert.equal(emptyMapsLine(["abyss", "breeze"]), "No scrims yet: Abyss, Breeze");
 });
