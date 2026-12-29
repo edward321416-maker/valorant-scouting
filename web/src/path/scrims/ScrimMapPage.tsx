@@ -19,6 +19,8 @@ export function ScrimMapPage({
   unavailableReason,
   unreadableNotice,
   banner,
+  showAll,
+  onShowAll,
   onStartOwn,
   onUndo,
   assets,
@@ -30,6 +32,8 @@ export function ScrimMapPage({
   unavailableReason: string | null;
   unreadableNotice: string | null;
   banner: ScrimBanner | null;
+  showAll: boolean;
+  onShowAll: () => void;
   onStartOwn: () => void;
   onUndo: (undo: UndoScrim) => void;
   assets: PrepAssets | null;
@@ -96,7 +100,7 @@ export function ScrimMapPage({
         <section className="scrim-card scrim-map-list" aria-label={`Scrims on ${title}`}>
           <h2 className="scrim-card__title">Scrims on {title}</h2>
           {rows.length > 0 ? (
-            <ScrimListTable rows={rows} showMap={false} editable={!example} assets={assets} />
+            <ScrimListTable rows={rows} showMap={false} editable={!example} showAll={showAll} onShowAll={onShowAll} assets={assets} />
           ) : (
             <p className="quiet">No scrims on {title} yet.</p>
           )}

@@ -48,6 +48,7 @@ export function ScrimsScreen({
   const store = useMemo(() => browserScrimStore(), []);
   const [snap, setSnap] = useState(readSnapshot);
   const [banner, setBanner] = useState<ScrimBanner | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const pendingBannerRef = useRef(false);
   const returnToRef = useRef<ScrimPlace | null>(null);
   const prevEntryRef = useRef(entryId);
@@ -280,6 +281,8 @@ export function ScrimsScreen({
         unavailableReason={unavailableReason}
         unreadableNotice={unreadableNotice}
         banner={banner}
+        showAll={showAll}
+        onShowAll={() => setShowAll(true)}
         onStartOwn={handleStartOwn}
         onUndo={handleUndo}
         assets={assets}
@@ -294,6 +297,8 @@ export function ScrimsScreen({
         unavailableReason={unavailableReason}
         unreadableNotice={unreadableNotice}
         banner={banner}
+        showAll={showAll}
+        onShowAll={() => setShowAll(true)}
         onStartOwn={handleStartOwn}
         onUndo={handleUndo}
         assets={assets}

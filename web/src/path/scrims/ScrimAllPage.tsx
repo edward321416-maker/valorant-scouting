@@ -15,6 +15,8 @@ export function ScrimAllPage({
   unavailableReason,
   unreadableNotice,
   banner,
+  showAll,
+  onShowAll,
   onStartOwn,
   onUndo,
   assets,
@@ -25,6 +27,8 @@ export function ScrimAllPage({
   unavailableReason: string | null;
   unreadableNotice: string | null;
   banner: ScrimBanner | null;
+  showAll: boolean;
+  onShowAll: () => void;
   onStartOwn: () => void;
   onUndo: (undo: UndoScrim) => void;
   assets: PrepAssets | null;
@@ -52,7 +56,7 @@ export function ScrimAllPage({
 
       <section className="scrim-card" aria-label="All scrims by date">
         {rows.length > 0 ? (
-          <ScrimListTable rows={rows} showMap={true} editable={!example} assets={assets} />
+          <ScrimListTable rows={rows} showMap={true} editable={!example} showAll={showAll} onShowAll={onShowAll} assets={assets} />
         ) : (
           <p className="quiet">No scrims recorded yet.</p>
         )}

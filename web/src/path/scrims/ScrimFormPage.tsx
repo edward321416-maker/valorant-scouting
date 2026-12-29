@@ -237,9 +237,10 @@ export function ScrimFormPage({
                 type="date"
                 value={form.date}
                 aria-invalid={problems.date ? "true" : undefined}
+                aria-describedby={problems.date ? "scrim-err-date" : undefined}
                 onChange={(e) => { clearProblem("date"); setForm((f) => ({ ...f, date: e.target.value })); }}
               />
-              {problems.date ? <p className="scrim-err" role="alert">{problems.date}</p> : null}
+              {problems.date ? <p id="scrim-err-date" className="scrim-err" role="alert">{problems.date}</p> : null}
             </div>
 
             <div className="scrim-field">
@@ -252,16 +253,21 @@ export function ScrimFormPage({
                 placeholder="Team name"
                 value={form.opponent}
                 aria-invalid={problems.opponent ? "true" : undefined}
+                aria-describedby={problems.opponent ? "scrim-err-opponent" : undefined}
                 onChange={(e) => { clearProblem("opponent"); setForm((f) => ({ ...f, opponent: e.target.value })); }}
               />
               <datalist id="scrim-opponents">
                 {opponents.map((name) => <option key={name} value={name} />)}
               </datalist>
-              {problems.opponent ? <p className="scrim-err" role="alert">{problems.opponent}</p> : null}
+              {problems.opponent ? <p id="scrim-err-opponent" className="scrim-err" role="alert">{problems.opponent}</p> : null}
             </div>
           </div>
 
-          <fieldset className="scrim-fieldset">
+          <fieldset
+            className="scrim-fieldset"
+            aria-invalid={problems.map ? "true" : undefined}
+            aria-describedby={problems.map ? "scrim-err-map" : undefined}
+          >
             <legend>Which map?</legend>
             <div className="scrim-map-grid">
               {SCRIM_MAPS.map((map, idx) => {
@@ -284,7 +290,7 @@ export function ScrimFormPage({
                 );
               })}
             </div>
-            {problems.map ? <p className="scrim-err" role="alert">{problems.map}</p> : null}
+            {problems.map ? <p id="scrim-err-map" className="scrim-err" role="alert">{problems.map}</p> : null}
           </fieldset>
 
           <fieldset className="scrim-fieldset">
@@ -299,6 +305,7 @@ export function ScrimFormPage({
                   aria-label="Our rounds"
                   value={form.ours}
                   aria-invalid={problems.ours ? "true" : undefined}
+                  aria-describedby={problems.ours ? "scrim-err-ours" : undefined}
                   onChange={(e) => { clearProblem("ours", "attack", "defense", "sides"); setForm((f) => ({ ...f, ours: e.target.value })); }}
                 />
                 <span className="scrim-dash" aria-hidden="true">–</span>
@@ -309,7 +316,8 @@ export function ScrimFormPage({
                   className="scrim-num scrim-num--main"
                   aria-label="Their rounds"
                   value={form.theirs}
-                  aria-invalid={problems.theirs ? "true" : undefined}
+                  aria-invalid={problems.theirs || (problems.ours === "Enter the score.") ? "true" : undefined}
+                  aria-describedby={problems.theirs ? "scrim-err-theirs" : problems.ours === "Enter the score." ? "scrim-err-ours" : undefined}
                   onChange={(e) => { clearProblem("theirs", "ours", "attack", "defense", "sides"); setForm((f) => ({ ...f, theirs: e.target.value })); }}
                 />
               </div>
@@ -324,6 +332,7 @@ export function ScrimFormPage({
                   aria-label="Attack rounds won"
                   value={form.attackWon}
                   aria-invalid={problems.attack || problems.sides ? "true" : undefined}
+                  aria-describedby={[problems.attack ? "scrim-err-attack" : null, problems.sides ? "scrim-err-sides" : null].filter(Boolean).join(" ") || undefined}
                   onChange={(e) => { clearProblem("attack", "sides"); setForm((f) => ({ ...f, attackWon: e.target.value })); }}
                 />
                 <span className="scrim-dash" aria-hidden="true">–</span>
@@ -334,6 +343,7 @@ export function ScrimFormPage({
                   aria-label="Attack rounds lost"
                   value={form.attackLost}
                   aria-invalid={problems.attack || problems.sides ? "true" : undefined}
+                  aria-describedby={[problems.attack ? "scrim-err-attack" : null, problems.sides ? "scrim-err-sides" : null].filter(Boolean).join(" ") || undefined}
                   onChange={(e) => { clearProblem("attack", "sides"); setForm((f) => ({ ...f, attackLost: e.target.value })); }}
                 />
               </div>
@@ -348,6 +358,7 @@ export function ScrimFormPage({
                   aria-label="Defense rounds won"
                   value={form.defenseWon}
                   aria-invalid={problems.defense || problems.sides ? "true" : undefined}
+                  aria-describedby={[problems.defense ? "scrim-err-defense" : null, problems.sides ? "scrim-err-sides" : null].filter(Boolean).join(" ") || undefined}
                   onChange={(e) => { clearProblem("defense", "sides"); setForm((f) => ({ ...f, defenseWon: e.target.value })); }}
                 />
                 <span className="scrim-dash" aria-hidden="true">–</span>
@@ -358,20 +369,25 @@ export function ScrimFormPage({
                   aria-label="Defense rounds lost"
                   value={form.defenseLost}
                   aria-invalid={problems.defense || problems.sides ? "true" : undefined}
+                  aria-describedby={[problems.defense ? "scrim-err-defense" : null, problems.sides ? "scrim-err-sides" : null].filter(Boolean).join(" ") || undefined}
                   onChange={(e) => { clearProblem("defense", "sides"); setForm((f) => ({ ...f, defenseLost: e.target.value })); }}
                 />
               </div>
             </div>
             <p className="quiet scrim-hint">Attack and defense can stay empty.</p>
-            {problems.ours ? <p className="scrim-err" role="alert">{problems.ours}</p> : null}
-            {problems.theirs ? <p className="scrim-err" role="alert">{problems.theirs}</p> : null}
-            {problems.attack ? <p className="scrim-err" role="alert">{problems.attack}</p> : null}
-            {problems.defense ? <p className="scrim-err" role="alert">{problems.defense}</p> : null}
-            {problems.sides ? <p className="scrim-err" role="alert">{problems.sides}</p> : null}
+            {problems.ours ? <p id="scrim-err-ours" className="scrim-err" role="alert">{problems.ours}</p> : null}
+            {problems.theirs ? <p id="scrim-err-theirs" className="scrim-err" role="alert">{problems.theirs}</p> : null}
+            {problems.attack ? <p id="scrim-err-attack" className="scrim-err" role="alert">{problems.attack}</p> : null}
+            {problems.defense ? <p id="scrim-err-defense" className="scrim-err" role="alert">{problems.defense}</p> : null}
+            {problems.sides ? <p id="scrim-err-sides" className="scrim-err" role="alert">{problems.sides}</p> : null}
           </fieldset>
         </div>
 
-        <div className="scrim-form__right">
+        <div
+          className="scrim-form__right"
+          aria-invalid={problems.five ? "true" : undefined}
+          aria-describedby={problems.five ? "scrim-err-five" : undefined}
+        >
           <div className="scrim-form__five-head">
             <h2>Who did we play?</h2>
             <p className="quiet">{sourceLine}</p>
@@ -383,7 +399,7 @@ export function ScrimFormPage({
             assets={assets}
             firstSlotRef={firstSlotRef}
           />
-          {problems.five ? <p className="scrim-err" role="alert">{problems.five}</p> : null}
+          {problems.five ? <p id="scrim-err-five" className="scrim-err" role="alert">{problems.five}</p> : null}
         </div>
 
         <div className="scrim-actions">

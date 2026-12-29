@@ -38,7 +38,7 @@ export function AgentFace({
   const cls = `scrim-face scrim-face--${size}${ringed ? " scrim-face--ring" : ""}`;
   return (
     <span className={cls} title={ringed ? `${name} (outside the five we want)` : name}>
-      {icon ? <img src={icon} alt={name} /> : <span aria-label={name}>{name.slice(0, 2)}</span>}
+      {icon ? <img src={icon} alt={name} loading="lazy" /> : <span aria-label={name}>{name.slice(0, 2)}</span>}
     </span>
   );
 }
@@ -99,17 +99,24 @@ export function BannerBar({
   );
 }
 
+const PAGE_LIMIT = 200;
+
 export function ScrimListTable({
   rows,
   showMap,
   editable,
+  showAll,
+  onShowAll,
   assets,
 }: {
   rows: readonly ScrimRow[];
   showMap: boolean;
   editable: boolean;
+  showAll: boolean;
+  onShowAll: () => void;
   assets: PrepAssets | null;
 }) {
+  const visible = showAll || rows.length <= PAGE_LIMIT ? rows : rows.slice(0, PAGE_LIMIT);
   const listCls = showMap ? "scrim-list scrim-list--all" : "scrim-list";
   return (
     <div className="scrim-table-wrap">
@@ -127,44 +134,65 @@ export function ScrimListTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.scrim.id}>
-              <td className="scrim-list__date">{row.dateText}</td>
-              <td className="scrim-list__opp">{row.scrim.opponent}</td>
-              {showMap ? (
-                <td className="scrim-list__map">
-                  <Go className="link" href={hrefOf({ scrims: { view: "map", map: row.scrim.map } })}>
-                    {row.mapName}
-                  </Go>
+          {visible.map((row) => {
+            const sideParts = [
+              row.scrim.attack ? `Attack ${row.attackText}` : null,
+              row.scrim.defense ? `Defense ${row.defenseText}` : null,
+            ].filter(Boolean);
+            const hasMeta = sideParts.length > 0 || row.differentFive;
+            return (
+              <tr key={row.scrim.id}>
+                <td className="scrim-list__date">{row.dateText}</td>
+                <td className="scrim-list__opp">{row.scrim.opponent}</td>
+                {showMap ? (
+                  <td className="scrim-list__map">
+                    <Go className="link" href={hrefOf({ scrims: { view: "map", map: row.scrim.map } })}>
+                      {row.mapName}
+                    </Go>
+                  </td>
+                ) : null}
+                <td className="scrim-list__score">
+                  <span className={OUTCOME_CLS[row.outcome]}>
+                    <span aria-hidden="true">{OUTCOME_LETTER[row.outcome]}</span>
+                    <span className="sr">{OUTCOME_LABEL[row.outcome]}</span>
+                  </span>
+                  <span className="scrim-score-num">{row.scoreText}</span>
                 </td>
-              ) : null}
-              <td className="scrim-list__score">
-                <span className={OUTCOME_CLS[row.outcome]} aria-label={OUTCOME_LABEL[row.outcome]}>
-                  {OUTCOME_LETTER[row.outcome]}
-                </span>
-                <span className="scrim-score-num">{row.scoreText}</span>
-              </td>
-              <td className="scrim-list__side">{row.attackText}</td>
-              <td className="scrim-list__side">{row.defenseText}</td>
-              <td className="scrim-list__five">
-                <span className="scrim-five-inline">
-                  {row.agents.map((cell) => (
-                    <AgentFace key={cell.agent} agent={cell.agent} assets={assets} ringed={cell.ringed} />
-                  ))}
-                  {row.differentFive ? <span className="scrim-diff">{DIFFERENT_FIVE_LABEL}</span> : null}
-                </span>
-              </td>
-              {editable ? (
-                <td className="scrim-list__act">
-                  <Go className="link" href={hrefOf({ scrims: { view: "edit", id: row.scrim.id } })}>
-                    Edit
-                  </Go>
+                <td className="scrim-list__side">{row.attackText}</td>
+                <td className="scrim-list__side">{row.defenseText}</td>
+                <td className="scrim-list__five">
+                  <span className="scrim-five-inline">
+                    {row.agents.map((cell) => (
+                      <AgentFace key={cell.agent} agent={cell.agent} assets={assets} ringed={cell.ringed} />
+                    ))}
+                    {row.differentFive ? <span className="scrim-diff">{DIFFERENT_FIVE_LABEL}</span> : null}
+                  </span>
                 </td>
-              ) : null}
-            </tr>
-          ))}
+                {editable ? (
+                  <td className="scrim-list__act">
+                    <Go className="link" href={hrefOf({ scrims: { view: "edit", id: row.scrim.id } })}>
+                      Edit <span className="sr">{row.dateText} vs {row.scrim.opponent}</span>
+                    </Go>
+                  </td>
+                ) : null}
+                {hasMeta ? (
+                  <td className="scrim-list__meta">
+                    <span className="quiet">{sideParts.join(" · ")}</span>
+                    {row.differentFive ? <span className="scrim-diff">{DIFFERENT_FIVE_LABEL}</span> : null}
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+      {!showAll && rows.length > PAGE_LIMIT ? (
+        <div className="scrim-more">
+          <button type="button" className="btn btn--light" onClick={onShowAll}>
+            Show all {rows.length.toLocaleString("en-US")} scrims
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

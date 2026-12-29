@@ -11,7 +11,7 @@ import { SCRIM_MAPS, type ScrimBook } from "./model";
 import type { UndoScrim } from "./store";
 import { partitionMaps } from "./view";
 import {
-  allMapsHeadline, exampleCountLine, LOAD_RETRY_HINT, NO_WANTED_FIVE_LABEL, recordedLine, recordLabel, recordText,
+  allMapsHeadline, exampleCountLine, NO_WANTED_FIVE_LABEL, recordedLine, recordLabel, recordText,
 } from "./words";
 import { AgentFace, BannerBar, ExampleNotice, type ScrimBanner } from "./ScrimParts";
 
@@ -104,7 +104,6 @@ export function ScrimMaps({
             <button type="button" className="link" onClick={() => fileRef.current?.click()}>
               Load a file
             </button>
-            <span className="quiet scrim-load-hint">{LOAD_RETRY_HINT}</span>
           </div>
         </section>
       ) : (
@@ -226,13 +225,14 @@ export function ScrimMaps({
                   All scrims by date
                 </Go>
               ) : null}
-              <button type="button" className="link" onClick={onExport}>
-                Save a copy to a file
-              </button>
+              {!example ? (
+                <button type="button" className="link" onClick={onExport}>
+                  Save a copy to a file
+                </button>
+              ) : null}
               <button type="button" className="link" onClick={() => fileRef.current?.click()}>
                 Load a file
               </button>
-              <span className="quiet scrim-load-hint">{LOAD_RETRY_HINT}</span>
             </div>
           </div>
         </>
