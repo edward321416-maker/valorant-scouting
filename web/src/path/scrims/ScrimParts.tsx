@@ -26,12 +26,12 @@ export function AgentFace({
   agent,
   assets,
   ringed = false,
-  size = "sm",
+  size = "list",
 }: {
   agent: ScrimAgent;
   assets: PrepAssets | null;
   ringed?: boolean;
-  size?: "sm" | "md";
+  size?: "list" | "map" | "side";
 }) {
   const name = agentName(agent);
   const icon = assets?.agentIcon[agent];

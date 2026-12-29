@@ -10,7 +10,7 @@ import type { Five, Scrim, ScrimBook, ScrimMap } from "../src/path/scrims/model.
 import type { SaveProblem } from "../src/path/scrims/store.ts";
 import { knownOpponents, partitionMaps, scrimListRows } from "../src/path/scrims/view.ts";
 import {
-  allMapsHeadline, emptyMapsLine, exportUnreadableLine, fiveSourceLine, formatFormDate, formatScrimDate,
+  allMapsHeadline, emptyMapsLine, exampleCountLine, exportUnreadableLine, fiveSourceLine, formatFormDate, formatScrimDate,
   importSummaryLine, loadUnreadableLine, mapHeadline, mapSummaryLine, REASON_TEXT, reasonText,
   recordedLine, recordLabel, recordText, scrimCount, wantedFiveHeading,
 } from "../src/path/scrims/words.ts";
@@ -47,6 +47,8 @@ test("record, date, count and heading formatting follow the wording rules", () =
   assert.equal(scrimCount(46), "46 scrims");
   assert.equal(recordedLine(1), "1 scrim recorded in this browser");
   assert.equal(recordedLine(46), "46 scrims recorded in this browser");
+  assert.equal(exampleCountLine(1), "1 example scrim");
+  assert.equal(exampleCountLine(46), "46 example scrims");
   assert.equal(wantedFiveHeading("haven"), "The five we want on Haven");
   assert.equal(recordText({ won: 7, lost: 3, drawn: 0 }), "7W\u20133L");
   assert.equal(recordText({ won: 7, lost: 3, drawn: 1 }), "7W\u20133L\u20131D");
@@ -255,14 +257,14 @@ test("form handles defaults, map auto-fill without replacing manual picks, edit,
   assert.equal(badResult.problems.attack, "Enter both attack rounds, or leave both empty.");
   assert.equal(badResult.problems.defense, "Enter whole numbers from 0 to 99 for defense.");
 
-  // Empty form (today's date valid) reports missing opponent, map, scores, five; firstField is opponent.
+  // Empty form (today's date valid) reports missing opponent, map, score (single sentence), five; firstField is opponent.
   const emptyResult = buildScrimInput(empty, now);
   assert.ok(!emptyResult.ok);
   assert.equal(emptyResult.firstField, "opponent");
   assert.equal(emptyResult.problems.opponent, "Enter who we played.");
   assert.equal(emptyResult.problems.map, "Choose a map.");
-  assert.equal(emptyResult.problems.ours, "Enter our rounds.");
-  assert.equal(emptyResult.problems.theirs, "Enter their rounds.");
+  assert.equal(emptyResult.problems.ours, "Enter the score.");
+  assert.equal(emptyResult.problems.theirs, undefined);
   assert.equal(emptyResult.problems.five, "Choose five agents.");
 
   // 0-0 score, long opponent, empty date, and side rounds exceeding score.

@@ -133,18 +133,19 @@ export function ScrimFormPage({
   const statusCls = status?.kind === "error" ? "scrim-banner scrim-banner--error" : "scrim-banner";
 
   return (
-    <Frame title={`${heading} — Our scrims — Opponent Scout`} kind="scrims" entry={entryId}>
+    <Frame title={`${heading} · Our scrims · Opponent Scout`} kind="scrims" entry={entryId}>
       <Crumb items={[["Our scrims", hrefOf({ scrims: { view: "maps" } })], [heading, null]]} />
-      <Title>{heading}</Title>
-      {example && mode === "add" ? <p className="lead">{EXAMPLE_FORM_HINT}</p> : null}
-      {status ? (
-        <div className={statusCls} role="status" aria-live="polite">
-          {status.text}
-        </div>
-      ) : null}
-
       <form className="scrim-form" onSubmit={onSubmit} noValidate>
         <div className="scrim-form__left">
+          <div className="scrim-form__top">
+            <Title>{heading}</Title>
+            {example && mode === "add" ? <p className="lead">{EXAMPLE_FORM_HINT}</p> : null}
+            {status ? (
+              <div className={statusCls} role="status" aria-live="polite">
+                {status.text}
+              </div>
+            ) : null}
+          </div>
           <div className="scrim-form__pair">
             <div className="scrim-field">
               <label htmlFor="scrim-date">When?</label>
@@ -293,12 +294,13 @@ export function ScrimFormPage({
               <button type="button" className="btn btn--light" onClick={() => submit(true)}>
                 Save and add another
               </button>
-            ) : (
-              <button type="button" className="scrim-btn-danger" onClick={handleDelete}>
+            ) : null}
+            <button type="button" className="why" onClick={onCancel}>Cancel</button>
+            {mode === "edit" ? (
+              <button type="button" className="why scrim-delete-link" onClick={handleDelete}>
                 Delete this scrim
               </button>
-            )}
-            <button type="button" className="why" onClick={onCancel}>Cancel</button>
+            ) : null}
           </div>
         </div>
 

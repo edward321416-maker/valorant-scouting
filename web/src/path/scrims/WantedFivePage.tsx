@@ -33,9 +33,10 @@ export function WantedFivePage({
   const firstSlotRef = useRef<HTMLButtonElement>(null);
 
   const handleSave = () => {
-    const five = toFive(picker.slots);
-    if (!five) {
-      setError("Choose five agents.");
+    const allEmpty = picker.slots.every((s) => s === null);
+    const five = allEmpty ? null : toFive(picker.slots);
+    if (!allEmpty && !five) {
+      setError("Choose five agents, or none.");
       firstSlotRef.current?.focus();
       return;
     }
@@ -48,12 +49,8 @@ export function WantedFivePage({
   };
 
   const handleClear = () => {
-    const res = onSave(null);
-    if (!res.saved) {
-      setError(res.reason === "invalid" ? res.problem.message : reasonText(res.reason));
-      return;
-    }
-    onSavedBack();
+    setError(null);
+    setPicker(createFivePicker(null));
   };
 
   const heading = wantedFiveHeading(map);
@@ -61,7 +58,7 @@ export function WantedFivePage({
   const hasEmptySlot = picker.slots.some((s) => s === null);
 
   return (
-    <Frame title={`${heading} — Our scrims — Opponent Scout`} kind="scrims" entry={entryId}>
+    <Frame title={`${heading} · Our scrims · Opponent Scout`} kind="scrims" entry={entryId}>
       <Crumb items={[
         ["Our scrims", hrefOf({ scrims: { view: "maps" } })],
         [title, hrefOf({ scrims: { view: "map", map } })],

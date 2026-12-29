@@ -39,7 +39,7 @@ export function ScrimMapPage({
   const title = mapName(map);
 
   return (
-    <Frame title={`${title} — Our scrims — Opponent Scout`} kind="scrims" entry={entryId}>
+    <Frame title={`${title} · Our scrims · Opponent Scout`} kind="scrims" entry={entryId}>
       <Crumb items={[["Our scrims", hrefOf({ scrims: { view: "maps" } })], [title, null]]} />
       <Title>{mapHeadline(row)}</Title>
       {summary ? <p className="lead">{summary}</p> : null}
@@ -66,7 +66,7 @@ export function ScrimMapPage({
               <ul className="scrim-wanted-grid">
                 {row.wanted.map((agent) => (
                   <li key={agent}>
-                    <AgentFace agent={agent} assets={assets} size="md" />
+                    <AgentFace agent={agent} assets={assets} size="side" />
                     <span>{agentName(agent)}</span>
                   </li>
                 ))}

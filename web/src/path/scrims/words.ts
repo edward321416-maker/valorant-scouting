@@ -40,6 +40,9 @@ export const scrimCount = (n: number): string => `${n} ${n === 1 ? "scrim" : "sc
 /** "46 scrims recorded in this browser". */
 export const recordedLine = (n: number): string => `${scrimCount(n)} recorded in this browser`;
 
+/** "46 example scrims". */
+export const exampleCountLine = (n: number): string => `${n} example ${n === 1 ? "scrim" : "scrims"}`;
+
 /** "The five we want on Haven". */
 export const wantedFiveHeading = (map: ScrimMap): string => `The five we want on ${mapName(map)}`;
 

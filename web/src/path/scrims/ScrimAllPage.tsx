@@ -6,7 +6,7 @@ import { hrefOf } from "../route";
 import type { ScrimBook } from "./model";
 import type { UndoScrim } from "./store";
 import { scrimListRows } from "./view";
-import { recordedLine } from "./words";
+import { exampleCountLine, recordedLine } from "./words";
 import { BannerBar, ExampleNotice, ScrimListTable, type ScrimBanner } from "./ScrimParts";
 
 export function ScrimAllPage({
@@ -31,12 +31,12 @@ export function ScrimAllPage({
   const rows = scrimListRows(book);
 
   return (
-    <Frame title="All scrims by date — Our scrims — Opponent Scout" kind="scrims" entry={entryId}>
+    <Frame title="All scrims by date · Our scrims · Opponent Scout" kind="scrims" entry={entryId}>
       <Crumb items={[["Our scrims", hrefOf({ scrims: { view: "maps" } })], ["All scrims by date", null]]} />
       <div className="scrim-head">
         <div className="scrim-head__main">
           <Title>All scrims by date</Title>
-          <p className="lead">{recordedLine(rows.length)}</p>
+          <p className="lead">{example ? exampleCountLine(rows.length) : recordedLine(rows.length)}</p>
         </div>
         <div className="scrim-head__actions">
           <Go className="btn" href={hrefOf({ scrims: { view: "add", map: null } })}>

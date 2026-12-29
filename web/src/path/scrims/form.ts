@@ -236,11 +236,15 @@ export function buildScrimInput(state: ScrimFormState, now = new Date()): FormBu
   const theirsParsed = parseWholeCount(state.theirs);
   const ours = oursParsed.kind === "ok" ? oursParsed.value : null;
   const theirs = theirsParsed.kind === "ok" ? theirsParsed.value : null;
-  if (oursParsed.kind === "empty") problems.ours = "Enter our rounds.";
-  else if (oursParsed.kind === "invalid") problems.ours = "Enter a whole number from 0 to 99.";
-  if (theirsParsed.kind === "empty") problems.theirs = "Enter their rounds.";
-  else if (theirsParsed.kind === "invalid") problems.theirs = "Enter a whole number from 0 to 99.";
-  if (ours === 0 && theirs === 0) problems.ours = "Enter at least one round.";
+  if (oursParsed.kind === "empty" && theirsParsed.kind === "empty") {
+    problems.ours = "Enter the score.";
+  } else {
+    if (oursParsed.kind === "empty") problems.ours = "Enter our rounds.";
+    else if (oursParsed.kind === "invalid") problems.ours = "Enter a whole number from 0 to 99.";
+    if (theirsParsed.kind === "empty") problems.theirs = "Enter their rounds.";
+    else if (theirsParsed.kind === "invalid") problems.theirs = "Enter a whole number from 0 to 99.";
+    if (ours === 0 && theirs === 0) problems.ours = "Enter at least one round.";
+  }
 
   const attack = parseSide(state.attackWon, state.attackLost, "attack", ours, theirs);
   if (!attack.ok) problems.attack = attack.message;
