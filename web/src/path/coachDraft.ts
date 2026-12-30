@@ -10,7 +10,8 @@ export interface Fixture {
   pool: readonly string[];
 }
 
-const version = 1;
+// Share the key and the lock with v1 tabs. Only use v1 for books they understand.
+const extended = (plan: Plan) => plan.format !== undefined;
 const agents = new Set<string>(SCRIM_AGENTS.map((a) => a.key));
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const exact = (v: unknown, keys: string): v is Record<string, unknown> =>
@@ -22,11 +23,22 @@ function slots(v: unknown) {
   return filled.every((a) => agents.has(a)) && new Set(filled).size === filled.length;
 }
 
-function validPlan(v: unknown, pool: readonly string[]): v is Plan {
-  if (!exact(v, "first moves notes set") || (v.first !== "us" && v.first !== "them") ||
-    !Array.isArray(v.moves) || v.moves.length > 9 || !object(v.notes) ||
-    (v.set !== 0 && v.set !== 1 && v.set !== 2) || (v.set && v.moves.length !== 9)) return false;
+function validPlan(v: unknown, pool: readonly string[], legacy: boolean): v is Plan {
+  if (!object(v) || (v.first !== "us" && v.first !== "them")) return false;
   let plan: Plan = { ...fresh(), first: v.first };
+  if (v.format === undefined && exact(v, "first moves notes set")) {
+    // Default Bo3, including the untouched peer in a new book.
+  } else if (!legacy && (v.format === "bo3" || v.format === "bo5") && exact(v, "first format moves notes set")) {
+    plan.format = v.format;
+  } else if (!legacy && exact(v, "first format moves notes set upper") && v.format === "upper-bo5" &&
+      (v.upper === "us" || v.upper === "them")) {
+    plan.format = v.format;
+    plan.upper = v.upper;
+  } else return false;
+  const sets = !plan.format || plan.format === "bo3" ? 3 : 5;
+  if (!Array.isArray(v.moves) || v.moves.length > 6 + sets || !object(v.notes) ||
+      typeof v.set !== "number" || !Number.isInteger(v.set) || v.set < 0 || v.set >= sets ||
+      (v.set && v.moves.length !== 6 + sets)) return false;
   for (const move of v.moves) {
     const input = exact(move, "map") && typeof move.map === "string" ? { map: move.map } :
       exact(move, "side") && (move.side === "Attack" || move.side === "Defense") ? { side: move.side } as const : null;
@@ -37,7 +49,8 @@ function validPlan(v: unknown, pool: readonly string[]): v is Plan {
   }
   // Undo can leave a previous set/map's notes for a later re-pick.
   for (const [key, n] of Object.entries(v.notes)) {
-    if (!/^[012]:/.test(key) || !pool.includes(key.slice(2))) return false;
+    // After undoing every move a coach may switch back to Bo3, retaining Bo5 notes.
+    if (!/^[0-4]:/.test(key) || (legacy && Number(key[0]) > 2) || !pool.includes(key.slice(2))) return false;
     if (!exact(n, "Main Sub attack defense tier") &&
         !(exact(n, "Main Sub attack defense opponent tier") && slots(n.opponent))) return false;
     if (!slots(n.Main) || !slots(n.Sub) || (n.tier !== "Main" && n.tier !== "Sub") ||
@@ -52,17 +65,18 @@ function validFixture(f: Fixture) {
 }
 
 export function fixtureKey(f: Fixture) {
-  return "coach-plan:v" + version + ":" + JSON.stringify([f.series, f.us, f.them, f.cutoff, [...f.pool].sort()]);
+  return "coach-plan:v1:" + JSON.stringify([f.series, f.us, f.them, f.cutoff, [...f.pool].sort()]);
 }
 
 export function readDraft(raw: string, f: Fixture): Book | null {
-  if (!validFixture(f) || raw.length > 64000) return null;
+  if (!validFixture(f) || raw.length > 128000) return null;
   try {
     const data: unknown = JSON.parse(raw);
-    if (!exact(data, "book fixture version") || data.version !== version || data.fixture !== fixtureKey(f)) return null;
+    if (!exact(data, "book fixture version") || (data.version !== 1 && data.version !== 2) || data.fixture !== fixtureKey(f)) return null;
     const b = data.book;
     if (!exact(b, "A B active") || (b.active !== "A" && b.active !== "B") ||
-      !validPlan(b.A, f.pool) || !validPlan(b.B, f.pool)) return null;
+      !validPlan(b.A, f.pool, data.version === 1) || !validPlan(b.B, f.pool, data.version === 1) ||
+      (data.version === 2 && !extended(b.A) && !extended(b.B))) return null;
     return { active: b.active, A: b.A, B: b.B };
   } catch {
     return null;
@@ -75,7 +89,7 @@ interface Snapshot {
   revision: number;
 }
 const unsaved = "Not saved · In memory only";
-const empty = (p: Plan) => p.first === "us" && !p.moves.length && !Object.keys(p.notes).length;
+const empty = (p: Plan) => p.first === "us" && (!p.format || p.format === "bo3") && !p.moves.length && !Object.keys(p.notes).length;
 
 // No effect writes. Each explicit edit compares the exact previously observed value under
 // a per-fixture lock. A delayed storage event always reads current storage, never event.newValue.
@@ -110,6 +124,7 @@ export function createDraft(f: Fixture, storage: StorageLike | null, locks?: Loc
   refresh();
   function save(book: Book) {
     const revision = state.revision;
+    const version = extended(book.A) || extended(book.B) ? 2 : 1;
     const raw = JSON.stringify({ version, fixture: key, book });
     if (!readDraft(raw, f)) return;
     publish(book, "Saving…");

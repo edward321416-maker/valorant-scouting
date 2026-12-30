@@ -31,3 +31,11 @@ export const SCRIM_AGENTS = [
   { key: "waylay", id: "df1cb487-4902-002e-5c17-d28e83e78588", name: "Waylay", role: "Duelist" },
   { key: "yoru", id: "7f94d92c-4234-0a36-9646-3a87eb8b5c89", name: "Yoru", role: "Duelist" },
 ] as const;
+
+const roles = new Map<string, (typeof SCRIM_AGENTS)[number]["role"]>(SCRIM_AGENTS.map(a => [a.key, a.role]));
+
+export function countRoles(slots: readonly (string | null | undefined)[]) {
+  const counts = { Duelist: 0, Initiator: 0, Controller: 0, Sentinel: 0, unknown: 0 };
+  for (const agent of slots) if (agent) counts[roles.get(agent) ?? "unknown"]++;
+  return counts;
+}

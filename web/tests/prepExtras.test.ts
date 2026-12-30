@@ -1,0 +1,113 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { advance, configure, copyToOther, editNotes, formatOf, fresh, noteKey, simulate, startBook, undo, type Plan } from "../src/path/coachPlan.ts";
+import { createDraft, fixtureKey } from "../src/path/coachDraft.ts";
+import { SCRIM_AGENTS, countRoles } from "../src/path/scrims/agents.ts";
+
+const pool = ["ascent", "bind", "haven", "lotus", "pearl", "icebox", "split"];
+const fixture = { series: "42", us: "10", them: "11", cutoff: 100, pool };
+function memory() {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, raw: string) => { values.set(key, raw); },
+    removeItem: (key: string) => { values.delete(key); },
+  };
+}
+function complete(plan: Plan) {
+  for (const map of pool.slice(0, 6)) {
+    plan = advance(plan, pool, { map });
+    while (simulate(plan, pool).waiting >= 0) plan = advance(plan, pool, { side: "Attack" });
+  }
+  return plan;
+}
+
+test("all veto orders, independent upper and first, locked settings and persistent set notes", () => {
+  for (const format of ["bo3", "bo5", "upper-bo5"] as const)
+  for (const first of ["us", "them"] as const)
+  for (const upper of ["us", "them"] as const) {
+    const b = first === "us" ? "them" : "us";
+    const bo3 = format === "bo3";
+    const book = configure(startBook(), { format, first, upper });
+    assert.equal(book.B.format, format);
+    assert.equal(book.A.upper, format === "upper-bo5" ? upper : undefined);
+    assert.equal(advance(book.A, pool.slice(1), { map: "bind" }), book.A);
+    let plan = complete(book.A);
+    const v = simulate(plan, pool);
+    assert.ok(v.done);
+    assert.deepEqual(v.turns.map(t => t.action), ["Ban", "Ban", "Pick", "Pick", bo3 ? "Ban" : "Pick", bo3 ? "Ban" : "Pick", "Decider"]);
+    assert.deepEqual(v.turns.map(t => t.team), [...(format === "upper-bo5" ? [upper, upper] : [first, b]), first, b, first, b, bo3 ? first : b]);
+    assert.deepEqual(v.sets.map(s => s.picker), bo3 ? [first, b, null] : [first, b, first, b, null]);
+    assert.deepEqual(v.sets.map(s => s.chooser), bo3 ? [b, first, first] : [b, first, b, first, b]);
+    assert.deepEqual(v.sets.map(s => s.map), bo3 ? ["haven", "lotus", "split"] : pool.slice(2));
+    for (const [set, choice] of v.sets.entries()) {
+      assert.equal(choice.number, set + 1);
+      plan = editNotes({ ...plan, set }, pool, choice.map!, {
+        Main: SCRIM_AGENTS.slice(set, set + 5).map(a => a.key), attack: "go" + set, defense: "hold" + set,
+      });
+    }
+    const locked = { ...book, A: plan };
+    assert.equal(configure(locked, { first: b, format: "bo3", upper: b }), locked);
+    assert.equal(configure({ ...locked, active: "B" }, { format: "bo3" }).A, plan);
+    const copy = copyToOther(locked);
+    const storage = memory();
+    const tab = createDraft(fixture, storage);
+    tab.save(copy);
+    assert.deepEqual(createDraft(fixture, storage).snapshot().book, copy);
+    assert.equal(simulate(undo(plan), pool).waiting, v.sets.length - 1);
+    while (plan.moves.length) plan = undo(plan);
+    const switched = configure({ ...book, A: plan }, { format: "bo3" });
+    tab.save(switched);
+    assert.deepEqual(createDraft(fixture, storage).snapshot().book, switched);
+    const restored = complete(plan);
+    for (const [i, s] of v.sets.entries()) {
+      const notes = restored.notes[noteKey(i, s.map!)];
+      assert.equal(notes.attack, "go" + i);
+      assert.equal(notes.defense, "hold" + i);
+      assert.equal(notes.Main[0], SCRIM_AGENTS[i].key);
+    }
+    tab.save({ ...copy, B: fresh() });
+    assert.deepEqual(createDraft(fixture, storage).snapshot().book.A, copy.A);
+    tab.save(startBook());
+    assert.equal(storage.getItem(tab.key), null);
+  }
+});
+
+test("literal v1, old and new writers under one lock, invalid versions and fields", () => {
+  const storage = memory(), key = fixtureKey(fixture);
+  assert.equal(key, 'coach-plan:v1:["42","10","11",100,["ascent","bind","haven","icebox","lotus","pearl","split"]]');
+  const notes = { Main: ["omen","sage","viper","jett","sova"], Sub: [null,"fade",null,null,null],
+    opponent: ["raze",null,null,null,null], attack: "go", defense: "stay", tier: "Sub" };
+  const book = { active: "A", A: { first: "them", moves: [{ map: "bind" }], notes: { "0:haven": notes }, set: 0 },
+    B: { first: "us", moves: [], notes: {}, set: 0 } };
+  const old = JSON.stringify({ version: 1, fixture: key, book });
+  storage.setItem(key, old);
+  const tab = createDraft(fixture, storage);
+  assert.equal(formatOf(tab.snapshot().book.A), "bo3");
+  assert.deepEqual(tab.snapshot().book, book);
+  const next = configure({ ...tab.snapshot().book, active: "B" }, { format: "upper-bo5" });
+  storage.setItem(key, JSON.stringify({ version: 1, fixture: key, book: { ...book, active: "B" } }));
+  tab.save(next);
+  assert.ok(tab.snapshot().status.includes("Edit not saved"));
+  tab.save(next);
+  const current = storage.getItem(key)!;
+  assert.equal(JSON.parse(current).version, 2);
+  // Old tab compares previous raw bytes before writing and rejects a non-v1 on refresh.
+  assert.notEqual(current, old);
+  for (const patch of [{ format: "bad" }, { upper: null }, { format: "bo5" }, { set: 5 }, { moves: [{ side: "Attack" }] }]) {
+    const raw = JSON.stringify({ version: 2, fixture: key, book: { ...next, B: { ...next.B, ...patch } } });
+    storage.setItem(key, raw);
+    const invalid = createDraft(fixture, storage);
+    invalid.save(next);
+    assert.equal(storage.getItem(key), raw);
+    assert.ok(invalid.snapshot().status.includes("Not saved"));
+  }
+});
+
+test("the saved role catalog covers every selection, including unknown agents", () => {
+  const keys = SCRIM_AGENTS.map(a => a.key);
+  const counts = countRoles([...keys, null, "", "unlisted"]);
+  assert.equal(counts.unknown, 1);
+  assert.equal(Object.values(counts).reduce((a, b) => a + b), keys.length + 1);
+  for (const a of SCRIM_AGENTS) assert.equal(countRoles([a.key])[a.role], 1);
+});
