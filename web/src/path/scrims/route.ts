@@ -58,3 +58,25 @@ export function settleScrimPlace(
   }
   return { place, gone: false };
 }
+
+export type ReceiverScrimPlace =
+  | { readonly view: "maps" }
+  | { readonly view: "map"; readonly map: ScrimMap }
+  | { readonly view: "all" };
+
+/** Parse the receiver's query string: only maps, one map, and all scrims by date exist; forms and nonsense settle to maps. */
+export function readReceiverScrimPlace(search: string): ReceiverScrimPlace {
+  const place = readScrimPlace(new URLSearchParams(search));
+  if (place?.view === "map" || place?.view === "all") return place;
+  return { view: "maps" };
+}
+
+/** Receiver link address: always preserves the #s=... hash so navigate() never drops it. */
+export function hrefOfReceiverScrims(place: ReceiverScrimPlace, hash: string): string {
+  return `${hrefOfScrims(place)}${hash}`;
+}
+
+/** Whether the coach's "Copy view-only link" button is shown: only for own scrims or own wanted fives. */
+export function canCopyScrimLink(opts: { example: boolean; viewOnly?: boolean; hasContent: boolean }): boolean {
+  return !opts.viewOnly && !opts.example && opts.hasContent;
+}

@@ -206,14 +206,15 @@ export async function verifiedLink(p: LinkPayload): Promise<{ ok: true; hash: st
   return { ok: false, error: NOT_COPIED };
 }
 
-/** The coach page reloads on a # change only when a player link is involved, so typing elsewhere is never lost. */
+/** The coach page reloads on a # change only when a player or scrim link is involved, so typing elsewhere is never lost. */
 export function hashChangeNeedsReload(oldUrl: string, newUrl: string): boolean {
-  const isPlayer = (u: string) => {
+  const isLink = (u: string) => {
     try {
-      return new URL(u).hash.startsWith("#p=");
+      const h = new URL(u).hash;
+      return h.startsWith("#p=") || h.startsWith("#s=");
     } catch {
       return false;
     }
   };
-  return isPlayer(oldUrl) || isPlayer(newUrl);
+  return isLink(oldUrl) || isLink(newUrl);
 }

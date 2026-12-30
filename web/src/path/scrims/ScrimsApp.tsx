@@ -1,13 +1,19 @@
 // Top-level controller for Our scrims (?scrims=...): reads browser storage, watches other tabs, settles routes, handles files.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PrepAssets } from "../../prep/assets";
+import { DISCORD_LIMIT } from "../../prep/link";
 import { leaveFor, navigate } from "../../prep/nav";
+import { longLink } from "../lineWords";
 import { hrefOf } from "../route";
 import { scrimsForDisplay } from "./example";
-import type { OwnScrims, Scrim, ScrimMap } from "./model";
+import { verifiedScrimLink } from "./link";
+import { localDay, type OwnScrims, type Scrim, type ScrimMap } from "./model";
 import { hrefOfScrims, settleScrimPlace, type ScrimPlace } from "./route";
 import { browserScrimStore, watchScrims, type LoadedScrims, type UndoScrim } from "./store";
-import { deletedLine, exportUnreadableLine, importSummaryLine, loadUnreadableLine, reasonText, reasonTextFor } from "./words";
+import {
+  COPY_BLOCKED_LABEL, deletedLine, exportUnreadableLine, importSummaryLine,
+  LINK_COPIED_BANNER, loadUnreadableLine, reasonText, reasonTextFor,
+} from "./words";
 import { ScrimAllPage } from "./ScrimAllPage";
 import { ScrimFormPage } from "./ScrimFormPage";
 import { ScrimMapPage } from "./ScrimMapPage";
@@ -48,6 +54,9 @@ export function ScrimsScreen({
   const store = useMemo(() => browserScrimStore(), []);
   const [snap, setSnap] = useState(readSnapshot);
   const [banner, setBanner] = useState<ScrimBanner | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [copyFallback, setCopyFallback] = useState<{ readonly url: string; readonly extra: string | null } | null>(null);
+  const copySeqRef = useRef(0);
   const [liveText, setLiveText] = useState("");
   const liveTimerRef = useRef<number | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -66,7 +75,8 @@ export function ScrimsScreen({
   }, []);
 
   useEffect(() => {
-    announce(banner ? banner.text : "");
+    const msg = banner ? (banner.extra ? `${banner.text} ${banner.extra}` : banner.text) : "";
+    announce(msg);
   }, [banner, announce]);
 
   useEffect(() => () => {
@@ -135,12 +145,18 @@ export function ScrimsScreen({
   useEffect(() => {
     if (settled.gone) {
       setBanner({ kind: "gone", text: reasonText("missing") });
+      setLinkCopied(false);
+      setCopyFallback(null);
+      copySeqRef.current++;
       pendingBannerRef.current = false;
       prevEntryRef.current = entryId;
       return;
     }
     if (prevEntryRef.current !== entryId) {
       prevEntryRef.current = entryId;
+      setLinkCopied(false);
+      setCopyFallback(null);
+      copySeqRef.current++;
       if (pendingBannerRef.current) {
         pendingBannerRef.current = false;
       } else {
@@ -148,6 +164,45 @@ export function ScrimsScreen({
       }
     }
   }, [entryId, settled.gone]);
+
+  // Any change to the coach's scrims or wanted fives clears the copied state and banner.
+  const ownRef = useRef(own);
+  useEffect(() => {
+    if (ownRef.current === own) return;
+    ownRef.current = own;
+    copySeqRef.current++;
+    setLinkCopied(false);
+    setCopyFallback(null);
+    setBanner((cur) => (cur?.kind === "copied" ? null : cur));
+  }, [own]);
+
+  const handleCopyLink = useCallback(async () => {
+    const seq = ++copySeqRef.current;
+    const made = localDay(new Date());
+    const res = await verifiedScrimLink(display.book, made);
+    if (copySeqRef.current !== seq) return;
+    if (!res.ok) {
+      setLinkCopied(false);
+      setCopyFallback(null);
+      setBanner({ kind: "error", text: res.error });
+      return;
+    }
+    const url = `${window.location.origin}${window.location.pathname}${res.hash}`;
+    const extra = url.length > DISCORD_LIMIT ? longLink(url.length) : null;
+    try {
+      await navigator.clipboard.writeText(url);
+      if (copySeqRef.current !== seq) return;
+      setCopyFallback(null);
+      setLinkCopied(true);
+      setBanner({ kind: "copied", text: LINK_COPIED_BANNER, extra });
+    } catch {
+      if (copySeqRef.current !== seq) return;
+      setLinkCopied(false);
+      setBanner(null);
+      setCopyFallback({ url, extra });
+      announce(extra ? `${COPY_BLOCKED_LABEL} ${extra}` : COPY_BLOCKED_LABEL);
+    }
+  }, [display.book, announce]);
 
   const readStoredScrim = useCallback((id: string): Scrim | null => {
     const res = store.load();
@@ -332,6 +387,8 @@ export function ScrimsScreen({
       <ScrimMaps
         book={display.book}
         example={display.example}
+        linkCopied={linkCopied}
+        copyFallback={copyFallback}
         unavailableReason={unavailableReason}
         unreadableNotice={unreadableNotice}
         banner={banner}
@@ -339,6 +396,7 @@ export function ScrimsScreen({
         onUndo={handleUndo}
         onExport={handleExport}
         onImportText={handleImportText}
+        onCopyLink={handleCopyLink}
         assets={assets}
         entryId={entryId}
       />

@@ -55,6 +55,12 @@ export const recordedLine = (n: number): string => `${scrimCount(n)} recorded in
 /** "46 example scrims". */
 export const exampleCountLine = (n: number): string => `${n} example ${n === 1 ? "scrim" : "scrims"}`;
 
+/** "Sent Dec 29, 2026 · 46 scrims" on the receiver's view-only screens. */
+export const sentLine = (made: string, n: number): string => `Sent ${formatFormDate(made)} · ${scrimCount(n)}`;
+
+export const LINK_COPIED_BANNER = "Link copied. Anyone with the link can see these scrims. After new scrims, send a new link.";
+export const COPY_BLOCKED_LABEL = "The browser blocked copying. Copy this link:";
+
 /** "The five we want on Haven". */
 export const wantedFiveHeading = (map: ScrimMap): string => `The five we want on ${mapName(map)}`;
 

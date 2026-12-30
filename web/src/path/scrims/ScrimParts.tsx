@@ -1,16 +1,19 @@
 // Shared UI building blocks for the Our scrims screens.
+import { useEffect, useRef } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { agentName } from "../names";
 import { Go } from "../parts";
 import { hrefOf } from "../route";
 import type { ScrimAgent } from "./model";
+import type { ScrimPlace } from "./route";
 import type { UndoScrim } from "./store";
 import type { ScrimOutcome, ScrimRow } from "./view";
-import { DIFFERENT_FIVE_LABEL } from "./words";
+import { COPY_BLOCKED_LABEL, DIFFERENT_FIVE_LABEL } from "./words";
 
 export interface ScrimBanner {
-  readonly kind: "saved" | "gone" | "deleted" | "error";
+  readonly kind: "saved" | "copied" | "gone" | "deleted" | "error";
   readonly text: string;
+  readonly extra?: string | null;
   readonly undo?: UndoScrim;
 }
 
@@ -93,9 +96,26 @@ export function BannerBar({
               Undo
             </button>
           ) : null}
+          {banner.extra ? <p className="scrim-banner__extra">{banner.extra}</p> : null}
         </div>
       ) : null}
     </>
+  );
+}
+
+export function CopyFallbackBar({ url, extra }: { url: string; extra?: string | null }) {
+  const fieldRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    fieldRef.current?.select();
+  }, [url]);
+  return (
+    <div className="scrim-banner scrim-copy-box">
+      <label>
+        <span>{COPY_BLOCKED_LABEL}</span>
+        <input ref={fieldRef} readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+      </label>
+      {extra ? <p className="scrim-banner__extra">{extra}</p> : null}
+    </div>
   );
 }
 
@@ -107,6 +127,7 @@ export function ScrimListTable({
   editable,
   showAll,
   onShowAll,
+  linkTo = (place) => hrefOf({ scrims: place }),
   assets,
 }: {
   rows: readonly ScrimRow[];
@@ -114,6 +135,7 @@ export function ScrimListTable({
   editable: boolean;
   showAll: boolean;
   onShowAll: () => void;
+  linkTo?: (place: ScrimPlace) => string;
   assets: PrepAssets | null;
 }) {
   const visible = showAll || rows.length <= PAGE_LIMIT ? rows : rows.slice(0, PAGE_LIMIT);
@@ -146,7 +168,7 @@ export function ScrimListTable({
                 <td className="scrim-list__opp">{row.scrim.opponent}</td>
                 {showMap ? (
                   <td className="scrim-list__map">
-                    <Go className="link" href={hrefOf({ scrims: { view: "map", map: row.scrim.map } })}>
+                    <Go className="link" href={linkTo({ view: "map", map: row.scrim.map })}>
                       {row.mapName}
                     </Go>
                   </td>

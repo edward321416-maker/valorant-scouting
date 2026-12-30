@@ -26,6 +26,7 @@ import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
 import { shortTeam } from "./names";
 import { hrefOf, readPlace, settle, settleTeams, type Place } from "./route";
 import { Sheet } from "./Sheet";
+import { ScrimLinkPage } from "./scrims/ScrimLinkPage";
 import { ScrimsScreen } from "./scrims/ScrimsApp";
 import { State } from "./State";
 import { teamMaps, type League, type Table, type Team } from "./table";
@@ -44,6 +45,7 @@ function Root() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   if (hash.startsWith("#p=")) return <LinkPage hash={hash} />;
+  if (hash.startsWith("#s=")) return <ScrimLinkPage hash={hash} />;
   return <PathRoot />;
 }
 

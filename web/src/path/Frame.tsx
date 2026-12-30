@@ -15,6 +15,7 @@ export function Frame({
   kind,
   entry,
   bare = false,
+  viewOnly = false,
   children,
 }: {
   title: string;
@@ -23,6 +24,8 @@ export function Frame({
   entry: string | null;
   /** True on a player's link page: no top bar. */
   bare?: boolean;
+  /** True on a receiver's view-only scrim link: plain brand, View only label, look switch. */
+  viewOnly?: boolean;
   children: ReactNode;
 }) {
   useLayoutEffect(() => {
@@ -39,18 +42,26 @@ export function Frame({
         <FollowDevice />
       ) : (
         <header className="bar">
-          <Go className="bar__home" href={hrefOf({})}>
-            Opponent Scout
-          </Go>
+          {viewOnly ? (
+            <span className="bar__home">Opponent Scout</span>
+          ) : (
+            <Go className="bar__home" href={hrefOf({})}>
+              Opponent Scout
+            </Go>
+          )}
           <span className="bar__right">
-            <span className="bar__links">
-              <Go className="bar__scrims" href={hrefOf({ scrims: { view: "maps" } })} aria-current={kind === "scrims" ? "page" : undefined}>
-                Our scrims
-              </Go>
-              <Go className="bar__all" href={hrefOf({ teams: "" })}>
-                All {TEAM_COUNT} teams
-              </Go>
-            </span>
+            {viewOnly ? (
+              <span className="bar__view">View only</span>
+            ) : (
+              <span className="bar__links">
+                <Go className="bar__scrims" href={hrefOf({ scrims: { view: "maps" } })} aria-current={kind === "scrims" ? "page" : undefined}>
+                  Our scrims
+                </Go>
+                <Go className="bar__all" href={hrefOf({ teams: "" })}>
+                  All {TEAM_COUNT} teams
+                </Go>
+              </span>
+            )}
             <LookSwitch />
           </span>
         </header>

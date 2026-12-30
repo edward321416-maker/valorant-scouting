@@ -11,6 +11,7 @@ import {
   SCRIM_NOT_COPIED,
   verifiedScrimLink,
 } from "../src/path/scrims/link.ts";
+import { canCopyScrimLink, hrefOfReceiverScrims, readReceiverScrimPlace } from "../src/path/scrims/route.ts";
 import { SCRIM_MAPS, type Five, type Scrim, type ScrimAgent, type ScrimBook, type ScrimMap } from "../src/path/scrims/model.ts";
 
 // 69-character URL prefix before the hash (matches the spec's length budget).
@@ -389,4 +390,34 @@ test("verifiedScrimLink refuses links that fail validation or exceed MAX_JSON_BY
   const tooBig = await verifiedScrimLink({ scrims: hugeScrims, wanted: {} }, "2026-12-29");
   assert.deepEqual(tooBig, { ok: false, error: SCRIM_NOT_COPIED });
   assert.ok(MAX_JSON_BYTES === 48_000);
+});
+
+test("receiver route settles forms and unknown queries to all maps and preserves #s=... on all links", () => {
+  assert.deepEqual(readReceiverScrimPlace(""), { view: "maps" });
+  assert.deepEqual(readReceiverScrimPlace("?scrims="), { view: "maps" });
+  assert.deepEqual(readReceiverScrimPlace("?scrims=map&map=haven"), { view: "map", map: "haven" });
+  assert.deepEqual(readReceiverScrimPlace("?scrims=all"), { view: "all" });
+  for (const q of [
+    "?scrims=add",
+    "?scrims=add&map=haven",
+    "?scrims=edit&id=abc",
+    "?scrims=five&map=haven",
+    "?scrims=map&map=atlantis",
+    "?scrims=nonsense",
+    "?match=2843069",
+  ]) {
+    assert.deepEqual(readReceiverScrimPlace(q), { view: "maps" }, q);
+  }
+
+  const hash = "#s=1.abc123";
+  assert.equal(hrefOfReceiverScrims({ view: "maps" }, hash), `?scrims=${hash}`);
+  assert.equal(hrefOfReceiverScrims({ view: "map", map: "haven" }, hash), `?scrims=map&map=haven${hash}`);
+  assert.equal(hrefOfReceiverScrims({ view: "all" }, hash), `?scrims=all${hash}`);
+});
+
+test("Copy view-only link button appears only for own scrims or own wanted fives", () => {
+  assert.equal(canCopyScrimLink({ example: false, viewOnly: false, hasContent: true }), true);
+  assert.equal(canCopyScrimLink({ example: true, viewOnly: false, hasContent: true }), false);
+  assert.equal(canCopyScrimLink({ example: false, viewOnly: false, hasContent: false }), false);
+  assert.equal(canCopyScrimLink({ example: false, viewOnly: true, hasContent: true }), false);
 });
