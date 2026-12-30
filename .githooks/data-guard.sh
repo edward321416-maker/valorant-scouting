@@ -39,7 +39,7 @@ rules() {
     '\.(pkl|pickle|npy|npz|h5|hdf5)$' 'binary dump or cache: it may contain data built from GRID data' \
     '(^|/)meta/.*\.csv$' 'copy of the starter repo meta/ tables (teams, players, games ...), which are licensed data' \
     '(^|/)(val|lol)/series\.csv$' 'copy of the starter repo series index, which is licensed data' \
-    '(^|/)(match_prep|match_outcome|match_scenes|match_starts|match_path|reminder_candidates|reminder_outcome|own_habits|example_lines)\.json$' 'a data file of the match prep page: it is built from GRID data for one match and stays outside the repository' \
+    '(^|/)(match_prep|match_outcome|match_scenes|match_starts|match_path|match_record|match_record_summary|reminder_candidates|reminder_outcome|own_habits|example_lines|private-manifest|private-reconciliation)\.json$' 'a data file of the match prep page: it is built from GRID data for one match and stays outside the repository' \
     '(^|/)paths/[0-9]+\.json$' 'habits of one team, built from GRID data'
 }
 

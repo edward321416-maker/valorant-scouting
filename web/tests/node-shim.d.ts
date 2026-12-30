@@ -19,10 +19,19 @@ declare module "node:fs" {
   export function readdirSync(path: URL | string, options: { recursive: true }): (string | { toString(): string })[];
   export function statSync(path: URL | string): { size: number };
   export function existsSync(path: string): boolean;
+  export function mkdtempSync(prefix: string): string;
+  export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
 }
+declare module "node:child_process" {
+  export function execFileSync(file: string, args: readonly string[], options?: { cwd?: string; env?: Record<string, string | undefined>; stdio?: string }): unknown;
+}
+declare const process: { execPath: string; env: Record<string, string | undefined> };
 // Used by vite.config.ts (dev server only), which the build's type check also reads.
 declare module "node:fs/promises" {
   export function readFile(path: string): Promise<Uint8Array>;
+}
+declare module "node:os" {
+  export function tmpdir(): string;
 }
 declare module "node:path" {
   export function join(...parts: string[]): string;

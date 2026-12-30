@@ -187,7 +187,7 @@ function Prep({ d, series, route, lineup }: { d: PrepData; series: string; route
   const addressOf = (example: boolean) => hrefOf({ match: series, step, map, side, win, habit: openId, player, view, example });
   // Switching maps in the strip, side, time, habit, player and view replace the address; a step is a new entry (nav.ts).
   useEffect(() => {
-    window.history.replaceState(window.history.state, "", addressOf(url.example));
+    window.history.replaceState(window.history.state, "", addressOf(url.example) + (import.meta.env.PUBLIC_CHOOSER ? window.location.hash : ""));
   }, [step, map, side, win, openId, player, view, url.example]);
   // After a move, the position and focus of the step, once it is on screen with its data (./nav.ts).
   useLayoutEffect(() => stepShown(entry));
@@ -629,7 +629,7 @@ function CoachRoot() {
 function OpponentsPage({ list, unknown, entry }: { list: MatchEntry[]; unknown: boolean; entry: string }) {
   // An unknown match in the address shows the opponents, under their own address.
   useEffect(() => {
-    if (unknown) window.history.replaceState(window.history.state, "", hrefOf({ match: null }));
+    if (unknown) window.history.replaceState(window.history.state, "", hrefOf({ match: null }) + (import.meta.env.PUBLIC_CHOOSER ? window.location.hash : ""));
   }, [unknown]);
   const own = (m: MatchEntry) => hasOwnNotes(m, browserStorage());
   // After a move, the position and focus of this step, once it is on screen (./nav.ts).

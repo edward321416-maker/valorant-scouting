@@ -26,7 +26,7 @@ export function TopBar({
   onPrep?: () => void;
   children?: ReactNode;
 }) {
-  const home = import.meta.env.BASE_URL;
+  const home = import.meta.env.BASE_URL + (import.meta.env.PUBLIC_CHOOSER ? "teams.html" : "");
   const toTeams = inPage(onTeams);
   const tools = Children.toArray(children).length > 0; // the team app passes two parts that can both be missing
   return (

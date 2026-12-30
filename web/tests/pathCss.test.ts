@@ -152,12 +152,20 @@ test("Q7 B: the hues that stayed under 3.0 in the white look are the spec's own,
     for (const bg of ["page", "card", "light"]) assert.ok(contrast(v["soft"], v[bg]) >= 4.5, `soft keyline on ${bg}`);
     for (const bg of ["page", "card"]) assert.ok(contrast(v["ink"], v[bg]) >= 4.5, `ink keyline on ${bg}`);
   }
-  // The keylines are in the CSS: even and weak squares, the dot, the current step and the current face.
+  // The keylines are in the CSS: even and weak squares, the dot, the current step (two places) and the current face.
   assert.ok(/inset 0 0 0 0\.1em var\(--soft\)/.test(rule(".square--even")));
   assert.ok(/inset 0 0 0 0\.1em var\(--soft\)/.test(rule(".square--weak")));
   assert.ok(/background: var\(--soft\)/.test(rule(".square--few::before")));
   assert.ok(/box-shadow: 0 0 0 1px var\(--ink\)/.test(rule(".group--first > h2::before")));
+  assert.ok(/box-shadow: 0 0 0 1px var\(--ink\)/.test(rule(".way__now::before")));
   assert.ok(/box-shadow: 0 0 0 1px var\(--ink\), inset 0 0 0 1px var\(--ink\)/.test(rule(".faces a[aria-current]")));
+  for (const v of [white, black]) {
+    assert.ok(contrast(v["behind"], v["card"]) >= 3);
+    assert.ok(contrast(v["behind"], v["ink"]) >= 3);
+  }
+  assert.ok(rule(".win-track").includes("background: var(--behind)"));
+  assert.ok(rule(".win-track > span").includes("background: var(--ink)"));
+  assert.ok(/border: 0\.1em solid var\(--soft\)/.test(rule(".vword--few")));
 });
 
 test("Q7 B: no rule leaves --weak-edge, --base or --here as the only mark of a meaningful shape", () => {

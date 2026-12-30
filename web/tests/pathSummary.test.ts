@@ -1,0 +1,298 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { LoadError } from "../src/prep/loadState.ts";
+import { readRecordSummary, summaryOn, SUMMARY_FILE } from "../src/path/summary.ts";
+import { summaryFetcher } from "../src/path/summaryFetch.ts";
+import { createSummaryStore, summaryNotice } from "../src/path/summaryStore.ts";
+import { syntheticSummary } from "./summary-fixture.ts";
+import { syntheticRecord } from "./record-fixture.ts";
+// @ts-expect-error: plain JavaScript module without type declarations
+import { madeUp } from "./browser/made-up.mjs";
+
+// Legacy summaries contain only rates and games. The optional composition field is tested below. No id, cutoff, date, team or
+// name. PROVISIONAL fixture name and fields. All data here is invented.
+const ctx = { maps: [{ map: "ascent" }, { map: "bind" }, { map: "haven" }, { map: "lotus" }] };
+const good = (over: Record<string, unknown> = {}) => syntheticSummary(ctx, over);
+const read = (raw: unknown) => readRecordSummary(raw, "slot-1", ctx);
+
+test("a summary is read; no entry is 'not known', an explicit zero is 'no games' with no rate, never the same", () => {
+  const s = read(good());
+  assert.deepEqual(summaryOn(s.us, "ascent"), { games: 4, rate: 50, known: true });
+  const zero = read(good({ them: { maps: { bind: { games: 3, rate: 0 } } } }));
+  assert.deepEqual(summaryOn(zero.them, "bind"), { games: 3, rate: 0, known: true });
+  assert.deepEqual(summaryOn(s.us, "haven"), { games: 0, rate: null, known: true }); // explicit zero: counted, none played
+  assert.deepEqual(summaryOn(s.them, "bind"), { games: 0, rate: null, known: false }); // no entry at all: unknown, not "did not play"
+  assert.deepEqual(summaryOn(s.them, "nowhere"), { games: 0, rate: null, known: false });
+  assert.equal(read(good({ us: { maps: {} }, them: { maps: {} } })).us.maps.ascent, undefined);
+  assert.equal(summaryOn(read(good({ us: { maps: {} }, them: { maps: {} } })).us, "ascent").known, false, "missing rows are unknown, whole file");
+});
+
+test("map names are compared in lower case: an upper-case name is that map, shown once; two spellings of one map are refused", () => {
+  const s = read(good({ us: { maps: { ASCENT: { games: 4, rate: 50 } } } }));
+  assert.deepEqual(summaryOn(s.us, "ascent"), { games: 4, rate: 50, known: true });
+  assert.deepEqual(summaryOn(s.us, "Ascent"), { games: 4, rate: 50, known: true });
+  assert.deepEqual(Object.keys(s.us.maps), ["ascent"]);
+  assert.throws(() => read(good({ us: { maps: { ascent: { games: 2, rate: 50 }, Ascent: { games: 2, rate: 50 } } } })), LoadError);
+});
+
+const cellOf = (c: unknown) => good({ us: { maps: { ascent: c } } });
+const rejected: [string, unknown][] = [
+  ["extra top-level field", good({ games: [] })],
+  ["extra top-level, a detail name", good({ left_out: {} })],
+  ["a series id at the top", good({ target_series_id: "900001" })],
+  ["a cutoff (as_of)", good({ as_of: { cutoff_utc: "2026-01-10T00:00:00Z" } })],
+  ["a cutoff as a plain field", good({ cutoff_utc: "2026-01-10T00:00:00Z" })],
+  ["a date at the top", good({ generated: "2026-01-09" })],
+  ["a team id in a side", good({ us: { team_id: "t1", maps: {} } })],
+  ["a team name in a side", good({ them: { name: "Foxes", maps: {} } })],
+  ["the whole OLD shape (ids and cutoff)", good({ target_series_id: "900001", as_of: { cutoff_utc: "2026-01-10T00:00:00Z" }, us: { team_id: "t1", maps: {} }, them: { team_id: "t2", maps: {} } })],
+  ["extra field in a side", good({ us: { maps: {}, lineup: null } })],
+  ["players in a side", good({ us: { maps: {}, players: [{ id: "x", name: "N" }] } })],
+  ["a side without maps", good({ us: {} })],
+  ["a side as a list", good({ us: [] })],
+  ["extra field in a map cell", cellOf({ games: 2, rate: 50, won: 1 })],
+  ["a date in a map cell", cellOf({ games: 2, rate: 50, date: "2026-01-05" })],
+  ["an id in a map cell", cellOf({ games: 2, rate: 50, series_id: "800001" })],
+  ["a nested object in a cell", cellOf({ games: 2, rate: { pct: 50 } })],
+  ["a nested object two levels down", cellOf({ games: { n: 2, by: { date: "2026-01-05" } }, rate: 50 })],
+  ["a nested array in a cell", cellOf({ games: [1, 2], rate: 50 })],
+  ["a nested list of games under a map", cellOf([{ score: [13, 9] }])],
+  ["rate without its count", cellOf({ rate: 50 })],
+  ["count without its rate (games > 0)", cellOf({ games: 3 })],
+  ["count with a null rate (games > 0)", cellOf({ games: 3, rate: null })],
+  ["a rate for zero games", cellOf({ games: 0, rate: 50 })],
+  ["zero games without the null rate", cellOf({ games: 0 })],
+  ["impossible win fraction", cellOf({ games: 3, rate: 60 })],
+  ["negative games", cellOf({ games: -1, rate: 50 })],
+  ["negative rate", cellOf({ games: 2, rate: -5 })],
+  ["rate over 100", cellOf({ games: 2, rate: 101 })],
+  ["fractional rate", cellOf({ games: 2, rate: 55.5 })],
+  ["fractional games", cellOf({ games: 2.5, rate: 55 })],
+  ["games absurdly large", cellOf({ games: 100000, rate: 55 })],
+  ["rate as text", cellOf({ games: 2, rate: "55" })],
+  ["games as text", cellOf({ games: "2", rate: 55 })],
+  ["NaN rate", cellOf({ games: 2, rate: Number.NaN })],
+  ["null cell", cellOf(null)],
+  ["a map the context does not have", good({ us: { maps: { nowhere: { games: 1, rate: 50 } } } })],
+  ["maps is a list", good({ us: { maps: [] } })],
+  ["wrong kind", good({ kind: "match_record" })],
+  ["schema_version 2", good({ schema_version: 2 })],
+  ["the detailed record's own shape", { schema_version: 1, kind: "match_record", target_series_id: "900001", as_of: { cutoff_utc: "x" }, us: { team_id: "1", left_out: {}, lineup: null, games: [] }, them: { team_id: "2", left_out: {}, lineup: null, games: [] } }],
+  ["not an object", "x"],
+  ["null", null],
+  ["a list", []],
+];
+for (const [name, raw] of rejected) {
+  test(`rejected: ${name}`, () => {
+    assert.throws(() => read(raw), (e: unknown) => e instanceof LoadError && e.message.includes(`slot-1/${SUMMARY_FILE}`));
+  });
+}
+
+test("a field missing at the top level is rejected too", () => {
+  for (const key of ["schema_version", "kind", "us", "them"]) {
+    const o: Record<string, unknown> = { ...good() };
+    delete o[key];
+    assert.throws(() => read(o), (e: unknown) => e instanceof LoadError);
+  }
+});
+
+test("the made-up matches' own map lists give readable summaries, and the file holds no id, cutoff, date or name", () => {
+  const all: { entry: { series: string }; files: Record<string, any> }[] = madeUp();
+  assert.ok(all.length > 3);
+  for (const { files } of all) {
+    const c = { maps: files["match_prep.json"].maps as { map: string }[] };
+    const raw = syntheticSummary(c);
+    read2(raw, c);
+    const text = JSON.stringify(raw);
+    assert.ok(!/\d{5,}|\d{4}-\d{2}-\d{2}|series|cutoff|team|as_of/i.test(text), text.slice(0, 120));
+  }
+});
+const read2 = (raw: unknown, c: { maps: { map: string }[] }) => readRecordSummary(raw, "slot-1", c);
+
+// ---- what the path asks for
+
+async function fails(p: Promise<unknown>, re: RegExp): Promise<void> {
+  try {
+    await p;
+  } catch (e) {
+    assert.ok(e instanceof LoadError && re.test(e.message), String(e));
+    return;
+  }
+  assert.ok(false, "did not fail");
+}
+const url = (n: string) => `https://x.test/data/${n}`;
+function fakeFetch(answers: (() => Response | Promise<Response>)[]) {
+  const asked: string[] = [];
+  let i = 0;
+  const f = (u: string) => {
+    asked.push(u);
+    const a = answers[Math.min(i++, answers.length - 1)]!;
+    return Promise.resolve(a());
+  };
+  return { f, asked };
+}
+const json = (v: unknown, status = 200) => () => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
+
+test("the fetcher asks for the summary file only, and says what went wrong in the words of the other loads", async () => {
+  const net = fakeFetch([json(good())]);
+  const raw = await summaryFetcher(net.f, url)("slot-1");
+  assert.equal(read(raw).kind, "match_record_summary");
+  assert.deepEqual(net.asked, [`https://x.test/data/slot-1/${SUMMARY_FILE}`]);
+  await fails(summaryFetcher(() => Promise.reject(new Error("x")), url)("slot-1"), /match_record_summary/);
+  await fails(summaryFetcher(() => Promise.resolve(new Response("nope", { status: 404 })), url)("slot-1"), /match_record_summary/);
+  await fails(summaryFetcher(() => Promise.resolve(new Response("<html>", { status: 200 })), url)("slot-1"), /match_record_summary/);
+});
+
+test("a key with a path, a query or a fragment is refused before any request: no address can be made from it", async () => {
+  for (const key of ["", "..", "../x", "a/b", "a?x=1", "a#b", "a b", "a%2Fb", "x".repeat(65), "slot-1/../slot-2"]) {
+    const net = fakeFetch([json(good())]);
+    await fails(summaryFetcher(net.f, url)(key), /match_record_summary/);
+    assert.deepEqual(net.asked, [], JSON.stringify(key));
+  }
+});
+
+test("every address the path makes is the key and the summary file name, with no query and no id of a match", async () => {
+  const net = fakeFetch([json(good())]);
+  const store = createSummaryStore(summaryFetcher(net.f, url));
+  store.request("slot-1", ctx);
+  await tick();
+  assert.deepEqual(net.asked, [`https://x.test/data/slot-1/${SUMMARY_FILE}`]);
+  assert.ok(!net.asked.some((u) => /\?|#|\d{5,}/.test(u)));
+});
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+test("store: failure then retry asks again once; a good answer is kept; failures are not kept; no other file is ever asked for", async () => {
+  const net = fakeFetch([json({}, 500), json(good({ extra: 1 })), json(good())]);
+  const store = createSummaryStore(summaryFetcher(net.f, url));
+  store.request("slot-1", ctx);
+  await tick();
+  assert.equal(store.get("slot-1").phase, "failed");
+  store.retry("slot-1", ctx);
+  store.retry("slot-1", ctx); // while awaited or failed again: the second press must not make a second request
+  await tick();
+  assert.equal(store.get("slot-1").phase, "failed"); // an answer with an extra field is a failed load
+  assert.ok(/match_record_summary/.test((store.get("slot-1") as { error: string }).error));
+  const asked = net.asked.length;
+  store.retry("slot-1", ctx);
+  await tick();
+  assert.equal(store.get("slot-1").phase, "ready");
+  store.request("slot-1", ctx);
+  store.retry("slot-1", ctx);
+  await tick();
+  assert.equal(net.asked.length, asked + 1, "a ready summary is not asked for again");
+  assert.ok(net.asked.every((u) => u.endsWith(`/slot-1/${SUMMARY_FILE}`)), net.asked.join(" "));
+  assert.equal(summaryNotice(store.get("slot-1")), null);
+});
+
+test("store: a failed answer never falls back to another file: the failure stays a failure, and only this file is asked for again", async () => {
+  const net = fakeFetch([json({}, 404), json({}, 404)]);
+  const store = createSummaryStore(summaryFetcher(net.f, url));
+  store.request("slot-1", ctx);
+  await tick();
+  store.retry("slot-1", ctx);
+  await tick();
+  assert.equal(store.get("slot-1").phase, "failed");
+  assert.ok(net.asked.every((u) => u === `https://x.test/data/slot-1/${SUMMARY_FILE}`), net.asked.join(" "));
+});
+
+test("store: a late answer for another key never lands under this one, in either order, and A to B to A keeps each", async () => {
+  const gates: { url: string; ok: (r: Response) => void }[] = [];
+  const f = (u: string) => new Promise<Response>((ok) => gates.push({ url: u, ok }));
+  const store = createSummaryStore(summaryFetcher(f, url));
+  const a = ctx;
+  const b = { maps: [{ map: "ascent" }] };
+  store.request("slot-1", a);
+  store.request("slot-2", b);
+  // B answers first, then A's late answer arrives: each lands under its own key only
+  gates[1]!.ok(new Response(JSON.stringify(syntheticSummary(b)), { status: 200 }));
+  await tick();
+  assert.equal(store.get("slot-2").phase, "ready");
+  assert.equal(store.get("slot-1").phase, "loading");
+  gates[0]!.ok(new Response(JSON.stringify(good()), { status: 200 }));
+  await tick();
+  assert.equal(store.get("slot-1").phase, "ready");
+  const one = store.get("slot-1");
+  const two = store.get("slot-2");
+  assert.ok(one.phase === "ready" && two.phase === "ready" && one.summary !== two.summary);
+  // A -> B -> A again: nothing is asked for again, each keeps its own
+  store.request("slot-1", a);
+  store.request("slot-2", b);
+  store.request("slot-1", a);
+  assert.equal(gates.length, 2);
+  assert.equal(store.get("slot-1"), one);
+});
+
+test("store: a retry of A pending while B is chosen, answered late and wrong, never touches B; a stale failure never replaces a newer good answer", async () => {
+  const gates: { ok: (r: Response) => void }[] = [];
+  const f = () => new Promise<Response>((ok) => gates.push({ ok }));
+  const store = createSummaryStore(summaryFetcher(f, url));
+  store.request("slot-1", ctx);
+  gates[0]!.ok(new Response("boom", { status: 500 }));
+  await tick();
+  store.retry("slot-1", ctx); // attempt 2 pending
+  store.request("slot-2", ctx);
+  gates[2]!.ok(new Response(JSON.stringify(good()), { status: 200 }));
+  await tick();
+  assert.equal(store.get("slot-2").phase, "ready");
+  gates[1]!.ok(new Response("late failure", { status: 500 }));
+  await tick();
+  assert.equal(store.get("slot-2").phase, "ready", "B untouched");
+  assert.equal(store.get("slot-1").phase, "failed");
+});
+
+test("store: the same key asked for again with a ready answer does not change the answer a screen already shows", async () => {
+  const net = fakeFetch([json(good()), json(good({ us: { maps: {} } }))]);
+  const store = createSummaryStore(summaryFetcher(net.f, url));
+  store.request("slot-1", ctx);
+  await tick();
+  const first = store.get("slot-1");
+  store.request("slot-1", ctx);
+  await tick();
+  assert.equal(store.get("slot-1"), first);
+  assert.equal(net.asked.length, 1);
+});
+
+// ---- no detail, anywhere in this path
+
+const PATH_DIR = new URL("../src/path/", import.meta.url);
+const SOURCES = ["summary.ts", "summaryFetch.ts", "summaryStore.ts", "useSummary.ts"];
+/** The detail the path must not touch: its file, its readers and fetchers, the load of the whole match, and its field names. */
+const DETAIL = [/match_record\.json/, /from "\.\/record(Fetch|Store)?\.ts"/, /from "\.\/load\.ts"/, /\bfive\b/, /\blineup\b/, /\bleft_out\b/, /\bplayers?\b/, /\bagent\b/, /\bopponent\b/, /\bgames:\s*\[/];
+const hits = (src: string) => DETAIL.filter((re) => re.test(src.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""))).map(String);
+
+test("the summary sources never name the detailed record, its readers, or any per-game or player field", () => {
+  for (const f of SOURCES) assert.deepEqual(hits(readFileSync(new URL(f, PATH_DIR), "utf8")), [], f);
+});
+
+test("negative control: the same scan flags the detailed record's own sources", () => {
+  for (const f of ["recordFetch.ts", "record.ts", "recordStore.ts"]) assert.ok(hits(readFileSync(new URL(f, PATH_DIR), "utf8")).length > 0, `${f} was not flagged: the scan proves nothing`);
+});
+
+const KEYS = new Set(["schema_version", "kind", "us", "them", "maps", "games", "rate", ...ctx.maps.map((m) => m.map)]);
+const strangeKeys = (v: unknown, out: string[] = []): string[] => {
+  if (Array.isArray(v)) v.forEach((x) => strangeKeys(x, out));
+  else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (!KEYS.has(k)) out.push(k); strangeKeys(x, out); }
+  return out;
+};
+test("the synthetic summary holds only allowlisted keys and no id, cutoff, date or name; negative control: the synthetic detailed record is flagged", () => {
+  const text = JSON.stringify(good());
+  assert.deepEqual(strangeKeys(JSON.parse(text)), []);
+  assert.ok(!/player|Synthetic Rivals|omen|jett|\d{5,}|\d{4}-\d{2}-\d{2}|series|cutoff|team|as_of/i.test(text));
+  const detail = syntheticRecord({ as_of: { target_series_id: "900001", cutoff_utc: "2026-01-10T00:00:00Z" }, teams: { us: { team_id: "t1" }, them: { team_id: "t2" } }, maps: ctx.maps }, {});
+  const dt = JSON.stringify(detail);
+  assert.ok(strangeKeys(JSON.parse(dt)).length > 0, "the control record has per-game keys");
+  assert.ok(/player|Synthetic Rivals|series|cutoff|team/i.test(dt), "the control record carries names and ids the scan looks for");
+});
+
+test("only opponent map cells with games can carry a catalog composition or a possible tie", () => {
+  const names = ["sage", "omen", "jett", "viper", "sova"];
+  const sample = (composition: unknown, games = 2) => good({ them: { maps: { bind: { games, rate: games ? 0 : null, composition } } } });
+  assert.deepEqual(summaryOn(read(sample(names)).them, "bind").composition, [...names].sort());
+  assert.equal(summaryOn(read(sample("tie")).them, "bind").composition, "tie");
+  for (const bad of [null, ["jett", ...names.slice(1)], ["unknown", ...names.slice(1)], names.slice(1), [names], { tie: names }])
+    assert.throws(() => read(sample(bad)), LoadError);
+  assert.throws(() => read(sample(names, 0)), LoadError);
+  assert.throws(() => read(sample("tie", 1)), LoadError);
+  assert.throws(() => read(good({ us: { maps: { bind: { games: 2, rate: 0, composition: names } } } })), LoadError);
+});

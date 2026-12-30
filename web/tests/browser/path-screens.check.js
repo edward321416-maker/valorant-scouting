@@ -112,6 +112,14 @@ async (page) => {
       if (/\/paths\/(79|3429)\.json(?:$|\?)/.test(req.url())) bad("own teams", `requested ${req.url()}`);
     });
   };
+  const ownWindow = async () => {
+    const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.route(YOUTUBE, quiet);
+    if (LOOK) await ctx.addInitScript((l) => { try { localStorage.setItem("opponent-scout:look", l); } catch { /* blocked */ } }, LOOK);
+    await routeIndex(ctx);
+    watchOwnPaths(ctx);
+    return ctx;
+  };
   await routeIndex(page.context());
   watchOwnPaths(page.context());
 
@@ -131,7 +139,8 @@ async (page) => {
     const rawRemOut = await get(`${m.series}/reminder_outcome.json`);
     const q = `?match=${m.series}`;
     mapsOf.set(m.series, prep.maps.map((x) => x.map));
-    screens.push({ at: q, kind: "maps" }, { at: `${q}&show=why`, kind: "numbers" });
+    screens.push({ at: q, kind: "veto" }, { at: `${q}&show=why`, kind: "numbers" });
+    for (const { map } of prep.maps.slice(0, 2)) screens.push({ at: `${q}&open=${map}`, kind: "veto" });
     let matchHasHabit = false;
     const shownAll = [];
     for (const { map } of prep.maps) {
@@ -466,6 +475,9 @@ async (page) => {
         const allM = [...new Set([...lMaps, ...t.now])];
         return ms ? [`?match=${ms}`, ...allM.map((m) => `?match=${ms}&map=${m}`)] : [`?team=${t.id}`, ...allM.map((m) => `?team=${t.id}&map=${m}`)];
       }),
+    ...[...mapsOf.keys()].map((series) => `?match=${series}&coach=veto`),
+    // Every card of the map veto leads to its own panel (spec 5.3).
+    ...[...mapsOf].flatMap(([series, ms]) => ms.map((m) => `?match=${series}&open=${m}`)),
     ...screens.flatMap((s) => [
       s.at,
       ...(s.kind === "clip" ? s.clips.map((c) => `${s.at}&clip=${c.id}`) : []),
@@ -713,7 +725,7 @@ async (page) => {
       c.querySelectorAll(".sr").forEach((x) => x.remove());
       return !!c.textContent.trim();
     };
-    const texts = [...app.querySelectorAll("h1, h2, p, b, time, th, td, button, a.btn, a.why, .map__line, .five__who, .steps__back, .crumb, .games__also li, .spot__site, .rounds li > span:first-child")].filter((e) => !hidden(e) && hasVisibleText(e));
+    const texts = [...app.querySelectorAll("h1, h2, p, b, time, th, td, button, a.btn, a.why, .map__line, .cc-name, .cc-rate, .cc-stats, .vword, .vkey, .vfor, .retry, .vgame__name, .vgame__score, .vpanel__now, .vpanel__other, .vhint, .way li, .five__who, .steps__back, .crumb, .games__also li, .spot__site, .rounds li > span:first-child")].filter((e) => !hidden(e) && hasVisibleText(e));
     const boxes = texts.map(boxOf);
     for (let i = 0; i < texts.length; i++) {
       for (let j = i + 1; j < texts.length; j++) {
@@ -798,13 +810,13 @@ async (page) => {
       const { LARGER } = await import(new URL("src/path/marks.ts", window.location.href).href);
       const retired = [...document.querySelectorAll(".spot--model, .cut--model")].length || [...document.images].some((i) => /\/models\/[^/]+\.webp/.test(i.src)) ? ["a map is drawn from a retired 3D model"] : [];
       // Where a map is chosen stands Riot's own picture of it: the small copy beside the match data, else the one of valorant-api.com.
-      const choices = [...document.querySelectorAll("a.map, div.map, th.board__map:has(.board__pic)")];
+      const choices = [...document.querySelectorAll("a.map, a.vcard, div.map, th.board__map:has(.board__pic)")];
       if (choices.length) {
         const splash = new Map((await (await fetch("https://valorant-api.com/v1/maps")).json()).data.map((m) => [m.displayName.toLowerCase(), m.splash]));
         return choices
           .filter((el) => {
-            const mp = el.querySelector(".map__name, .board__name").textContent.trim().toLowerCase();
-            const pic = el.querySelector(".map__pic img, .board__pic img");
+            const mp = el.querySelector(".map__name, .cc-name, .board__name").textContent.trim().toLowerCase();
+            const pic = el.querySelector(".map__pic img, .cc-art img, .board__pic img");
             return !pic?.naturalWidth || (pic.src !== splash.get(mp) && !new URL(pic.src).pathname.endsWith(`/prep-data/art/${mp}.webp`));
           })
           .map((el) => `not Riot's picture of the map: ${el.textContent}`);
@@ -864,7 +876,8 @@ async (page) => {
   const mapBoxes = new Map(); // of a habit's map box against the tell form
   await Promise.all(
     Array.from({ length: PAGES }, async () => {
-      const p = await page.context().newPage();
+      const own = await ownWindow();
+      const p = await own.newPage();
       let at = "start";
       listen(p, () => at);
       await p.goto(`${BASE}/path.html`);
@@ -880,6 +893,9 @@ async (page) => {
           for (const x of r.out) bad(view, x);
           if (s.kind === "table") {
             if (r.tableWords > 40 || r.tableNumbers > 0) bad(view, `table has ${r.tableWords} words, ${r.tableNumbers} numbers`);
+          } else if (s.kind === "veto") {
+            // Spec 4.2: the veto screen may say 110 words and 30 numbers at first sight.
+            if (r.words > 110 || r.numbers > 30) bad(view, `${r.words} words, ${r.numbers} numbers`);
           } else if (s.kind === "team-maps") {
             if (r.words > 66 || r.numbers > 10) bad(view, `${r.words} words, ${r.numbers} numbers`);
           } else if (["habit", "whole", "after"].includes(s.kind) && (r.words > (s.kind === "after" ? 64 : 70) || r.numbers > MOST.numbers + (s.two ? 1 : 0))) bad(view, `${r.words} words, ${r.numbers} numbers`);
@@ -1065,7 +1081,7 @@ async (page) => {
           }
         }
       }
-      await p.close();
+      await own.close();
     }),
   );
 
@@ -1142,7 +1158,8 @@ async (page) => {
     }
   }
   const alone = async (name, run) => {
-    const p = await page.context().newPage();
+    const own = await ownWindow();
+    const p = await own.newPage();
     p.setDefaultTimeout(8000);
     p.setDefaultNavigationTimeout(30000); // the full pictures of the maps are large
     await p.setViewportSize({ width: 1440, height: 900 });
@@ -1151,7 +1168,7 @@ async (page) => {
     } catch (e) {
       bad(name, String(e.message ?? e).split("\n")[0]);
     }
-    await p.close();
+    await own.close();
   };
   const say = (p) => p.evaluate(() => document.querySelector("main h1")?.textContent ?? "");
   const expect = (name, got, want) => got === want || bad(name, `"${got}" instead of "${want}"`);
@@ -1176,10 +1193,21 @@ async (page) => {
     await p.waitForSelector("main h1");
     await press(p, "a.next");
     expect("keyboard, the next opponent", await where(p), `?match=${first}`);
-    await press(p, "a.why");
-    expect("keyboard, why these maps", await where(p), `?match=${first}&show=why`);
-    await press(p, "a.steps__back");
-    await press(p, "a.map");
+    await p.waitForSelector(".vfor, .retry[role=alert]");
+    if (await p.$(".cc-advice")) {
+      await press(p, ".cc-advice a.why");
+      expect("keyboard, why these maps", await where(p), `?match=${first}&show=why`);
+      await press(p, "a.steps__back");
+    } else if (await p.$("a.why")) bad("keyboard", "rationale without evidence");
+    // A map's panel opens and the card keeps the focus (spec 5.3); "Next: agents on <map>" leads to the five on that map.
+    for (let i = 0; i < 60 && !(await p.evaluate(() => document.activeElement?.matches("a.vcard"))); i++) await p.keyboard.press("Tab");
+    if (!(await p.evaluate(() => document.activeElement?.matches("a.vcard")))) throw new Error("the keyboard does not reach a.vcard");
+    const closed = await where(p);
+    await p.keyboard.press("Enter");
+    await p.waitForFunction((b) => (window.location.search || "?") !== b, closed, { timeout: 5000 });
+    expect("keyboard, a card opens its panel", (await where(p)).startsWith(`?match=${first}&open=`), true);
+    if (!(await p.evaluate(() => document.activeElement?.matches("a.vcard")))) bad("keyboard", "the focus left the pressed card");
+    await press(p, ".cc-links a.link:last-child");
     const been = [];
     for (;;) {
       const at = await where(p);
@@ -1342,7 +1370,7 @@ async (page) => {
     expect("a failed file", await say(p), "Could not load the match data.");
     await p.unroute("**/match_prep.json");
     await p.click("[role=alert] button");
-    await p.waitForSelector(".screen--maps h1");
+    await p.waitForSelector(".screen--veto h1");
   });
 
   once("no pictures", async (p) => {
@@ -1722,6 +1750,7 @@ async (page) => {
     const [one, two] = screens.filter((s) => s.kind === "habit" && s.at.startsWith(`?match=${exSeries}&`)).map((s) => s.at);
     if (!two) return bad("two tabs", "no match with two habits");
     const write = async (tab, player, line) => {
+      await tab.bringToFront();
       await tab.waitForSelector("form.tell");
       await tab.click(`.chips label:has(input[value="${player}"])`);
       await tab.fill("#tell-line", line);
@@ -1729,16 +1758,22 @@ async (page) => {
       await tab.waitForSelector(".told");
     };
     await Promise.all([p.goto(`${BASE}/path.html${one}&show=tell`), q.goto(`${BASE}/path.html${two}&show=tell`)]);
-    await Promise.all([p, q].map((tab) => tab.waitForSelector("form.tell")));
+    for (const tab of [p, q]) {
+      await tab.bringToFront();
+      await tab.waitForSelector("form.tell");
+    }
     await write(p, "OXY", "Written in the first tab.");
     await write(q, "v1c", "Written in the second tab.");
+    await p.bringToFront();
     await p.goto(`${BASE}/path.html?match=${exSeries}&view=sheet`);
     await p.waitForSelector(".paper");
     const both = await p.innerText(".paper");
     if (!both.includes("Written in the first tab.") || !both.includes("Written in the second tab.")) bad("two tabs", "the second tab wrote over the line of the first");
     // The sheet that is open follows, without a reload.
+    await q.bringToFront();
     await q.goto(`${BASE}/path.html${two}&show=tell`);
     await write(q, "v1c", "Changed in the second tab.");
+    await p.bringToFront();
     await p.waitForFunction(() => document.querySelector(".paper").innerText.includes("Changed in the second tab."), { timeout: 3000 }).catch(() => bad("two tabs", "an open sheet does not follow the other tab"));
   });
 
@@ -1905,7 +1940,7 @@ async (page) => {
       await p.waitForSelector(".paper");
       if (await p.$('.steps a.btn[href*="view=after"]')) bad("no match_outcome.json", "next step still shown on sheet");
       await p.goto(`${BASE}/path.html?match=${s}&view=after`);
-      await p.waitForSelector(".screen--maps h1");
+      await p.waitForSelector(".screen--veto h1");
       expect("no match_outcome.json, view=after settles to maps", await where(p), `?match=${s}`);
     });
 

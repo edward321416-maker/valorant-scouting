@@ -75,11 +75,21 @@ rm -rf meta
 
 mkdir -p web/public/data/teams && echo '{"made_up":1}' >web/public/data/teams/9.json && git add web/public/data/teams/9.json
 if git commit -q -m "a team snapshot" 2>/dev/null; then pass "pre-commit allows a team snapshot in web/public/data/teams"; else fail "a team snapshot was blocked"; fi
-for f in match_prep match_outcome match_scenes match_starts match_path reminder_candidates reminder_outcome own_habits example_lines; do
+for f in match_prep match_outcome match_scenes match_starts match_path match_record match_record_summary reminder_candidates reminder_outcome own_habits example_lines private-manifest private-reconciliation; do
   mkdir -p prep && echo '{"made_up":1}' >"prep/$f.json" && git add "prep/$f.json"
   expect_block "pre-commit blocks the prep page's $f.json" "prep/$f.json"
   rm -rf prep
 done
+
+# match_record.json: also inside a match's folder, under web/public and in a build folder; a look-alike name is not blocked.
+for d in 123 web/public/prep-data/123 web/dist/prep-data/123; do
+  mkdir -p "$d" && echo '{"made_up":1}' >"$d/match_record.json" && git add -f "$d/match_record.json"
+  expect_block "pre-commit blocks $d/match_record.json" "$d/match_record.json"
+  git restore --staged "$d/match_record.json" 2>/dev/null
+  rm -rf "${d%%/*}"
+done
+mkdir -p docs && echo 'about match records' >docs/match_records.md && git add docs/match_records.md
+if git commit -q -m "a look-alike name" 2>/dev/null; then pass "pre-commit allows docs/match_records.md"; else fail "docs/match_records.md was blocked"; fi
 
 mkdir -p web/public/paths && echo '{"made_up":1}' >web/public/paths/9.json && git add web/public/paths/9.json
 expect_block "pre-commit blocks web/public/paths/9.json" "web/public/paths/9.json"

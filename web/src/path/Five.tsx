@@ -4,6 +4,7 @@ import { dayOf } from "../matchLink";
 import type { PrepAssets } from "../prep/assets";
 import type { Habit } from "../prep/habit";
 import { habitId } from "../prep/noteSync";
+import { Composition, type MatchContext } from "./Composition";
 import { Frame } from "./Frame";
 import { closeSrc } from "./CloseUp";
 import { BareMap, modelSrc } from "./MapPicture";
@@ -14,11 +15,13 @@ import type { PathParts } from "./matchPath";
 import { hasModel } from "./models";
 import { agentName, dayKey, mapName, shortTeam } from "./names";
 import { Crumb, Faces, Go, Stand, Steps, Title } from "./parts";
+import { eligibleFive } from "./eligible";
 import { hrefOf } from "./route";
 import { stepAfter, type Walk } from "./walk";
 
 export function Five({
   walk,
+  match,
   path,
   map,
   why,
@@ -29,6 +32,7 @@ export function Five({
   entryId,
 }: {
   walk: Walk;
+  match?: MatchContext;
   path: PathParts | null;
   map: string;
   why: boolean;
@@ -40,7 +44,9 @@ export function Five({
 }) {
   const them = walk.them;
   const mapLabel = mapName(map);
-  const mapData = path ? (path.maps[map] ?? null) : null;
+  const candidate = path?.maps[map];
+  const mapData = candidate && (!match || Array.isArray(candidate.recent) && candidate.recent.every((g) =>
+    eligibleFive(g, match.entry.series, match.prep.as_of.cutoff_utc))) ? candidate : null;
   const view = fiveOf(map, them, mapData, firstOfStage);
   const showWhy = why && view.cards.length > 0 && mapData !== null;
 
@@ -49,7 +55,6 @@ export function Five({
     ? [`Next: ${mapHabits[0].player.name}`, hrefOf({ ...walk.at, map, habit: mapHabits[0].player.id })]
     : nextMapStep;
 
-  const mapsHref = walk.above[walk.above.length - 1][1];
   const model = hasModel(map);
 
   // Preload the large model picture while the five are on screen so the first habit screen does not start empty.
@@ -67,13 +72,15 @@ export function Five({
 
   return (
     <Frame title={pageTitle} kind="five" entry={entryId}>
-      <div className="split">
+      {match && !showWhy ? (
+        <Composition match={match} map={map} pathFive={mapData?.recent[0]?.five} assets={assets} links={mapHabits} note={view.note} />
+      ) : <div className="split">
         <div className="say">
-          <Crumb items={[...walk.above, [mapLabel, null]]} />
+          <Crumb items={match ? [["Opponents", hrefOf({})], [them, hrefOf({ ...walk.at, open: map })], [mapLabel, null]] : [...walk.above, [mapLabel, null]]} />
           <div className="say__mid">
             <p className="say__when">When {them} choose their agents</p>
-            <Title>{view.title}</Title>
-            {view.fact ? <p className="say__fact">{view.fact}</p> : null}
+            <Title>{match ? `${them} on ${mapLabel}` : view.title}</Title>
+            {!match && view.fact ? <p className="say__fact">{view.fact}</p> : null}
             {view.more ? <p className="say__more">{view.more}</p> : null}
             {view.note ? <p className="say__more">{view.note}</p> : null}
             {view.cards.length > 0 ? (
@@ -151,9 +158,10 @@ export function Five({
         ) : (
           <BareMap map={map} assets={assets} />
         )}
-      </div>
+      </div>}
       <Steps
-        back={["Maps", mapsHref]}
+        back={["Maps", hrefOf({ ...walk.at, open: map })]}
+        restoreBack
         next={next}
         faces={<Faces at={walk.at} map={map} habits={mapHabits} current={null} assets={assets} />}
       />
