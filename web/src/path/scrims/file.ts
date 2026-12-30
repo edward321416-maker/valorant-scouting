@@ -1,7 +1,7 @@
 import { isObj } from "../../prep/store.ts";
 import {
-  isChangeTime, isOwnScrimId, isScrimMap, localDay, validateFive, validateScrim,
-  type Deletion, type Scrim, type ScrimMap, type WantedChoice, type WantedChoices,
+  isChangeTime, isOwnScrimId, isScrimMap, localDay, PLAYER_LIMIT, validateFive, validateScrim,
+  type Deletion, type Lineup, type Scrim, type ScrimMap, type WantedChoice, type WantedChoices,
 } from "./model.ts";
 
 export const FILE_FORMAT = "our-scrims";
@@ -23,7 +23,7 @@ export const hasOnly = (value: Record<string, unknown>, keys: readonly string[])
   Object.keys(value).every((key) => keys.includes(key));
 
 export function readScrim(item: unknown): Scrim | null {
-  if (!isObj(item) || !hasOnly(item, ["id", "date", "opponent", "map", "ours", "theirs", "attack", "defense", "five", "changedAt"])) return null;
+  if (!isObj(item) || !hasOnly(item, ["memo", "video", "id", "date", "opponent", "map", "ours", "theirs", "attack", "defense", "five", "changedAt"])) return null;
   for (const side of [item.attack, item.defense]) {
     if (isObj(side) && !hasOnly(side, ["won", "lost"])) return null;
   }
@@ -36,11 +36,29 @@ export function readDeletion(item: unknown): Deletion | null {
   return { id: item.id, deletedAt: item.deletedAt };
 }
 
-export function readWanted(item: unknown): WantedChoice | null {
-  if (!isObj(item) || !hasOnly(item, ["five", "changedAt"]) || !isChangeTime(item.changedAt)) return null;
-  if (item.five === null) return { five: null, changedAt: item.changedAt };
+function readLineup(item: unknown): Lineup | null {
+  if (!isObj(item) || !hasOnly(item, ["five", "status", "players"])) return null;
   const five = validateFive(item.five);
-  return five.ok ? { five: five.value, changedAt: item.changedAt } : null;
+  if (!five.ok) return null;
+  const { status, players } = item;
+  if (status !== undefined && status !== "planning" && status !== "testing" && status !== "ready") return null;
+  if (players !== undefined) {
+    if (!isObj(players)) return null;
+    for (const [key, name] of Object.entries(players)) {
+      if (!five.value.some(a => a === key) || typeof name !== "string" || !name.trim() ||
+          name.length > PLAYER_LIMIT || /[\p{Cc}\u2028\u2029]/u.test(name)) return null;
+    }
+  }
+  return { five: five.value, ...(status && { status }), ...(players && { players: { ...players } }) };
+}
+
+export function readWanted(item: unknown): WantedChoice | null {
+  if (!isObj(item) || !isChangeTime(item.changedAt)) return null;
+  const { changedAt, sub, ...main } = item;
+  const second = sub === undefined ? undefined : readLineup(sub);
+  if (second === null) return null;
+  const first = main.five === null && hasOnly(main, ["five"]) ? { five: null } : readLineup(main);
+  return first && { ...first, ...(second && { sub: second }), changedAt };
 }
 
 /** Decode the shared backup shape without a clock, browser storage or a file dialog. */

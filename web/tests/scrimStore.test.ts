@@ -1,3 +1,7 @@
+import { playersFor, wantedLineup } from "../src/path/scrims/counts.ts";
+import { verifiedScrimLink, decodeScrimLink } from "../src/path/scrims/link.ts";
+import { buildScrimInput, scrimFormFromScrim } from "../src/path/scrims/form.ts";
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeLink, encodeLink, makePayload } from "../src/prep/link.ts";
@@ -451,4 +455,69 @@ test("watch scrim changes once per burst, browser clear and history return, and 
   stop();
   await settle();
   assert.equal(changes, 3);
+});
+
+test("private scrim fields survive edits and backups, never the view-only payload", async () => {
+  const env = setup(), a = env.tab(), b = env.tab();
+  const row = success(a.addScrim({ ...base, memo: "<plain>\ntext", video: "https://example.test/watch" }));
+  const form = buildScrimInput(scrimFormFromScrim(row), new Date(time));
+  assert.ok(form.ok);
+  const input = form.value;
+  assert.equal(input.memo, row.memo);
+  assert.equal(input.video, row.video);
+  success(a.updateScrim(row.id, { ...input, video: "http://example.test" }, row.changedAt));
+  assert.deepEqual(b.updateScrim(row.id, base, row.changedAt), { saved: false, reason: "changed-elsewhere" });
+  success(a.setLineup("haven", "Sub", { five: other, players: { jett: "Q" }, status: "testing" }, null));
+  const seen = readable(b.load()).choices!.haven!.changedAt;
+  const main = { five, status: "planning", players: { neon: "A", omen: "B" } } as const;
+  success(a.setLineup("haven", "Main", main, seen));
+  assert.deepEqual(b.setLineup("haven", "Main", main, seen), { saved: false, reason: "changed-elsewhere" });
+  const loaded = readable(a.load());
+  const sub = wantedLineup(loaded, "haven", "Sub");
+  assert.deepEqual(playersFor([...other].reverse(), sub), { jett: "Q" });
+  assert.equal(playersFor(five, sub), null);
+  assert.equal(playersFor(other.slice(1), sub), null);
+  assert.deepEqual(wantedLineup(loaded, "haven", "Main"), main);
+  const copy = setup().tab();
+  success(copy.importFile(readable(a.exportFile()).text));
+  assert.deepEqual(readable(copy.load()), loaded);
+  const made = "2026-12-28";
+  const shared = await verifiedScrimLink(loaded, made);
+  assert.ok(shared.ok);
+  const publicBook = { wanted: loaded.wanted, scrims: loaded.scrims.map(({ memo, video, ...rest }) => rest) };
+  const clean = await verifiedScrimLink(publicBook, made);
+  assert.ok(clean.ok);
+  assert.equal(shared.hash, clean.hash);
+  const decoded = await decodeScrimLink(shared.hash);
+  assert.ok(decoded.ok);
+  assert.equal(decoded.payload.book.choices, undefined);
+  assert.equal(decoded.payload.book.scrims[0].memo, undefined);
+  assert.equal(decoded.payload.book.scrims[0].video, undefined);
+  success(a.setLineup("haven", "Main", { ...main, five: other, status: "ready" }, loaded.choices!.haven!.changedAt));
+  assert.deepEqual(readable(a.load()).choices!.haven!.players, { omen: "B" });
+  success(a.setWantedFive("haven", five, other));
+  assert.deepEqual(readable(a.load()).choices!.haven!.players, { omen: "B" });
+  assert.deepEqual(readable(a.load()).choices!.haven!.sub, sub);
+});
+
+test("legacy imports, strict private fields and failed edits leave saved choices intact", () => {
+  const env = setup(), store = env.tab();
+  success(store.importFile(backup([record("old")], { haven: { five, changedAt: time } }, [], 1)));
+  assert.deepEqual(wantedLineup(readable(store.load()), "haven", "Main"), { five });
+  const original = new Map(env.data);
+  for (const video of ["javascript:alert(1)", "data:text/plain,a", "ftp://example.test", "/watch", "//foo", "https:/foo",
+    "https://", "http:foo", "https://x/" + "a".repeat(2040), 3]) {
+    assert.equal(store.addScrim({ ...base, video }).saved, false);
+    assert.equal(store.importFile(backup([record("old", later, { video: String(video) })])).saved, false);
+  }
+  assert.equal(store.addScrim({ ...base, memo: "x".repeat(1001) }).saved, false);
+  for (const patch of [{ players: { neon: "x".repeat(41) } }, { players: { jett: "A" } }, { status: "bad" },
+    { five: null, players: {} }, { sub: { five, extra: true } }, { sub: null }]) {
+    assert.equal(store.importFile(backup([], { haven: { five, changedAt: later, ...patch } })).saved, false);
+  }
+  env.fail(1);
+  assert.deepEqual(store.setLineup("haven", "Sub", { five: other }, time), { saved: false, reason: "storage" });
+  env.blocked(true);
+  assert.deepEqual(store.setLineup("haven", "Sub", { five: other }, time), { saved: false, reason: "unavailable" });
+  assert.deepEqual(env.data, original);
 });

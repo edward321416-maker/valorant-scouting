@@ -22,6 +22,8 @@ export interface FivePickerState {
 export type FiveSource = "wanted" | "last" | "manual" | "empty";
 
 export interface ScrimFormState {
+  readonly memo?: string;
+  readonly video?: string;
   readonly date: string;
   readonly opponent: string;
   readonly map: ScrimMap | null;
@@ -124,6 +126,8 @@ export function emptyScrimForm(now = new Date(), presetMap: ScrimMap | null = nu
 /** Populate the form from an existing scrim for editing. */
 export function scrimFormFromScrim(scrim: Scrim): ScrimFormState {
   return {
+    ...(scrim.memo !== undefined && { memo: scrim.memo }),
+    ...(scrim.video !== undefined && { video: scrim.video }),
     date: scrim.date,
     opponent: scrim.opponent,
     map: scrim.map,
@@ -273,6 +277,8 @@ export function buildScrimInput(state: ScrimFormState, now = new Date()): FormBu
   if (firstField) return { ok: false, problems, firstField };
 
   const checked = validateScrimInput({
+    ...(state.memo && { memo: state.memo }),
+    ...(state.video && { video: state.video }),
     date,
     opponent,
     map: state.map,

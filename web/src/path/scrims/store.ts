@@ -6,7 +6,7 @@ import {
 } from "./file.ts";
 import {
   isOwnScrimId, isScrimMap, validateFive, validateScrimInput,
-  type Deletion, type Field, type Five, type OwnScrims, type Problem, type Scrim, type ScrimMap, type WantedChoice,
+  type Deletion, type Field, type Five, type Lineup, type Tier, type OwnScrims, type Problem, type Scrim, type ScrimMap, type WantedChoice,
 } from "./model.ts";
 
 export const SCRIM_STORE_PREFIX = "c9path.our-scrims:";
@@ -158,7 +158,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     if (!result.ok) return result;
     const { book, started, unreadable } = result.value;
     const wanted = Object.fromEntries(Object.entries(book.wanted).map(([map, choice]) => [map, choice.five]));
-    return { ok: true, value: { scrims: book.scrims, wanted, started, unreadable } };
+    return { ok: true, value: { scrims: book.scrims, wanted, choices: book.wanted, started, unreadable } };
   }
 
   function readKeys(keys: readonly string[]): ReadResult<Map<string, { raw: string; entry: Entry }>, "unavailable" | "stored-unreadable"> {
@@ -287,6 +287,19 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
   }
 
   function setWantedFive(map: unknown, five: unknown, seen?: Five | null): SaveResult<null> {
+    return writeWanted(map, five, "Main", seen);
+  }
+
+  function setLineup(map: ScrimMap, tier: Tier, lineup: Lineup | null, seenChangedAt: string | null): SaveResult<null> {
+    if ((tier !== "Main" && tier !== "Sub") || (lineup !== null && (!isObj(lineup) ||
+        !hasOnly(lineup, ["five", "players", "status"]) || !lineup.five))) {
+      return rejected({ field: "five", message: "Choose a lineup." });
+    }
+    return writeWanted(map, lineup === null ? null : lineup.five, tier, undefined, lineup, seenChangedAt);
+  }
+
+  function writeWanted(map: unknown, five: unknown, tier: Tier, seen?: Five | null,
+    lineup?: Lineup | null, seenChangedAt?: string | null): SaveResult<null> {
     if (!isScrimMap(map)) return rejected({ field: "map", message: "Choose a map." });
     const checked = five === null ? { ok: true as const, value: null } : validateFive(five);
     if (!checked.ok) return rejected(checked.problem);
@@ -298,7 +311,22 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     if (seen !== undefined && !sameWantedFive(storedFive, seen) && !sameWantedFive(storedFive, checked.value)) {
       return failed("changed-elsewhere");
     }
-    const choice = { five: checked.value, changedAt: nextTime(now(), old?.kind === "wanted" ? old.value.changedAt : undefined) };
+    const previous = old?.kind === "wanted" ? old.value : undefined;
+    if (seenChangedAt !== undefined && (previous?.changedAt ?? null) !== seenChangedAt) return failed("changed-elsewhere");
+    const { sub, changedAt, ...main } = previous ?? { five: null };
+    const details = lineup === undefined ? main : lineup;
+    const next = checked.value;
+    const players = details && "players" in details ? details.players : undefined;
+    const filtered = next && players && isObj(players)
+      ? Object.fromEntries(Object.entries(players).filter(([key]) => next.some(agent => agent === key)))
+      : players;
+    const updated = next ? { ...details, five: next, ...(filtered !== undefined && { players: filtered }) } : null;
+    const choice = readWanted({
+      ...(tier === "Main" ? updated ?? { five: null } : main),
+      sub: tier === "Sub" ? updated ?? undefined : sub,
+      changedAt: nextTime(now(), changedAt),
+    });
+    if (!choice) return rejected({ field: "five", message: "Check the lineup status and player names." });
     return commit([change(key, rows.value, encode(choice))], null);
   }
 
@@ -363,7 +391,9 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
       const old = rows.value.get(key)?.entry;
       if (old?.kind === "wanted" && !later(choice.changedAt, old.value.changedAt)) continue;
       const prevFive = old?.kind === "wanted" ? old.value.five : null;
-      if (!sameWantedFive(prevFive, choice.five)) counts.wantedChanged++;
+      const prior = old?.kind === "wanted" ? old.value : undefined;
+      const details = (c?: WantedChoice) => JSON.stringify([c?.players, c?.status, c?.sub]);
+      if (!sameWantedFive(prevFive, choice.five) || details(prior) !== details(choice)) counts.wantedChanged++;
       puts.push(change(key, rows.value, encode(choice)));
     }
     if (puts.length === 0) {
@@ -373,7 +403,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     return commit([...puts, ...removes], counts);
   }
 
-  return { load, addScrim, updateScrim, deleteScrim, undoDelete, setWantedFive, startEmpty, exportFile, importFile };
+  return { load, addScrim, updateScrim, deleteScrim, undoDelete, setWantedFive, setLineup, startEmpty, exportFile, importFile };
 }
 
 export function browserScrimStore() {
