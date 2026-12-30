@@ -4,11 +4,11 @@
 // conflict headline stability on repeat Save, double "Saved." live announcements, five-group aria,
 // aligned label/legend lefts, files, storage full/blocked, 200-row cap, and 40-letter names.
 // Phone (390px) checks stay in this file and run only when globalThis.SCRIM_PHONE = true.
-// Run with globalThis.PATH_BASE = "http://127.0.0.1:<port>" (and optional globalThis.SCRIM_SHOTS = "<dir>").
+// Run with globalThis.PATH_BASE = "http://127.0.0.1:<port>" (and optional globalThis.PATH_CAPTURE = captureRun(scratchDirectory)).
 async (page) => {
   const origin = (globalThis.PATH_BASE || "http://127.0.0.1:5173").replace(/\/+$/, "");
   const base = `${origin}/path.html`;
-  const shots = globalThis.SCRIM_SHOTS || null;
+  const shots = globalThis.PATH_CAPTURE || null;
   const phone = Boolean(globalThis.SCRIM_PHONE);
   const t0 = Date.now();
   const problems = [];
@@ -158,7 +158,7 @@ async (page) => {
     }, fitHeight);
     for (const e of res) bad(where, e);
     if (shots && shotName) {
-      await p.screenshot({ path: `${shots}/${shotName}.png`, fullPage });
+      await shots(p, `${shotName}.png`, { fullPage });
     }
   };
 

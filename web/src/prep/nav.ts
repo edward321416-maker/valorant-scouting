@@ -37,7 +37,9 @@ let current = "";
 export const entryNow = () => entryId();
 
 /** What to do once the entry `entry` is drawn: put its kept position (or its top) and focus its heading. */
-let pending: { entry: string; kept: Kept | null } | null = null;
+/** `restore`: the step is one the person came back to (Back, Forward, or a link that says so): the focus goes to what they had
+ *  chosen there (an element marked `data-step-focus`, the open map card of the veto) instead of the heading. */
+let pending: { entry: string; kept: Kept | null; restore: boolean } | null = null;
 
 function onScroll() {
   if (current) kept.set(current, here());
@@ -47,7 +49,7 @@ function onScroll() {
 function onPop(e: PopStateEvent) {
   if (current) kept.set(current, here());
   current = entryId();
-  pending = { entry: current, kept: kept.get(current) ?? (e.state as { kept?: Kept } | null)?.kept ?? null };
+  pending = { entry: current, kept: kept.get(current) ?? (e.state as { kept?: Kept } | null)?.kept ?? null, restore: true };
 }
 
 let watching = false;
@@ -61,8 +63,9 @@ export function watchSteps() {
   window.addEventListener("popstate", onPop);
 }
 
-function put(k: Kept | null) {
-  heading()?.focus({ preventScroll: true });
+function put(k: Kept | null, restore = false) {
+  (restore ? document.querySelector<HTMLElement>("[data-step-focus]") : null)?.focus({ preventScroll: true });
+  if (!restore || document.activeElement?.hasAttribute("data-step-focus") !== true) heading()?.focus({ preventScroll: true });
   window.scrollTo(0, k?.y ?? 0);
   const el = inner();
   if (el) el.scrollTop = k?.inner ?? 0;
@@ -75,15 +78,15 @@ function put(k: Kept | null) {
  */
 export function stepShown(entry: string) {
   if (!pending || pending.entry !== entry) return;
-  const k = pending.kept;
+  const { kept: k, restore } = pending;
   pending = null;
-  put(k);
+  put(k, restore);
 }
 
 const same = (a: string, b: string) => a.replace(/\?$/, "") === b.replace(/\?$/, "");
 
 /** Go to another step or match: a new history entry, then everyone listening reads the address again. */
-export function navigate(href: string) {
+export function navigate(href: string, opts: { restore?: boolean } = {}) {
   if ((window.history.state as { transient?: boolean } | null)?.transient) {
     leaveFor(href);
     return;
@@ -102,7 +105,27 @@ export function navigate(href: string) {
   const from = window.location.href;
   current = newId();
   window.history.pushState({ id: current, from }, "", to);
-  pending = { entry: current, kept: null };
+  pending = { entry: current, kept: null, restore: !!opts.restore };
+  window.dispatchEvent(new Event(NAV_EVENT));
+}
+
+/**
+ * Change the address without leaving the screen (a map's panel opening, closing or changing): a new entry, or with `replace`
+ * the present one. No scroll and no focus move, so the pressed card keeps its focus. Back returns to the entry before.
+ */
+export function stayAt(href: string, replace: boolean) {
+  const to = new URL(href, window.location.href).href;
+  if (same(to, window.location.href)) return;
+  if (replace) {
+    window.history.replaceState(window.history.state, "", to);
+  } else {
+    const k = here();
+    kept.set(current, k);
+    window.history.replaceState({ ...(window.history.state ?? {}), kept: k }, "", window.location.href);
+    const from = window.location.href;
+    current = newId();
+    window.history.pushState({ id: current, from }, "", to);
+  }
   window.dispatchEvent(new Event(NAV_EVENT));
 }
 
@@ -120,7 +143,7 @@ export function leaveFor(href: string) {
   }
   current = newId();
   window.history.replaceState({ id: current }, "", to);
-  pending = { entry: current, kept: null };
+  pending = { entry: current, kept: null, restore: false };
   window.dispatchEvent(new Event(NAV_EVENT));
 }
 

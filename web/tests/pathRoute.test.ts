@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { hrefOf, readPlace, settle, settleTeams, type MatchFacts, type Place, type TableFacts } from "../src/path/route.ts";
 
 /** A place with only these parts set. */
-const at = (parts: Partial<Place> = {}): Place => ({ match: null, map: null, habit: null, show: null, clip: null, view: null, player: null, team: null, teams: null, ...parts });
+const at = (parts: Partial<Place> = {}): Place => ({ match: null, map: null, open: null, habit: null, show: null, clip: null, view: null, player: null, team: null, teams: null, ...parts });
 const match = "900001";
 const team = "5001";
 const map = "lotus";
@@ -219,4 +219,28 @@ test("settleTeams leads to the screen that says most about a team, and to the ta
   goes({ team: "79", map, show: "why" }, { teams: "vct-americas" });
   goes({ team: "5002" }, { match });
   goes({ team: "5002", map, habit, show: "why" }, { match, map, habit, show: "why" });
+});
+
+test("open: read only with a match, without a map or a view; written after match, before map; preserved with the reasons", () => {
+  const cases: [string, Place][] = [
+    ["?match=900001&open=lotus", at({ match, open: "lotus" })],
+    ["?match=900001&open=lotus&show=why", at({ match, open: "lotus", show: "why" })],
+    ["?match=900001&open=lotus&map=bind", at({ match, map: "bind" })],
+    ["?match=900001&open=lotus&view=sheet", at({ match, view: "sheet" })],
+    ["?team=5001&open=lotus", at({ team })],
+    ["?open=lotus", at()],
+    ["?match=900001&open=", at({ match })],
+  ];
+  for (const [search, place] of cases) assert.deepEqual(readPlace(search), place, search);
+  assert.equal(hrefOf(at({ match, open: "lotus" })), "?match=900001&open=lotus");
+  assert.equal(hrefOf(at({ match, open: "Lotus", show: "why" })), "?match=900001&open=lotus&show=why");
+  assert.equal(hrefOf(at({ match, open: "lotus", map: "bind" })), "?match=900001&map=bind");
+  assert.equal(hrefOf(at({ team, open: "lotus" })), "?team=5001");
+});
+
+test("open: an unknown map is dropped, a known one kept, and the record plays no part", () => {
+  const f: MatchFacts = { maps: ["lotus", "bind"], games: () => 1, habits: () => [], clips: () => [], sheet: false, players: [], after: [] };
+  assert.deepEqual(settle(at({ match, open: "lotus" }), f), at({ match, open: "lotus" }));
+  assert.deepEqual(settle(at({ match, open: "icebox" }), f), at({ match }));
+  assert.deepEqual(settle(at({ match, open: "lotus", show: "why" }), f), at({ match, open: "lotus", show: "why" }));
 });

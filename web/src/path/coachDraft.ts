@@ -1,0 +1,146 @@
+import type { StorageLike } from "../prep/store.ts";
+import { advance, fresh, playable, startBook, type Book, type Plan } from "./coachPlan.ts";
+import { SCRIM_AGENTS } from "./scrims/agents.ts";
+
+export interface Fixture {
+  series: string;
+  us: string;
+  them: string;
+  cutoff: number | null;
+  pool: readonly string[];
+}
+
+const version = 1;
+const agents = new Set<string>(SCRIM_AGENTS.map((a) => a.key));
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const exact = (v: unknown, keys: string): v is Record<string, unknown> =>
+  object(v) && Object.keys(v).sort().join(" ") === keys && !Object.keys(v).some((k) => k.includes(" "));
+
+function slots(v: unknown) {
+  if (!Array.isArray(v) || v.length !== 5) return false;
+  const filled = v.filter((a) => a !== null);
+  return filled.every((a) => agents.has(a)) && new Set(filled).size === filled.length;
+}
+
+function validPlan(v: unknown, pool: readonly string[]): v is Plan {
+  if (!exact(v, "first moves notes set") || (v.first !== "us" && v.first !== "them") ||
+    !Array.isArray(v.moves) || v.moves.length > 9 || !object(v.notes) ||
+    (v.set !== 0 && v.set !== 1 && v.set !== 2) || (v.set && v.moves.length !== 9)) return false;
+  let plan: Plan = { ...fresh(), first: v.first };
+  for (const move of v.moves) {
+    const input = exact(move, "map") && typeof move.map === "string" ? { map: move.map } :
+      exact(move, "side") && (move.side === "Attack" || move.side === "Defense") ? { side: move.side } as const : null;
+    if (!input) return false;
+    const next = advance(plan, pool, input);
+    if (next === plan) return false;
+    plan = next;
+  }
+  // Undo can leave a previous set/map's notes for a later re-pick.
+  for (const [key, n] of Object.entries(v.notes)) {
+    if (!/^[012]:/.test(key) || !pool.includes(key.slice(2))) return false;
+    if (!exact(n, "Main Sub attack defense tier") &&
+        !(exact(n, "Main Sub attack defense opponent tier") && slots(n.opponent))) return false;
+    if (!slots(n.Main) || !slots(n.Sub) || (n.tier !== "Main" && n.tier !== "Sub") ||
+      ![n.attack, n.defense].every((s) => typeof s === "string" && s.length <= 42 && !/[\r\n]/.test(s))) return false;
+  }
+  return true;
+}
+
+function validFixture(f: Fixture) {
+  return [f.series, f.us, f.them].every((s) => typeof s === "string" && s.trim() !== "") &&
+    f.us !== f.them && Number.isSafeInteger(f.cutoff) && playable({ status: "known", maps: f.pool }, f.pool);
+}
+
+export function fixtureKey(f: Fixture) {
+  return "coach-plan:v" + version + ":" + JSON.stringify([f.series, f.us, f.them, f.cutoff, [...f.pool].sort()]);
+}
+
+export function readDraft(raw: string, f: Fixture): Book | null {
+  if (!validFixture(f) || raw.length > 64000) return null;
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!exact(data, "book fixture version") || data.version !== version || data.fixture !== fixtureKey(f)) return null;
+    const b = data.book;
+    if (!exact(b, "A B active") || (b.active !== "A" && b.active !== "B") ||
+      !validPlan(b.A, f.pool) || !validPlan(b.B, f.pool)) return null;
+    return { active: b.active, A: b.A, B: b.B };
+  } catch {
+    return null;
+  }
+}
+
+interface Snapshot {
+  book: Book;
+  status: string;
+  revision: number;
+}
+const unsaved = "Not saved · In memory only";
+const empty = (p: Plan) => p.first === "us" && !p.moves.length && !Object.keys(p.notes).length;
+
+// No effect writes. Each explicit edit compares the exact previously observed value under
+// a per-fixture lock. A delayed storage event always reads current storage, never event.newValue.
+export function createDraft(f: Fixture, storage: StorageLike | null, locks?: LockManager) {
+  const key = fixtureKey(f);
+  const listeners = new Set<() => void>();
+  let previous: string | null | undefined;
+  let state: Snapshot = { book: startBook(), status: "Draft unavailable", revision: 0 };
+  function publish(book: Book, status: string, revision = state.revision) {
+    state = { book, status, revision };
+    listeners.forEach((notify) => notify());
+  }
+  function refresh() {
+    if (!validFixture(f)) return;
+    try {
+      if (!storage) throw new Error();
+      const raw = storage.getItem(key);
+      if (raw === previous) return;
+      const book = raw === null ? startBook() : readDraft(raw, f);
+      const lostEdit = state.status === "Saving…" || state.status === unsaved;
+      const remote = raw === null ? "Another tab cleared the draft" : "Another tab changed the draft";
+      const status = !book ? "Invalid draft · Not saved" :
+        previous !== undefined && lostEdit ? remote + " · Edit not saved" :
+        previous !== undefined && raw === null ? remote :
+        raw === null ? "Autosave · This browser" : "Saved · This browser";
+      previous = raw;
+      publish(book ?? startBook(), status, state.revision + 1);
+    } catch {
+      publish(state.book, unsaved);
+    }
+  }
+  refresh();
+  function save(book: Book) {
+    const revision = state.revision;
+    const raw = JSON.stringify({ version, fixture: key, book });
+    if (!readDraft(raw, f)) return;
+    publish(book, "Saving…");
+    function failed() {
+      if (state.book === book) publish(book, unsaved);
+    }
+    function write() {
+      if (state.book !== book || revision !== state.revision) return;
+      try {
+        if (!storage || previous === undefined || (previous !== null && !readDraft(previous, f))) return failed();
+        if (storage.getItem(key) !== previous) return refresh();
+        if (empty(book.A) && empty(book.B)) {
+          storage.removeItem(key);
+          previous = null;
+        } else {
+          storage.setItem(key, raw);
+          previous = raw;
+        }
+        publish(book, previous ? "Saved · This browser" : "Autosave · This browser");
+      } catch {
+        failed();
+      }
+    }
+    if (locks) void locks.request(key, write).catch(failed);
+    else write();
+  }
+  return {
+    key, save, refresh, snapshot: () => state,
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+  };
+}

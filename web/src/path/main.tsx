@@ -1,7 +1,9 @@
 // Entry point for path.html: opponents, maps, five agents, and each player's habit with its numbers and video.
 import { StrictMode, useEffect, useMemo, useState } from "react";
+import { legacyDestination } from "../publicEntry";
 import { createRoot } from "react-dom/client";
 import "./path.css";
+import { momentOf } from "./eligible";
 import { lineupNote, type MatchEntry } from "../matchLink";
 import { usePrepAssets, type PrepAssets } from "../prep/assets";
 import { mapGroups } from "../prep/groups";
@@ -20,7 +22,6 @@ import { Habit } from "./Habit.tsx";
 import { LinkPage } from "./LinkPage";
 import { lookBack } from "./after.ts";
 import { loadMatch, loadMatches, loadTable, loadTeam, type LoadedMatch } from "./load";
-import { Maps } from "./Maps";
 import { Opponents } from "./Opponents";
 import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
 import { shortTeam } from "./names";
@@ -33,13 +34,20 @@ import { teamMaps, type League, type Table, type Team } from "./table";
 import { TeamMaps } from "./TeamMaps";
 import { useLines } from "./useLines";
 import { matchWalk, teamWalk } from "./walk";
-import { WhyMaps } from "./WhyMaps";
+import { Veto } from "./Veto.tsx";
+import { VetoWhy } from "./VetoWhy";
+
+function redirectBookmark() {
+  const target = import.meta.env.PUBLIC_CHOOSER && legacyDestination(new URL(window.location.href));
+  if (target) window.location.replace(target);
+  return !!target;
+}
 
 function Root() {
   const [hash] = useState(() => window.location.hash);
   useEffect(() => {
     const onHash = (e: HashChangeEvent) => {
-      if (hashChangeNeedsReload(e.oldURL, e.newURL)) window.location.reload();
+      if (!redirectBookmark() && hashChangeNeedsReload(e.oldURL, e.newURL)) window.location.reload();
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -282,6 +290,12 @@ function MatchScreen({
 }) {
   const loadedMatch = useLoad(() => loadMatch(entry.series));
   if (!loadedMatch.data) return <State view={loadedMatch.view!} retry={loadedMatch.retry} entryId={entryId} />;
+  const { prep } = loadedMatch.data;
+  if (String(prep.teams?.us?.team_id) !== entry.us.id || String(prep.teams?.them?.team_id) !== entry.them.id ||
+      momentOf(entry.cutoff_utc) === null || momentOf(prep.as_of?.cutoff_utc) !== momentOf(entry.cutoff_utc)) {
+    return <State entryId={entryId} retry={() => window.location.reload()}
+      view={{ role: "alert", text: "This report does not match the selected fixture.", detail: "Check the teams and cutoff.", retry: true }} />;
+  }
   return <MatchReady entry={entry} data={loadedMatch.data} place={place} entryId={entryId} assets={assets} />;
 }
 
@@ -303,26 +317,33 @@ function MatchReady({
     [entry.series],
   );
   const lines = useLines(entry, data.habits, data.example, data.scenes, recordings);
+  // F4: reject stale or cross-team match_path once for the whole match (walk, habits, faces, sheet, lookBack, and Five).
+  const path =
+    data.path &&
+    String(data.path.team_id) === String(entry.them.id) &&
+    data.path.as_of?.cutoff_utc === data.prep.as_of.cutoff_utc
+      ? data.path
+      : null;
   const maps = data.prep.maps.map((m) => m.map);
-  const hasSheet = data.habits.length > 0 && (maps.some((m) => habitsOn(m, data.path, data.habits).length > 0) || lines.hasSaved);
+  const hasSheet = data.habits.length > 0 && (maps.some((m) => habitsOn(m, path, data.habits).length > 0) || lines.hasSaved);
   const players = C9_PLAYERS.filter((p) => lines.of(p).length > 0);
 
   const walk = useMemo(
-    () => matchWalk(entry, mapGroups(data.prep), data.path, hasSheet),
-    [entry, data.prep, data.path, hasSheet],
+    () => matchWalk(entry, mapGroups(data.prep), path, hasSheet),
+    [entry, data.prep, path, hasSheet],
   );
   const look = useMemo(
-    () => lookBack(data.after, data.prep, data.path, data.habits, shortTeam(entry.us.name), shortTeam(entry.them.name)),
-    [data.after, data.prep, data.path, data.habits, entry.us.name, entry.them.name],
+    () => lookBack(data.after, data.prep, path, data.habits, shortTeam(entry.us.name), shortTeam(entry.them.name)),
+    [data.after, data.prep, path, data.habits, entry.us.name, entry.them.name],
   );
   const afterView = look?.views[0] ?? null;
 
   const settled = settle(place, {
     maps,
-    games: (m) => data.path?.maps[m]?.games ?? 0,
-    habits: (m) => habitsOn(m, data.path, data.habits).map((h) => h.player.id),
+    games: (m) => path?.maps[m]?.games ?? 0,
+    habits: (m) => habitsOn(m, path, data.habits).map((h) => h.player.id),
     clips: (m, player) => {
-      const h = habitsOn(m, data.path, data.habits).find((x) => x.player.id === player);
+      const h = habitsOn(m, path, data.habits).find((x) => x.player.id === player);
       return h ? clipsOf(h, data.scenes, recordings).map((c) => c.id) : [];
     },
     sheet: hasSheet,
@@ -367,7 +388,7 @@ function MatchReady({
       <Sheet
         entry={entry}
         prep={data.prep}
-        path={data.path}
+        path={path}
         habits={data.habits}
         player={settled.player}
         after={afterView}
@@ -378,7 +399,7 @@ function MatchReady({
     );
   }
   if (settled.map) {
-    const mapHabits = habitsOn(settled.map, data.path, data.habits);
+    const mapHabits = habitsOn(settled.map, path, data.habits);
     if (settled.habit) {
       const habit = mapHabits.find((h) => h.player.id === settled.habit);
       if (habit) {
@@ -386,7 +407,7 @@ function MatchReady({
         return (
           <Habit
             walk={walk}
-            path={data.path}
+            path={path}
             map={settled.map}
             habit={habit}
             mapHabits={mapHabits}
@@ -400,11 +421,12 @@ function MatchReady({
         );
       }
     }
-    const extraHabits = alsoSeen(settled.map, data.path, data.habits);
+    const extraHabits = alsoSeen(settled.map, path, data.habits);
     return (
       <Five
         walk={walk}
-        path={data.path}
+        match={{ entry, prep: data.prep }}
+        path={path}
         map={settled.map}
         why={settled.show === "why"}
         mapHabits={mapHabits}
@@ -415,14 +437,28 @@ function MatchReady({
       />
     );
   }
-  if (settled.show === "why") return <WhyMaps entry={entry} prep={data.prep} entryId={entryId} />;
-  return <Maps entry={entry} prep={data.prep} path={data.path} hasSheet={hasSheet} after={afterView} assets={assets} entryId={entryId} />;
+  if (settled.show === "why") return <VetoWhy open={settled.open} entry={entry} prep={data.prep} entryId={entryId} />;
+  const firstHabit = settled.open ? (habitsOn(settled.open, path, data.habits)[0]?.player.id ?? null) : null;
+  return (
+    <Veto
+      coach={settled.coach}
+      entry={entry}
+      prep={data.prep}
+      open={settled.open}
+      firstHabit={firstHabit}
+      hasSheet={hasSheet}
+      after={afterView}
+      assets={assets}
+      entryId={entryId}
+    />
+  );
 }
 
-watchSteps();
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Root />
-  </StrictMode>,
-);
+if (!redirectBookmark()) {
+  watchSteps();
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <Root />
+    </StrictMode>,
+  );
+}

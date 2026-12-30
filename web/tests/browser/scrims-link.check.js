@@ -1,4 +1,4 @@
-// Run against the Vite dev server with PATH_BASE. SCRIM_LINK_SHOTS optionally saves three white screenshots.
+// Run against the Vite dev server with PATH_BASE. PATH_CAPTURE optionally saves three white screenshots.
 async (page) => {
   const base = (globalThis.PATH_BASE || "http://127.0.0.1:5173").replace(/\/+$/, "") + "/path.html";
   const origin = new URL(base).origin;
@@ -181,7 +181,7 @@ async (page) => {
   };
 
   const takeShot = async (p, look, name) => {
-    if (look !== "white" || !globalThis.SCRIM_LINK_SHOTS) return;
+    if (look !== "white" || !globalThis.PATH_CAPTURE) return;
     await p.evaluate(() => {
       for (const img of document.images) img.loading = "eager";
     });
@@ -199,7 +199,7 @@ async (page) => {
         return false;
       }
     }, null, name + ": images did not decode");
-    await p.screenshot({ path: globalThis.SCRIM_LINK_SHOTS + "/" + name + ".png", timeout: 10_000 });
+    await globalThis.PATH_CAPTURE(p, name + ".png", { timeout: 10_000 });
   };
 
   // The two looks run together. The system clipboard and keyboard focus are shared.
@@ -219,7 +219,13 @@ async (page) => {
       await copy(p).click();
       await poll(p, (selector) => document.querySelector(selector)?.textContent.trim().startsWith("Link copied."),
         banner, "Copy did not show its success banner");
-      if (!extra) await announced(p, copied, press === 0 ? "Copied link was not announced" : "Repeated copy was not announced again", press > 0);
+      // Including the origin, even a regular fixture can cross the warning boundary.
+      const length = (await readClipboard(p)).length;
+      const expected = length > 1900
+        ? copied + " This link has " + length.toLocaleString("en-US") + " characters, so it may not fit into one Discord message."
+        : copied;
+      if (extra) require(length > 1900, "Expected the long-link warning");
+      await announced(p, expected, press === 0 ? "Copied link was not announced" : "Repeated copy was not announced again", press > 0);
       require(await button(p, "Link copied").count() === 1, "Copy button did not say Link copied");
       await onlyBanner(p, copied);
     }
@@ -571,9 +577,11 @@ async (page) => {
       await seedMany(fixtures.exampleRows);
       await copyLink(coach);
       const otherTab = await coachContext.newPage();
+      await otherTab.bringToFront();
       await open(otherTab, base + "?scrims=add&map=haven", "Open add form in another coach tab");
       await poll(otherTab, () => Boolean(document.querySelector("#scrim-opponent")), null, "Other coach tab's add form did not appear");
       await save(otherTab, "Other Tab Cats");
+      await coach.bringToFront();
       await waitText(coach, ".lead", "47 scrims recorded in this browser", "First coach tab did not see the other tab's save");
       await copyCleared(coach, "Copy banner or button state survived another tab saving");
       require(!errors.length, "App console errors: " + errors.join(" | "));

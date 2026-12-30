@@ -50,10 +50,13 @@ test("the only pictures in web/public are our own models of the maps", () => {
   }
 });
 
-test("the dev server serves the list, the eight files of a match, team paths and map pictures, and nothing else", () => {
+test("the dev server serves the list, the nine files of a match, team paths and map pictures, and nothing else", () => {
   assert.deepEqual(prepDataFile("/matches.json"), { parts: ["matches.json"], type: "application/json" });
   assert.deepEqual(prepDataFile("/2843069/match_prep.json?t=1"), { parts: ["2843069", "match_prep.json"], type: "application/json" });
-  assert.equal(PREP_FILES.size, 8);
+  assert.equal(PREP_FILES.size, 9);
+  assert.deepEqual(prepDataFile("/900001/match_record.json?t=1"), { parts: ["900001", "match_record.json"], type: "application/json" });
+  for (const bad of ["/match_record.json", "/900001/match_records.json", "/900001/MATCH_RECORD.json", "/900001/x/match_record.json", "/paths/match_record.json"])
+    assert.equal(prepDataFile(bad), null, bad);
   for (const f of PREP_FILES) assert.deepEqual(prepDataFile(`/1/${f}`)?.parts, ["1", f]);
   assert.deepEqual(prepDataFile("/paths/79.json"), { parts: ["paths", "79.json"], type: "application/json" });
   assert.deepEqual(prepDataFile("/paths/123456789012.json"), { parts: ["paths", "123456789012.json"], type: "application/json" });

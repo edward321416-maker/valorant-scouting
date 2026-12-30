@@ -18,9 +18,10 @@ export const modelSrc = (map: string) => `${import.meta.env.BASE_URL}models/${ma
 /** A map to choose, on a shelf (`map__pic`) or above a column (`board__pic`): Riot's own picture of it, which players know
  *  from the loading screen. `local` = there is match data, so there may be a small copy of the picture beside it. */
 export function MapThumb({ map, kind, assets, local }: { map: string; kind: "map" | "board"; assets: PrepAssets | null; local: boolean }) {
+  const fallback = kind === "map" ? <span className="stand__code" aria-hidden="true">{mapName(map).slice(0, 2)}</span> : null;
   return (
     <span className={`${kind}__pic`}>
-      <MapArt map={map} assets={assets} className="" local={local} />
+      <MapArt map={map} assets={assets} className="" local={local} fallback={fallback} />
     </span>
   );
 }

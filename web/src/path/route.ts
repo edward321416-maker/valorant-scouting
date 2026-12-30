@@ -8,6 +8,8 @@ export type AfterView = "after" | "after-maps";
 export interface Place {
   match: string | null;
   map: string | null;
+  /** On the veto screen: the map whose record is open under the cards. Only with a match, and without a map or a view. */
+  open: string | null;
   /** The player whose habit is on screen. */
   habit: string | null;
   show: "why" | "clip" | "tell" | "map" | null;
@@ -23,6 +25,8 @@ export interface Place {
   teams: string | null;
   /** Instead of a match or team: our own scrim log screens. */
   scrims?: ScrimPlace;
+  /** View only. Draft values never go in a URL. */
+  coach?: "veto" | "prep" | "brief";
 }
 
 /** What exists for a match or a team, so that a wrong address can be corrected. */
@@ -59,7 +63,7 @@ export interface TableFacts {
 const ID_RE = /^\d{1,12}$/;
 const CLIP_RE = /^\d{1,12}-\d{1,2}-\d{1,2}$/;
 
-const NONE: Place = { match: null, map: null, habit: null, show: null, clip: null, view: null, player: null, team: null, teams: null };
+const NONE: Place = { match: null, map: null, open: null, habit: null, show: null, clip: null, view: null, player: null, team: null, teams: null };
 
 /** Parse ?match=<1-12 digits> with &map=<lower>&habit=<1-12 digits>&show=why|clip|tell|map&clip=<s-g-r>, with &view=sheet&player=<ours>,
  *  or with &view=after|after-maps&show=why; ?team=<1-12 digits> with a map and a habit, but without a line to tell; or
@@ -85,13 +89,19 @@ export function readPlace(search: string): Place {
     return { ...NONE, match, view, player };
   }
   const map = q.get("map")?.trim().toLowerCase() || null;
+  const open = match && !map ? q.get("open")?.trim().toLowerCase() || null : null;
   const rawHabit = q.get("habit");
   const habit = map && rawHabit && ID_RE.test(rawHabit) ? rawHabit : null;
   const rawShow = q.get("show");
   const show = rawShow === "why" || (habit && (rawShow === "map" || rawShow === "clip" || (rawShow === "tell" && match))) ? rawShow : null;
   const rawClip = q.get("clip");
   const clip = (show === "clip" || show === "tell") && rawClip && CLIP_RE.test(rawClip) ? rawClip : null;
-  return { ...NONE, match, team, map, habit, show, clip };
+  // Keep the selection as a return address on the reasons screen.
+  const coach = q.get("coach");
+  if (match && !map && !show && (coach === "veto" || coach === "prep" || coach === "brief")) {
+    return { ...NONE, match, coach, open: coach === "veto" ? open : null };
+  }
+  return { ...NONE, match, team, map, open, habit, show, clip };
 }
 
 /** Canonical query string for a place in fixed parameter order, dropping parts that do not count. */
@@ -105,6 +115,8 @@ export function hrefOf(p: Partial<Place>): string {
   const show = p.show === "why" || (habit && (p.show === "map" || p.show === "clip" || (p.show === "tell" && p.match))) ? p.show : null;
   const clip = (show === "clip" || show === "tell") && p.clip ? p.clip : null;
   let out = p.match ? `?match=${p.match}` : `?team=${p.team}`;
+  if (p.match && !map && !show && p.coach) out += `&coach=${p.coach}`;
+  if (p.match && !map && p.open) out += `&open=${p.open.toLowerCase()}`;
   if (map) out += `&map=${map}`;
   if (habit) out += `&habit=${habit}`;
   if (show) out += `&show=${show}`;
@@ -133,7 +145,11 @@ export function settle(p: Place, match: MatchFacts | null): Place {
   if (p.view === "sheet") return match.sheet ? at({ view: "sheet", player: p.player && match.players.includes(p.player) ? p.player : null }) : at({});
   // One of the two may have nothing to say: then the other one.
   if (p.view) return match.after.includes(p.view) ? at({ view: p.view, show: p.show === "why" ? "why" : null }) : at({ view: match.after[0] ?? null });
-  if (!p.map) return at({ show: p.show === "why" && !p.habit && (match.numbers ?? match.maps.length > 0) ? "why" : null });
+  if (!p.map) {
+    const why = p.show === "why" && !p.habit && (match.numbers ?? match.maps.length > 0);
+    // An unknown map in open= is dropped: the veto screen without a panel, as with a good record (5.10).
+    return at({ ...(p.coach && p.match && !why ? { coach: p.coach } : {}), show: why ? "why" : null, open: p.open && match.maps.includes(p.open) ? p.open : null });
+  }
   const { map, habit } = p;
   if (!match.maps.includes(map)) return at({});
   if (!habit) return at({ map, show: p.show === "why" && match.games(map) > 0 ? "why" : null });
