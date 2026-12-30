@@ -26,6 +26,7 @@ import { alsoSeen, clipsOf, habitsOn } from "./habits.ts";
 import { shortTeam } from "./names";
 import { hrefOf, readPlace, settle, settleTeams, type Place } from "./route";
 import { Sheet } from "./Sheet";
+import { ScrimsScreen } from "./scrims/ScrimsApp";
 import { State } from "./State";
 import { teamMaps, type League, type Table, type Team } from "./table";
 import { TeamMaps } from "./TeamMaps";
@@ -64,6 +65,11 @@ function PathRoot() {
     };
   }, []);
 
+  if (place.scrims) return <ScrimsScreen place={place.scrims} entryId={entryId} assets={assets} />;
+  return <MatchesOrTable place={place} entryId={entryId} assets={assets} />;
+}
+
+function MatchesOrTable({ place, entryId, assets }: { place: Place; entryId: string; assets: PrepAssets | null }) {
   const loadedList = useLoad(loadMatches);
   if (!loadedList.data) return <State view={loadedList.view} retry={loadedList.retry} entryId={entryId} />;
 

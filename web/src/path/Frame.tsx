@@ -8,7 +8,7 @@ import { FollowDevice, LookSwitch } from "./LookSwitch";
 
 const NOTICE = `Opponent Scout was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.`;
 
-export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "habit" | "sheet" | "player" | "after" | "table" | "state";
+export type ScreenKind = "opponents" | "maps" | "rates" | "five" | "habit" | "sheet" | "player" | "after" | "table" | "state" | "scrims";
 
 export function Frame({
   title,
@@ -43,9 +43,14 @@ export function Frame({
             Opponent Scout
           </Go>
           <span className="bar__right">
-            <Go className="bar__all" href={hrefOf({ teams: "" })}>
-              All {TEAM_COUNT} teams
-            </Go>
+            <span className="bar__links">
+              <Go className="bar__scrims" href={hrefOf({ scrims: { view: "maps" } })} aria-current={kind === "scrims" ? "page" : undefined}>
+                Our scrims
+              </Go>
+              <Go className="bar__all" href={hrefOf({ teams: "" })}>
+                All {TEAM_COUNT} teams
+              </Go>
+            </span>
             <LookSwitch />
           </span>
         </header>
