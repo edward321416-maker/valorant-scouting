@@ -268,7 +268,7 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
   const lineupKey = !lineupAmbiguous && eligibleGames.length > 0 ? eligibleGames[0].five_key : null;
   recon.has_verified_lineup = lineupKey !== null;
 
-  const byMap = new Map(); // map -> { games, won }
+  const byMap = new Map(); // map -> { games, won, samples, rounds, ids }
   for (const g of eligibleGames) {
     if (lineupKey === null || g.five_key !== lineupKey) {
       recon.excluded_other_roster++;
@@ -283,7 +283,8 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
       recon.excluded_conflicting_valid++;
       continue;
     }
-    const cur = byMap.get(g.map) ?? { games: 0, won: 0, samples: [], rounds: [] };
+    const cur = byMap.get(g.map) ?? { games: 0, won: 0, samples: [], rounds: [], ids: [] };
+    cur.ids.push({ series_id: g.series_id, game_number: g.game_number, game_id: g.game_id });
     if (includeComposition) cur.samples.push(g.composition);
     cur.rounds.push(g.rounds);
     if (g.rounds === null) recon.rounds_missing_games++;
@@ -338,7 +339,9 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
     recon.counted_games;
   recon.reconciled = accounted === recon.source_games;
 
-  return { maps, reconciliation: recon };
+  // In memory only, for checks: which games are behind each published map cell. Never written by the CLI.
+  const countedByMap = Object.fromEntries([...byMap].filter(([m]) => Object.hasOwn(maps, m)).map(([m, s]) => [m, s.ids]));
+  return { maps, reconciliation: recon, countedByMap };
 }
 
 /**

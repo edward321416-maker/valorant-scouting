@@ -46,7 +46,8 @@ async function readSeriesFeed(feedPath) {
   return { endedAt: extractVerifiedSeriesEndUtc(envelopes), roundsByGame: collector.byGame() };
 }
 
-export async function buildSummaryForView({ viewDir, matchPrepPath }) {
+/** Reads one view and its match_prep into the per-side series lists that computeRecordSummary takes. */
+export async function readViewSides({ viewDir, matchPrepPath }) {
   const asof = JSON.parse(readFileSync(join(viewDir, "asof.json"), "utf8"));
   const prepText = readFileSync(matchPrepPath, "utf8");
   const prep = JSON.parse(prepText);
@@ -130,7 +131,11 @@ export async function buildSummaryForView({ viewDir, matchPrepPath }) {
     if (touchesUs) usSeries.push({ series_id: sid, ended_at: endedAt, end_verified: endedAt !== null, games: toTeamGames(usId) });
     if (touchesThem) themSeries.push({ series_id: sid, ended_at: endedAt, end_verified: endedAt !== null, games: toTeamGames(themId) });
   }
+  return { prepText, targetSeriesId, cutoffUtc, usId, themId, poolMaps, usSeries, themSeries };
+}
 
+export async function buildSummaryForView({ viewDir, matchPrepPath }) {
+  const { prepText, targetSeriesId, cutoffUtc, usId, themId, poolMaps, usSeries, themSeries } = await readViewSides({ viewDir, matchPrepPath });
   const { summary, reconciliation } = computeRecordSummary({ usSeries, themSeries, cutoffUtc, targetSeriesId, poolMaps });
   // S6: fail closed if reconciliation does not hold
   if (!reconciliation.reconciled) {
