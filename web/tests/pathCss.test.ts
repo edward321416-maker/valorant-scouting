@@ -198,3 +198,14 @@ test("print is white: the black look lives in an @media screen block only", () =
   assert.ok(i > 0);
   assert.ok(/^@media screen/.test(CSS.slice(CSS.lastIndexOf("@media", i), i)));
 });
+
+test("round clip links keep >= 4.5:1 contrast on hover in both looks", () => {
+  const { white, black } = looks();
+  const hover = rule(".rounds__all > a:hover");
+  assert.ok(/background: var\(--ink\)/.test(hover), ".rounds__all > a:hover uses --ink background");
+  assert.ok(/color: var\(--page\)/.test(hover), ".rounds__all > a:hover uses --page icon colour");
+  for (const [name, vars] of [["white", white], ["black", black]] as const) {
+    const ratio = contrast(vars["page"], vars["ink"]);
+    assert.ok(ratio >= 4.5, `${name}: --page on --ink hover has contrast ${ratio.toFixed(2)} < 4.5`);
+  }
+});

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { LOOK_KEY, readStored, resolveLook, writeStored, type Look } from "../src/path/look.ts";
+import { LOOK_KEY, chooseLook, readStored, resolveLook, settleLook, writeStored, type Look } from "../src/path/look.ts";
 
 const store = (v: string | null) => ({ getItem: (k: string) => (k === LOOK_KEY ? v : null) });
 
@@ -29,6 +29,40 @@ test("writeStored says false when the browser refuses, and writes the key otherw
   assert.deepEqual(seen, [[LOOK_KEY, "black"]]);
   assert.equal(writeStored({ setItem: () => { throw new Error("full"); } }, "white"), false);
   assert.equal(writeStored(null, "white"), false);
+});
+
+test("chooseLook and settleLook keep cross-tab changes and storage removal working after a local toggle", () => {
+  let saved: string | null = null;
+  const mem = {
+    getItem: (k: string) => (k === LOOK_KEY ? saved : null),
+    setItem: (k: string, v: string) => { if (k === LOOK_KEY) saved = v; },
+  };
+  // Local toggle writes to storage and clears the in-memory fallback so later cross-tab writes win.
+  const first = chooseLook(mem, "black");
+  assert.deepEqual(first, { look: "black", held: null });
+  assert.equal(settleLook(mem, first.held, false), "black");
+
+  // Another tab switches back to white.
+  saved = "white";
+  assert.equal(settleLook(mem, first.held, false), "white");
+
+  // Another tab removes the key (or clears storage): falls back to the device look.
+  saved = null;
+  assert.equal(settleLook(mem, first.held, false), "white");
+  assert.equal(settleLook(mem, first.held, true), "black");
+});
+
+test("chooseLook and settleLook keep a local choice in memory when storage is blocked, except on follow-device pages", () => {
+  const blocked = {
+    getItem: () => { throw new Error("blocked"); },
+    setItem: () => { throw new Error("blocked"); },
+  };
+  const chosen = chooseLook(blocked, "black");
+  assert.deepEqual(chosen, { look: "black", held: "black" });
+  assert.equal(settleLook(blocked, chosen.held, false), "black");
+  assert.equal(settleLook(blocked, chosen.held, false, true), "white");
+  // If storage becomes readable with another tab's value, stored value wins over held.
+  assert.equal(settleLook(store("white"), chosen.held, false), "white");
 });
 
 /** Run the inline script of path.html against a fake page and say what it set. */

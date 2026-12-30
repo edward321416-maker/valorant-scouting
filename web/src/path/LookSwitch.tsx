@@ -1,15 +1,16 @@
 // The switch between the white and the black look: one button, sun and moon, the one that is on is filled.
 import { useEffect, useState } from "react";
-import { LOOK_KEY, applyLook, browserStorage, deviceDark, isLook, readStored, resolveLook, writeStored, type Look } from "./look";
+import { LOOK_KEY, applyLook, browserStorage, chooseLook, deviceDark, isLook, settleLook, type Look } from "./look";
 
-/** A choice made in this visit, for a browser that does not let us store it. */
+/** A choice made in this visit, only when the browser does not let us store it. */
 let held: Look | null = null;
 
 /** The look on screen and the way to change it. `follow`: a page without the bar that only follows the device. */
 export function useLook(follow = false): [Look, (look: Look) => void] {
   const [look, setLook] = useState<Look>(() => {
     const now = document.documentElement.dataset.look;
-    return isLook(now) ? now : resolveLook(follow ? null : readStored(browserStorage()), deviceDark());
+    if (!follow && isLook(now)) return now;
+    return settleLook(browserStorage(), held, deviceDark(), follow);
   });
 
   useEffect(() => {
@@ -19,11 +20,14 @@ export function useLook(follow = false): [Look, (look: Look) => void] {
       setLook(next);
     };
     // The page of a link follows the device, whatever was chosen elsewhere.
-    const settle = () => show(resolveLook(follow ? null : (held ?? readStored(browserStorage())), media.matches));
+    const settle = () => show(settleLook(browserStorage(), held, media.matches, follow));
     settle();
-    // A choice in another tab; or the device changes while nothing was chosen.
+    // A choice or removal in another tab; or the device changes while nothing was chosen.
     const onStorage = (e: StorageEvent) => {
-      if (!follow && (e.key === LOOK_KEY || e.key === null)) settle();
+      if (!follow && (e.key === LOOK_KEY || e.key === null)) {
+        held = null;
+        settle();
+      }
     };
     window.addEventListener("storage", onStorage);
     media.addEventListener("change", settle);
@@ -34,10 +38,10 @@ export function useLook(follow = false): [Look, (look: Look) => void] {
   }, [follow]);
 
   const choose = (next: Look) => {
-    held = next;
-    writeStored(browserStorage(), next);
-    applyLook(next);
-    setLook(next);
+    const chosen = chooseLook(browserStorage(), next);
+    held = chosen.held;
+    applyLook(chosen.look);
+    setLook(chosen.look);
   };
   return [look, choose];
 }

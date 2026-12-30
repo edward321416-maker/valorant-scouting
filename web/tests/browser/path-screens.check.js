@@ -30,8 +30,9 @@ async (page) => {
   const BASE = globalThis.PATH_BASE ?? "http://127.0.0.1:5173";
   // Which look the screens are checked in: "white", "black", or none (the device's, which is white here).
   const LOOK = globalThis.PATH_LOOK ?? null;
-  const SIZES = [[1440, 900], [1210, 760], [390, 844], [1920, 1080], [1366, 650], [1024, 768], [820, 1180]];
-  const PAGES = 10;
+  const DESKTOP_ONLY = !!globalThis.PATH_DESKTOP_ONLY;
+  const SIZES = [[1440, 900], [1210, 760], [390, 844], [1920, 1080], [1366, 650], [1024, 768], [820, 1180]].filter(([w]) => !DESKTOP_ONLY || w >= 1024);
+  const PAGES = globalThis.PATH_PAGES ?? 10;
   const MOST = { words: 60, numbers: 6 };
   const started = Date.now();
   const problems = [];
@@ -1070,7 +1071,10 @@ async (page) => {
 
   // ---- once each, at most 6 pages at once so the browser stays responsive
   const singles = [];
-  const once = (name, run) => singles.push(() => alone(name, run));
+  const once = (name, run) => {
+    if (DESKTOP_ONLY && /^390px/.test(name)) return;
+    singles.push(() => alone(name, run));
+  };
   const closeHabit = screens.find((s) => s.kind === "habit" && s.picture.close);
   const habitMapSelector = ".screen--habit :is(.near__map, .spot__map)";
   if (closeHabit) {
@@ -1378,24 +1382,12 @@ async (page) => {
   const exHabit = exampleMatch.firstHabit ?? film.of;
   const exMap = new URLSearchParams(exHabit).get("map");
 
-  onceFresh("keyboard tell, back, example gone after reload", async (p) => {
-    await p.goto(`${BASE}/path.html?match=${exSeries}&map=${exMap}`);
-    await p.waitForSelector(".five a");
-    const firstHabitHref = await p.getAttribute(".five a", "href");
-    await press(p, `.five a[href="${firstHabitHref}"]`);
-    expect("keyboard tell, opened habit", await where(p), firstHabitHref);
-    const tellSel = (await p.$(".told a")) ? ".told a" : ".say__do a.btn--us";
-    await press(p, tellSel);
-    expect("keyboard tell, opened form", await where(p), `${firstHabitHref}&show=tell`);
-    // Choose a player and write a line with the keyboard alone, then Enter to submit.
-    await p.keyboard.press("Tab");
-    for (let i = 0; i < 30; i++) {
-      if (await p.evaluate(() => document.activeElement?.matches('.chips input[type="radio"]') ?? false)) break;
-      await p.keyboard.press("Tab");
-  // ---- the two looks: first visit follows the device, the switch, the choice kept after a reload, a second tab, blocked storage,
-  // the player's link page, print always white. Each in a context of its own (its own storage and its own device setting).
+  // ---- the two looks: first visit follows the device, the switch, the choice kept after a reload, a second tab (both ways
+  // and after storage removal), blocked storage, hover contrast on round links, the player's link page, print always white.
+  let looksChecksRan = 0;
   const looksCheck = (name, scheme, run) =>
     singles.push(async () => {
+      looksChecksRan++;
       const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
       await ctx.route(YOUTUBE, quiet);
       await routeIndex(ctx);
@@ -1420,6 +1412,26 @@ async (page) => {
       name: document.querySelector(".look")?.getAttribute("aria-label"),
       stored: (() => { try { return localStorage.getItem("opponent-scout:look"); } catch { return "blocked"; } })(),
     }));
+  const hoverRoundContrast = async (p, where) => {
+    if (!film.of) return;
+    await p.goto(`${BASE}/path.html${film.of}&show=why`);
+    await p.waitForSelector("main h1");
+    const link = p.locator(".rounds__all > a.rounds__yes").first();
+    if ((await link.count()) === 0) return;
+    await link.hover();
+    const got = await link.evaluate((el) => {
+      const parse = (v) => { const m = v.match(/rgba?\(([^)]+)\)/); if (!m) return null; const q = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: q[0], g: q[1], b: q[2] }; };
+      const lum = (c) => { const ch = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b); };
+      const cs = getComputedStyle(el);
+      const play = el.querySelector(".play");
+      const fg = parse(play ? getComputedStyle(play).borderLeftColor : cs.color);
+      const bg = parse(cs.backgroundColor);
+      if (!fg || !bg) return null;
+      const x = lum(fg), y = lum(bg);
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    });
+    if (got === null || got < 4.5) bad(where, `hovered round link contrast is ${got === null ? "unreadable" : got.toFixed(2)} (< 4.5)`);
+  };
   for (const scheme of ["dark", "light"]) {
     const device = scheme === "dark" ? "black" : "white";
     const other = device === "black" ? "white" : "black";
@@ -1449,12 +1461,25 @@ async (page) => {
       await two.goto(`${BASE}/path.html?match=${exSeries}`);
       await two.waitForSelector("main h1");
       if ((await lookNow(two)).look !== other) bad(where, "a second tab does not open in the chosen look");
+      // First tab toggles locally, then second tab follows; then second tab toggles back and first tab must still follow.
+      await p.bringToFront();
       await p.click(".look");
+      await two.bringToFront();
       await two.waitForFunction((l) => document.documentElement.dataset.look === l, device, { timeout: 3000 }).catch(() => bad(where, "a second tab does not follow the switch"));
+      await two.click(".look");
+      await p.bringToFront();
+      await p.waitForFunction((l) => document.documentElement.dataset.look === l, other, { timeout: 3000 }).catch(() => bad(where, "first tab stayed stale after its own toggle when second tab switched"));
+      // Removing the stored key in another tab returns the first tab to the device look.
+      await two.bringToFront();
+      await two.evaluate(() => localStorage.removeItem("opponent-scout:look"));
+      await p.bringToFront();
+      await p.waitForFunction((l) => document.documentElement.dataset.look === l, device, { timeout: 3000 }).catch(() => bad(where, "first tab did not return to device look after storage removal"));
+      // Hover contrast on round clip link in the device look.
+      await hoverRoundContrast(p, where);
       // Printing is always white, whichever look is on screen.
-      await p.click(".look");
       await p.goto(`${BASE}/path.html?match=${exSeries}`);
       await p.waitForSelector("main h1");
+      await p.click(".look");
       await p.emulateMedia({ media: "print" });
       const printed = await p.evaluate(() => ({ page: getComputedStyle(document.documentElement).backgroundColor, ink: getComputedStyle(document.querySelector("main")).color, look: document.documentElement.dataset.look }));
       await p.emulateMedia({ media: "screen" });
@@ -1482,6 +1507,20 @@ async (page) => {
     if (errs.length) bad("blocked storage", `page errors: ${errs[0]}`);
   });
 
+  onceFresh("keyboard tell, back, example gone after reload", async (p) => {
+    await p.goto(`${BASE}/path.html?match=${exSeries}&map=${exMap}`);
+    await p.waitForSelector(".five a");
+    const firstHabitHref = await p.getAttribute(".five a", "href");
+    await press(p, `.five a[href="${firstHabitHref}"]`);
+    expect("keyboard tell, opened habit", await where(p), firstHabitHref);
+    const tellSel = (await p.$(".told a")) ? ".told a" : ".say__do a.btn--us";
+    await press(p, tellSel);
+    expect("keyboard tell, opened form", await where(p), `${firstHabitHref}&show=tell`);
+    // Choose a player and write a line with the keyboard alone, then Enter to submit.
+    await p.keyboard.press("Tab");
+    for (let i = 0; i < 30; i++) {
+      if (await p.evaluate(() => document.activeElement?.matches('.chips input[type="radio"]') ?? false)) break;
+      await p.keyboard.press("Tab");
     }
     await p.keyboard.press("Space");
     await p.keyboard.press("Tab");
@@ -2135,9 +2174,10 @@ async (page) => {
 
   const singleQueue = [...singles];
   await Promise.all(
-    Array.from({ length: 6 }, async () => {
+    Array.from({ length: globalThis.PATH_SINGLES ?? 6 }, async () => {
       for (let run = singleQueue.shift(); run; run = singleQueue.shift()) await run();
     }),
   );
-  return { problems, skipped, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
+  if (looksChecksRan < 3) bad("looks checks", `expected 3 look checks to run, ran ${looksChecksRan}`);
+  return { problems, skipped, looksChecksRan, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
 };

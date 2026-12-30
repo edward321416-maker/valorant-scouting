@@ -31,6 +31,28 @@ export function writeStored(storage: Pick<Storage, "setItem"> | null, look: Look
   }
 }
 
+export interface LookChoice {
+  look: Look;
+  /** Non-null only when browser storage refused the write and the choice must be held in memory for this visit. */
+  held: Look | null;
+}
+
+/** Store a chosen look; hold it in memory only if storage cannot be written so later cross-tab storage changes still win. */
+export function chooseLook(storage: Pick<Storage, "setItem"> | null, next: Look): LookChoice {
+  return { look: next, held: writeStored(storage, next) ? null : next };
+}
+
+/** Settle the look on screen from storage, an in-memory fallback (when storage is blocked), or the device setting. */
+export function settleLook(
+  storage: Pick<Storage, "getItem"> | null,
+  held: Look | null,
+  dark: boolean,
+  follow = false,
+): Look {
+  if (follow) return resolveLook(null, dark);
+  return resolveLook(readStored(storage) ?? held, dark);
+}
+
 /** The storage of this browser, or null if even asking for it fails. */
 export function browserStorage(): Storage | null {
   try {
