@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { LoadError } from "../src/prep/loadState.ts";
 import { readRecordSummary, summaryOn, SUMMARY_FILE } from "../src/path/summary.ts";
 import { sideRoundsShare } from "../src/path/sideRounds.ts";
+import { adaptSummary } from "../src/path/summaryRecord.ts";
 import { summaryFetcher } from "../src/path/summaryFetch.ts";
 import { createSummaryStore, summaryNotice } from "../src/path/summaryStore.ts";
 import { syntheticSummary } from "./summary-fixture.ts";
@@ -257,7 +258,7 @@ test("store: the same key asked for again with a ready answer does not change th
 // ---- no detail, anywhere in this path
 
 const PATH_DIR = new URL("../src/path/", import.meta.url);
-const SOURCES = ["summary.ts", "summaryFetch.ts", "summaryStore.ts", "useSummary.ts", "sideRounds.ts"];
+const SOURCES = ["summary.ts", "summaryFetch.ts", "summaryStore.ts", "useSummary.ts", "sideRounds.ts", "roundRules.ts"];
 /** The detail the path must not touch: its file, its readers and fetchers, the load of the whole match, and its field names. */
 const DETAIL = [/match_record\.json/, /from "\.\/record(Fetch|Store)?\.ts"/, /from "\.\/load\.ts"/, /\bfive\b/, /\blineup\b/, /\bleft_out\b/, /\bplayers?\b/, /\bagent\b/, /\bopponent\b/, /\bgames:\s*\[/];
 const hits = (src: string) => DETAIL.filter((re) => re.test(src.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""))).map(String);
@@ -345,4 +346,45 @@ for (const [name, rounds, games] of badRounds) {
 test("rounds on a map with no games are refused on the opponent's side too, and composition is still only theirs", () => {
   assert.throws(() => read(good({ them: { maps: { haven: { games: 0, rate: null, rounds: R } } } })), LoadError);
   assert.throws(() => read(good({ us: { maps: { ascent: { games: 2, rate: 50, rounds: R, composition: "tie" } } } })), LoadError);
+});
+
+test("side percents round halves up: 5 of 8 is 63%, 3 of 8 is 38%", () => {
+  const s = sideRoundsShare({ attack: { played: 8, won: 5 }, defense: { played: 8, won: 3 } }, 1);
+  assert.equal(s?.attack.pct, 63);
+  assert.equal(s?.defense.pct, 38);
+  assert.equal(sideRoundsShare({ attack: { played: 3, won: 2 }, defense: { played: 3, won: 1 } }, 1)?.attack.pct, 67);
+});
+
+test("the reader compares rounds with games and rate: 13 rounds won per map won and 13 lost per map lost", () => {
+  const one = (rate: number, rounds: unknown) => read(good({ us: { maps: { ascent: { games: 1, rate, rounds } } } }));
+  // A one-game 100% map with zero rounds won across 13 rounds (tampered) is refused; the real shape of a 13-0 is read.
+  assert.throws(() => one(100, { attack: { played: 12, won: 0 }, defense: { played: 1, won: 0 } }), LoadError);
+  assert.ok(one(100, { attack: { played: 12, won: 12 }, defense: { played: 1, won: 1 } }));
+  assert.throws(() => one(0, { attack: { played: 12, won: 12 }, defense: { played: 1, won: 1 } }), LoadError);
+  assert.ok(one(100, { attack: { played: 50, won: 26 }, defense: { played: 49, won: 25 } }), "99 rounds: the limit");
+  assert.throws(() => one(100, { attack: { played: 50, won: 26 }, defense: { played: 50, won: 25 } }), LoadError); // 100 rounds
+  // 2 of 3 maps (67%): at least 26 won and 13 lost.
+  const three = (rounds: unknown) => read(good({ us: { maps: { ascent: { games: 3, rate: 67, rounds } } } }));
+  assert.ok(three({ attack: { played: 20, won: 13 }, defense: { played: 19, won: 13 } }));
+  assert.throws(() => three({ attack: { played: 20, won: 13 }, defense: { played: 19, won: 12 } }), LoadError);
+  assert.throws(() => three({ attack: { played: 20, won: 14 }, defense: { played: 18, won: 12 } }), LoadError);
+});
+
+test("the public adapter gives each team its own side rounds, and null where they are not known", () => {
+  // Two clearly different teams: us 67%/63%, them 38%/33%, as invented figures.
+  const us = { attack: { played: 12, won: 8 }, defense: { played: 8, won: 5 } };
+  const them = { attack: { played: 8, won: 3 }, defense: { played: 12, won: 4 } };
+  const record = adaptSummary(read(good({
+    us: { maps: { ascent: { games: 1, rate: 100, rounds: us }, bind: { games: 2, rate: 50 }, haven: { games: 0, rate: null } } },
+    them: { maps: { ascent: { games: 1, rate: 0, rounds: them }, bind: { games: 2, rate: 50 }, haven: { games: 0, rate: null } } },
+  })));
+  assert.deepEqual(record.us.sideRounds("ascent"), { games: 1, attack: { pct: 67, won: 8, played: 12 }, defense: { pct: 63, won: 5, played: 8 } });
+  assert.deepEqual(record.them.sideRounds("ascent"), { games: 1, attack: { pct: 38, won: 3, played: 8 }, defense: { pct: 33, won: 4, played: 12 } });
+  assert.deepEqual(record.us.sideRounds("Ascent"), record.us.sideRounds("ascent"), "map names in any case");
+  for (const side of [record.us, record.them]) {
+    assert.equal(side.sideRounds("bind"), null, "games without rounds");
+    assert.equal(side.sideRounds("haven"), null, "no games");
+    assert.equal(side.sideRounds("lotus"), null, "not in the file");
+    assert.equal(side.sideRounds("nowhere"), null, "not a map of the match");
+  }
 });

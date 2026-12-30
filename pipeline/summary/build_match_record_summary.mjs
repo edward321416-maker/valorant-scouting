@@ -11,7 +11,7 @@ import { extractSeriesEndFromEnvelopes } from "../match_cutoff.mjs";
 import { isInside } from "../paths.mjs";
 import { createManifestEntry } from "./publish_manifest.mjs";
 import { computeRecordSummary } from "./record_summary.mjs";
-import { createRoundCollector, ROUND_NEEDLES, teamSideRounds } from "./side_rounds.mjs";
+import { createRoundCollector, gameSideRounds, ROUND_NEEDLES } from "./side_rounds.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const END_NEEDLES = ['"type":"team-won-series"', '"type":"team-!won-series"'];
@@ -124,7 +124,10 @@ export async function readViewSides({ viewDir, matchPrepPath }) {
             valid,
             five: roster?.map((p) => p.id) ?? null,
             agents: roster?.map((p) => p.agent),
-            rounds: teamSideRounds(roundsByGame.get(String(g.game_id)), tid, [ownScore, oppScore]),
+            ...(() => {
+              const { rounds, problem } = gameSideRounds(roundsByGame.get(String(g.game_id)), tid, [ownScore, oppScore]);
+              return { rounds, rounds_problem: problem };
+            })(),
           };
         });
 
