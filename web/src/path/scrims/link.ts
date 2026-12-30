@@ -359,21 +359,15 @@ export async function decodeScrimLink(hash: string): Promise<{ ok: true; payload
   if (body.length === 0 || body.length > MAX_SCRIM_LINK_CHARS) return bad;
   const bytes = fromB64url(body);
   if (!bytes || bytes.length === 0) return bad;
-  let json: Uint8Array | null;
   try {
-    json = await pump(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip")), MAX_JSON_BYTES);
+    const json = await pump(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip")), MAX_JSON_BYTES);
+    if (!json) return bad;
+    const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
+    const payload = unpackPayload(value);
+    return payload ? { ok: true, payload } : bad;
   } catch {
     return bad;
   }
-  if (!json) return bad;
-  let v: unknown;
-  try {
-    v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
-  } catch {
-    return bad;
-  }
-  const payload = unpackPayload(v);
-  return payload ? { ok: true, payload } : bad;
 }
 
 function sameRounds(a: Rounds | null | undefined, b: Rounds | null | undefined): boolean {
@@ -390,7 +384,7 @@ function sameFiveExact(a: Five | null | undefined, b: Five | null | undefined): 
   return x.every((agent, i) => agent === y[i]);
 }
 
-function sameBookContent(a: ScrimBook, b: ScrimBook): boolean {
+export function sameBookContent(a: ScrimBook, b: ScrimBook): boolean {
   for (const m of SCRIM_MAPS) {
     if (!sameFiveExact(a.wanted[m], b.wanted[m])) return false;
   }

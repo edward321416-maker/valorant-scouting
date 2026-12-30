@@ -55,7 +55,6 @@ export function ScrimsScreen({
   const [snap, setSnap] = useState(readSnapshot);
   const [banner, setBanner] = useState<ScrimBanner | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [copyFallback, setCopyFallback] = useState<{ readonly url: string; readonly extra: string | null; readonly seq: number } | null>(null);
   const copySeqRef = useRef(0);
   const [liveText, setLiveText] = useState("");
   const liveTimerRef = useRef<number | null>(null);
@@ -75,13 +74,9 @@ export function ScrimsScreen({
   }, []);
 
   useEffect(() => {
-    if (copyFallback) {
-      announce(copyFallback.extra ? `${COPY_BLOCKED_LABEL} ${copyFallback.extra}` : COPY_BLOCKED_LABEL);
-      return;
-    }
     const msg = banner ? (banner.extra ? `${banner.text} ${banner.extra}` : banner.text) : "";
     announce(msg);
-  }, [copyFallback, banner, announce]);
+  }, [banner, announce]);
 
   useEffect(() => () => {
     if (liveTimerRef.current !== null) window.clearTimeout(liveTimerRef.current);
@@ -150,7 +145,6 @@ export function ScrimsScreen({
     if (settled.gone) {
       setBanner({ kind: "gone", text: reasonText("missing") });
       setLinkCopied(false);
-      setCopyFallback(null);
       copySeqRef.current++;
       pendingBannerRef.current = false;
       prevEntryRef.current = entryId;
@@ -159,7 +153,6 @@ export function ScrimsScreen({
     if (prevEntryRef.current !== entryId) {
       prevEntryRef.current = entryId;
       setLinkCopied(false);
-      setCopyFallback(null);
       copySeqRef.current++;
       if (pendingBannerRef.current) {
         pendingBannerRef.current = false;
@@ -176,8 +169,7 @@ export function ScrimsScreen({
     ownRef.current = own;
     copySeqRef.current++;
     setLinkCopied(false);
-    setCopyFallback(null);
-    setBanner((cur) => (cur?.kind === "copied" ? null : cur));
+    setBanner((cur) => (cur?.kind === "copied" || cur?.kind === "copy-blocked" ? null : cur));
   }, [own]);
 
   const handleCopyLink = useCallback(async () => {
@@ -187,7 +179,6 @@ export function ScrimsScreen({
     if (copySeqRef.current !== seq) return;
     if (!res.ok) {
       setLinkCopied(false);
-      setCopyFallback(null);
       setBanner({ kind: "error", text: res.error });
       return;
     }
@@ -196,14 +187,12 @@ export function ScrimsScreen({
     try {
       await navigator.clipboard.writeText(url);
       if (copySeqRef.current !== seq) return;
-      setCopyFallback(null);
       setLinkCopied(true);
       setBanner({ kind: "copied", text: LINK_COPIED_BANNER, extra });
     } catch {
       if (copySeqRef.current !== seq) return;
       setLinkCopied(false);
-      setBanner(null);
-      setCopyFallback({ url, extra, seq });
+      setBanner({ kind: "copy-blocked", text: COPY_BLOCKED_LABEL, url, extra });
     }
   }, [display.book]);
 
@@ -391,7 +380,6 @@ export function ScrimsScreen({
         book={display.book}
         example={display.example}
         linkCopied={linkCopied}
-        copyFallback={copyFallback}
         unavailableReason={unavailableReason}
         unreadableNotice={unreadableNotice}
         banner={banner}

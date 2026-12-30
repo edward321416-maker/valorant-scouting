@@ -8,14 +8,18 @@ import type { ScrimAgent } from "./model";
 import type { ScrimPlace } from "./route";
 import type { UndoScrim } from "./store";
 import type { ScrimOutcome, ScrimRow } from "./view";
-import { COPY_BLOCKED_LABEL, DIFFERENT_FIVE_LABEL } from "./words";
+import { DIFFERENT_FIVE_LABEL } from "./words";
 
-export interface ScrimBanner {
-  readonly kind: "saved" | "copied" | "gone" | "deleted" | "error";
+interface BannerText {
   readonly text: string;
   readonly extra?: string | null;
-  readonly undo?: UndoScrim;
 }
+
+export type ScrimBanner = BannerText & (
+  | { readonly kind: "saved" | "copied" | "gone" | "error" }
+  | { readonly kind: "deleted"; readonly undo: UndoScrim }
+  | { readonly kind: "copy-blocked"; readonly url: string }
+);
 
 const OUTCOME_LETTER: Record<ScrimOutcome, string> = { win: "W", loss: "L", draw: "D" };
 const OUTCOME_LABEL: Record<ScrimOutcome, string> = { win: "Won", loss: "Lost", draw: "Draw" };
@@ -88,11 +92,11 @@ export function BannerBar({
           <span>{unreadableNotice}</span>
         </div>
       ) : null}
-      {banner ? (
+      {banner?.kind === "copy-blocked" ? <CopyFallbackBar banner={banner} /> : banner ? (
         <div className={cls}>
           <span>{banner.text}</span>
-          {banner.undo && onUndo ? (
-            <button type="button" className="link" onClick={() => onUndo(banner.undo!)}>
+          {banner.kind === "deleted" && onUndo ? (
+            <button type="button" className="link" onClick={() => onUndo(banner.undo)}>
               Undo
             </button>
           ) : null}
@@ -103,19 +107,19 @@ export function BannerBar({
   );
 }
 
-export function CopyFallbackBar({ url, extra, seq = 0 }: { url: string; extra?: string | null; seq?: number }) {
+function CopyFallbackBar({ banner }: { banner: Extract<ScrimBanner, { kind: "copy-blocked" }> }) {
   const fieldRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     fieldRef.current?.focus();
     fieldRef.current?.select();
-  }, [url, seq]);
+  }, [banner]);
   return (
     <div className="scrim-banner scrim-copy-box">
       <label>
-        <span>{COPY_BLOCKED_LABEL}</span>
-        <input ref={fieldRef} readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+        <span>{banner.text}</span>
+        <input ref={fieldRef} readOnly value={banner.url} onFocus={(e) => e.currentTarget.select()} />
       </label>
-      {extra ? <p className="scrim-banner__extra">{extra}</p> : null}
+      {banner.extra ? <p className="scrim-banner__extra">{banner.extra}</p> : null}
     </div>
   );
 }

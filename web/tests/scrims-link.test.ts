@@ -7,6 +7,7 @@ import {
   decodeScrimLink,
   encodeScrimLink,
   MAX_SCRIM_LINK_CHARS,
+  sameBookContent,
   SCRIM_LINK_PREFIX,
   SCRIM_NOT_COPIED,
   verifiedScrimLink,
@@ -305,25 +306,26 @@ test("future scrim date opens regardless of receiver clock (uses checkInput, not
   assert.equal(res.payload.book.scrims[0].date, "2099-12-31");
 });
 
+const validRaw = {
+  made: "2026-12-29",
+  maps: ["haven"],
+  agents: ["omen", "cypher", "sova", "breach", "neon"],
+  teams: ["Night Cats"],
+  fives: [[0, 1, 2, 3, 4]],
+  want: [1],
+  from: "2026-12-27",
+  day: [0],
+  map: [0],
+  team: [0],
+  five: [0],
+  us: [13],
+  them: [8],
+  aw: [7],
+  al: [5],
+  d: [0],
+};
+
 test("malformed, out-of-range, unknown agent, bomb, and #p= links return DAMAGED", async () => {
-  const validRaw = {
-    made: "2026-12-29",
-    maps: ["haven"],
-    agents: ["omen", "cypher", "sova", "breach", "neon"],
-    teams: ["Night Cats"],
-    fives: [[0, 1, 2, 3, 4]],
-    want: [1],
-    from: "2026-12-27",
-    day: [0],
-    map: [0],
-    team: [0],
-    five: [0],
-    us: [13],
-    them: [8],
-    aw: [7],
-    al: [5],
-    d: [0],
-  };
   assert.equal((await decodeScrimLink(await packRaw(validRaw))).ok, true);
 
   const bads: unknown[] = [
@@ -366,6 +368,52 @@ test("malformed, out-of-range, unknown agent, bomb, and #p= links return DAMAGED
 
   // Wrong version
   assert.deepEqual(await decodeScrimLink("#s=2.eJxLTEpOSU0CAAoAAm8"), { ok: false, error: DAMAGED });
+});
+
+test("a valid scrim cannot hide an invalid wanted five", async () => {
+  const agents = [...validRaw.agents, "not-an-agent"];
+  const [scrimFive] = validRaw.fives;
+  for (const [label, wantedFive] of [
+    ["unknown agent", [0, 1, 2, 3, 5]],
+    ["duplicate agent", [0, 1, 2, 3, 0]],
+  ] as const) {
+    const hash = await packRaw({ ...validRaw, agents, fives: [scrimFive, wantedFive], want: [2] });
+    assert.deepEqual(await decodeScrimLink(hash), { ok: false, error: DAMAGED }, label);
+  }
+});
+
+test("sameBookContent checks each field, displayed order, and wanted fives", () => {
+  const first: Scrim = {
+    id: "first",
+    changedAt: "2026-12-28T12:00:00.000Z",
+    date: "2026-12-28",
+    opponent: "Night Cats",
+    map: "haven",
+    ours: 15,
+    theirs: 13,
+    attack: { won: 7, lost: 5 },
+    defense: { won: 5, lost: 7 },
+    five: ["omen", "cypher", "sova", "breach", "neon"],
+  };
+  const second = { ...first, id: "second", opponent: "Grey Owls" };
+  const otherFive: Five = ["omen", "cypher", "sova", "breach", "jett"];
+  const book: ScrimBook = { scrims: [first, second], wanted: { haven: first.five } };
+  assert.equal(sameBookContent(book, structuredClone(book)), true);
+  const changes: Record<string, Partial<Scrim>> = {
+    date: { date: "2026-12-29" },
+    opponent: { opponent: "Teal Otters" },
+    map: { map: "bind" },
+    ours: { ours: 16 },
+    theirs: { theirs: 14 },
+    attack: { attack: { won: 6, lost: 6 } },
+    defense: { defense: { won: 6, lost: 6 } },
+    five: { five: otherFive },
+  };
+  for (const [label, change] of Object.entries(changes)) {
+    assert.equal(sameBookContent(book, { ...book, scrims: [{ ...first, ...change }, second] }), false, label);
+  }
+  assert.equal(sameBookContent(book, { ...book, scrims: [first, { ...second, id: "earlier" }] }), false, "displayed order");
+  assert.equal(sameBookContent(book, { ...book, wanted: { haven: otherFive } }), false, "wanted five");
 });
 
 test("verifiedScrimLink refuses links that fail validation or exceed MAX_JSON_BYTES", async () => {

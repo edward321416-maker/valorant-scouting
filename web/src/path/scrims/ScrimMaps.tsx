@@ -14,7 +14,7 @@ import { partitionMaps } from "./view";
 import {
   allMapsHeadline, exampleCountLine, NO_WANTED_FIVE_LABEL, recordedLine, recordLabel, recordText, sentLine,
 } from "./words";
-import { AgentFace, BannerBar, CopyFallbackBar, ExampleNotice, type ScrimBanner } from "./ScrimParts";
+import { AgentFace, BannerBar, ExampleNotice, type ScrimBanner } from "./ScrimParts";
 
 const RATE_CLS: Record<MapLevel, string> = {
   strong: "scrim-rate scrim-rate--strong",
@@ -30,7 +30,6 @@ export function ScrimMaps({
   sentAt = null,
   linkTo = (place) => hrefOf({ scrims: place }),
   linkCopied = false,
-  copyFallback = null,
   unavailableReason,
   unreadableNotice,
   banner,
@@ -48,7 +47,6 @@ export function ScrimMaps({
   sentAt?: string | null;
   linkTo?: (place: ScrimPlace) => string;
   linkCopied?: boolean;
-  copyFallback?: { readonly url: string; readonly extra: string | null; readonly seq: number } | null;
   unavailableReason: string | null;
   unreadableNotice: string | null;
   banner: ScrimBanner | null;
@@ -108,7 +106,6 @@ export function ScrimMaps({
 
       {!viewOnly && example && onStartOwn ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
-      {!viewOnly && copyFallback ? <CopyFallbackBar url={copyFallback.url} extra={copyFallback.extra} seq={copyFallback.seq} /> : null}
       {!viewOnly ? (
         <input ref={fileRef} type="file" accept=".json,application/json" className="sr" tabIndex={-1} onChange={onFileChosen} aria-label="Choose a scrim backup file" />
       ) : null}
