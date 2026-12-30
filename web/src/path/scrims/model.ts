@@ -42,7 +42,9 @@ export interface ScrimBook {
   readonly wanted: WantedFives;
 }
 
+export type ScrimSource = "example" | "ours";
 export interface OwnScrims extends ScrimBook {
+  readonly showing?: ScrimSource;
   readonly started: boolean;
 }
 

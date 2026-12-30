@@ -1,4 +1,5 @@
-import type { OwnScrims, Scrim, ScrimBook, WantedFives } from "./model.ts";
+import { sameFive } from "./counts.ts";
+import type { Five, ScrimMap, Tier, OwnScrims, Scrim, ScrimBook, WantedFives } from "./model.ts";
 
 // Fictional entries for the first visit, kept outside browser storage and exports.
 const scrims: readonly Scrim[] = [
@@ -63,5 +64,15 @@ const wanted: WantedFives = {
 export const EXAMPLE_SCRIMS: ScrimBook = { scrims, wanted };
 
 export function scrimsForDisplay(own: OwnScrims): { example: boolean; book: ScrimBook } {
-  return own.started ? { example: false, book: own } : { example: true, book: EXAMPLE_SCRIMS };
+  const ours = own.showing ? own.showing === "ours" : own.started;
+  return ours ? { example: false, book: own } : { example: true, book: EXAMPLE_SCRIMS };
+}
+
+// The sample is newest first. Keep the original wanted five and use the most
+// recent different lineup for Sub. Icebox has only one recorded lineup.
+export function exampleFive(map: ScrimMap, tier: Tier): Five | null {
+  const here = scrims.filter(row => row.map === map);
+  const main = wanted[map] ?? here[0]?.five;
+  if (!main) return null;
+  return tier === "Main" ? main : here.find(row => !sameFive(row.five, main))?.five ?? null;
 }

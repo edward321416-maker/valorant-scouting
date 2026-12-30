@@ -1,3 +1,6 @@
+import { applyPractice, practiceLineup } from "../src/path/coachPractice.ts";
+import { EXAMPLE_SCRIMS } from "../src/path/scrims/example.ts";
+import { SCRIM_MAPS } from "../src/path/scrims/model.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { advance, configure, copyToOther, editNotes, formatOf, fresh, noteKey, simulate, startBook, undo, type Plan } from "../src/path/coachPlan.ts";
@@ -110,4 +113,38 @@ test("the saved role catalog covers every selection, including unknown agents", 
   assert.equal(counts.unknown, 1);
   assert.equal(Object.values(counts).reduce((a, b) => a + b), keys.length + 1);
   for (const a of SCRIM_AGENTS) assert.equal(countRoles([a.key])[a.role], 1);
+});
+
+test("sample records reconcile with all 46 games, flags persist independently per tier", () => {
+  const own = { started: false, scrims: [], wanted: {} };
+  const rows = EXAMPLE_SCRIMS.scrims;
+  assert.equal(rows.length, 46);
+  for (const map of SCRIM_MAPS) for (const tier of ["Main", "Sub"] as const) {
+    const choice = practiceLineup(own, map, tier);
+    const here = rows.filter(row => row.map === map);
+    if (!choice) {
+      assert.ok(!here.length || (tier === "Sub" && map === "icebox"));
+      continue;
+    }
+    assert.ok(choice.example);
+    const exact = here.filter(row => [...row.five].sort().join() === [...choice.five].sort().join());
+    const { games, won, otherMap, otherFive } = choice.record;
+    assert.equal(games, exact.length);
+    assert.equal(won, exact.filter(row => row.ours > row.theirs).length);
+    assert.equal(otherFive, here.length - games);
+    assert.equal(games + otherMap + otherFive, rows.length);
+  }
+  const storage = memory();
+  const tab = createDraft(fixture, storage);
+  let p = complete(fresh());
+  for (const tier of ["Main", "Sub"] as const) p = applyPractice(p, pool, practiceLineup(own, "haven", tier)!);
+  tab.save({ ...startBook(), A: p });
+  const restored = createDraft(fixture, storage).snapshot().book.A;
+  const key = "0:haven";
+  assert.deepEqual(restored.notes[key].example, { Main: true, Sub: true });
+  const changed = editNotes(restored, pool, "haven", { Main: ["astra", ...restored.notes[key].Main.slice(1)] });
+  assert.deepEqual(changed.notes[key].example, { Sub: true });
+  const cleared = editNotes(changed, pool, "haven", { Sub: [null, null, null, null, null] });
+  assert.equal(cleared.notes[key].example, undefined);
+  assert.equal(applyPractice(p, pool, practiceLineup(own, "bind", "Main")!), p);
 });

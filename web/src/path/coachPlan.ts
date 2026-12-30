@@ -1,6 +1,7 @@
 // Riot map veto. Missing format means the original Bo3.
 // It does not infer a competition's rules or predict the opponent's moves.
-import { isScrimMap, type ScrimAgent, type ScrimMap } from "./scrims/model.ts";
+import { sameFive } from "./scrims/counts.ts";
+import { validateFive, type Tier, isScrimMap, type ScrimAgent, type ScrimMap } from "./scrims/model.ts";
 
 export type Team = "us" | "them";
 export type Format = "bo3" | "bo5" | "upper-bo5";
@@ -9,6 +10,7 @@ export type Move = { map: string } | { side: Start };
 export type Slots = readonly (ScrimAgent | null)[];
 export interface Notes {
   opponent?: Slots;
+  example?: Partial<Record<Tier, true>>;
   Main: Slots;
   Sub: Slots;
   tier: "Main" | "Sub";
@@ -105,9 +107,20 @@ export function copyToOther(book: Book): Book {
   return { ...book, active, [active]: structuredClone(book[book.active]) };
 }
 
-export function editNotes(plan: Plan, pool: readonly string[], map: string, patch: Partial<Notes>): Plan {
+export function editNotes(plan: Plan, pool: readonly string[], map: string, patch: Partial<Omit<Notes, "example">>, source?: "ours" | "example"): Plan {
   const view = simulate(plan, pool);
   if (!view.done || view.sets[plan.set]?.map !== map) return plan;
   const key = noteKey(plan.set, map);
-  return { ...plan, notes: { ...plan.notes, [key]: { ...(plan.notes[key] ?? blankNotes()), ...patch } } };
+  const previous = plan.notes[key] ?? blankNotes();
+  const notes = { ...previous, ...patch };
+  const flags = { ...previous.example };
+  for (const tier of ["Main", "Sub"] as const) {
+    if (!patch[tier]) continue;
+    const before = validateFive(previous[tier]), after = validateFive(notes[tier]);
+    if (source === "example" && after.ok) flags[tier] = true;
+    else if (source === "ours" || !before.ok || !after.ok || !sameFive(before.value, after.value)) delete flags[tier];
+  }
+  if (flags.Main || flags.Sub) notes.example = flags;
+  else delete notes.example;
+  return { ...plan, notes: { ...plan.notes, [key]: notes } };
 }

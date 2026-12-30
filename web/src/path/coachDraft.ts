@@ -11,7 +11,7 @@ export interface Fixture {
 }
 
 // Share the key and the lock with v1 tabs. Only use v1 for books they understand.
-const extended = (plan: Plan) => plan.format !== undefined;
+const extended = (plan: Plan) => plan.format !== undefined || Object.values(plan.notes ?? {}).some(n => n?.example);
 const agents = new Set<string>(SCRIM_AGENTS.map((a) => a.key));
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const exact = (v: unknown, keys: string): v is Record<string, unknown> =>
@@ -51,8 +51,16 @@ function validPlan(v: unknown, pool: readonly string[], legacy: boolean): v is P
   for (const [key, n] of Object.entries(v.notes)) {
     // After undoing every move a coach may switch back to Bo3, retaining Bo5 notes.
     if (!/^[0-4]:/.test(key) || (legacy && Number(key[0]) > 2) || !pool.includes(key.slice(2))) return false;
-    if (!exact(n, "Main Sub attack defense tier") &&
-        !(exact(n, "Main Sub attack defense opponent tier") && slots(n.opponent))) return false;
+    if (!object(n)) return false;
+    const { example, ...fields } = n;
+    if (example !== undefined) {
+      if (legacy || !object(example) || !Object.keys(example).length) return false;
+      for (const [tier, flag] of Object.entries(example)) {
+        if ((tier !== "Main" && tier !== "Sub") || flag !== true || !Array.isArray(n[tier]) || n[tier].includes(null)) return false;
+      }
+    }
+    if (!exact(fields, "Main Sub attack defense tier") &&
+        !(exact(fields, "Main Sub attack defense opponent tier") && slots(n.opponent))) return false;
     if (!slots(n.Main) || !slots(n.Sub) || (n.tier !== "Main" && n.tier !== "Sub") ||
       ![n.attack, n.defense].every((s) => typeof s === "string" && s.length <= 42 && !/[\r\n]/.test(s))) return false;
   }

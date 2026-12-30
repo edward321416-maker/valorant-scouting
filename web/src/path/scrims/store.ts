@@ -6,7 +6,7 @@ import {
 } from "./file.ts";
 import {
   isOwnScrimId, isScrimMap, validateFive, validateScrimInput,
-  type Deletion, type Field, type Five, type Lineup, type Tier, type OwnScrims, type Problem, type Scrim, type ScrimMap, type WantedChoice,
+  type Deletion, type Field, type Five, type Lineup, type Tier, type ScrimSource, type OwnScrims, type Problem, type Scrim, type ScrimMap, type WantedChoice,
 } from "./model.ts";
 
 export const SCRIM_STORE_PREFIX = "c9path.our-scrims:";
@@ -14,6 +14,8 @@ export const SCRIM_STORE_VERSION = 1;
 const scrimKey = (id: string) => SCRIM_STORE_PREFIX + "scrim:" + id;
 const deletionKey = (id: string) => SCRIM_STORE_PREFIX + "deleted:" + id;
 const wantedKey = (map: ScrimMap) => SCRIM_STORE_PREFIX + "wanted:" + map;
+// A display preference must never count as a stored scrim or enter a backup.
+export const SOURCE_KEY = "c9path.scrim-source";
 const STARTED_KEY = SCRIM_STORE_PREFIX + "started";
 const WATCH_DELAY_MS = 30;
 
@@ -158,7 +160,22 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     if (!result.ok) return result;
     const { book, started, unreadable } = result.value;
     const wanted = Object.fromEntries(Object.entries(book.wanted).map(([map, choice]) => [map, choice.five]));
-    return { ok: true, value: { scrims: book.scrims, wanted, choices: book.wanted, started, unreadable } };
+    try {
+      const source = storage?.getItem(SOURCE_KEY);
+      const showing = source === "example" || source === "ours" ? source : undefined;
+      return { ok: true, value: { scrims: book.scrims, wanted, choices: book.wanted, started, unreadable, showing } };
+    } catch {
+      return unavailable;
+    }
+  }
+
+  function show(source: ScrimSource): SaveResult<null> {
+    if (!storage) return failed("unavailable");
+    try {
+      return commit([{ key: SOURCE_KEY, before: storage.getItem(SOURCE_KEY), after: source }], null);
+    } catch {
+      return failed("unavailable");
+    }
   }
 
   function readKeys(keys: readonly string[]): ReadResult<Map<string, { raw: string; entry: Entry }>, "unavailable" | "stored-unreadable"> {
@@ -403,7 +420,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     return commit([...puts, ...removes], counts);
   }
 
-  return { load, addScrim, updateScrim, deleteScrim, undoDelete, setWantedFive, setLineup, startEmpty, exportFile, importFile };
+  return { load, show, addScrim, updateScrim, deleteScrim, undoDelete, setWantedFive, setLineup, startEmpty, exportFile, importFile };
 }
 
 export function browserScrimStore() {
@@ -418,7 +435,7 @@ export function watchScrims(changed: () => void, on: EventTarget = window): () =
   }
   const storage = (event: Event) => {
     const { key } = event as StorageEvent;
-    if (key === null || key?.startsWith(SCRIM_STORE_PREFIX)) schedule();
+    if (key === null || key === SOURCE_KEY || key?.startsWith(SCRIM_STORE_PREFIX)) schedule();
   };
   const pageshow = (event: Event) => {
     if ((event as PageTransitionEvent).persisted) schedule();

@@ -1,3 +1,5 @@
+import { practiceLineup, applyPractice } from "../src/path/coachPractice.ts";
+import { advance, fresh } from "../src/path/coachPlan.ts";
 import { playersFor, wantedLineup } from "../src/path/scrims/counts.ts";
 import { verifiedScrimLink, decodeScrimLink } from "../src/path/scrims/link.ts";
 import { buildScrimInput, scrimFormFromScrim } from "../src/path/scrims/form.ts";
@@ -520,4 +522,41 @@ test("legacy imports, strict private fields and failed edits leave saved choices
   env.blocked(true);
   assert.deepEqual(store.setLineup("haven", "Sub", { five: other }, time), { saved: false, reason: "unavailable" });
   assert.deepEqual(env.data, original);
+});
+
+test("two tabs can return to examples without resetting, mixing or writing practice data", () => {
+  const env = setup(), a = env.tab(), b = env.tab();
+  success(a.startEmpty());
+  success(a.addScrim(base));
+  success(a.setWantedFive("haven", five));
+  const before = readable(a.exportFile()).text;
+  const own = () => practiceLineup(readable(b.load()), "haven", "Main")!;
+  assert.equal(own().record.games, 1);
+  assert.equal(own().example, false);
+  env.fail(1);
+  assert.deepEqual(a.show("example"), { saved: false, reason: "storage" });
+  assert.equal(own().example, false);
+  success(a.show("example"));
+  const saved = new Map(env.data), attempts = env.attempts();
+  const sample = own();
+  assert.ok(sample.example);
+  assert.equal(sample.record.games, 6);
+  assert.equal(scrimsForDisplay(readable(b.load())).book, EXAMPLE_SCRIMS);
+  const maps = ["bind", "lotus", "haven", "ascent", "icebox", "pearl", "split"];
+  let plan = fresh();
+  for (const map of maps.slice(0, 6)) {
+    plan = advance(plan, maps, { map });
+    plan = advance(plan, maps, { side: "Attack" });
+  }
+  const filled = applyPractice(plan, maps, sample);
+  assert.ok(filled.notes["0:haven"].example?.Main);
+  assert.deepEqual(env.data, saved);
+  assert.equal(env.attempts(), attempts);
+  assert.equal(readable(a.exportFile()).text, before);
+  success(b.show("ours"));
+  assert.equal(applyPractice(filled, maps, own()).notes["0:haven"].example, undefined);
+  assert.equal(own().record.games, 1);
+  assert.equal(readable(a.exportFile()).text, before);
+  env.blocked(true);
+  assert.deepEqual(a.show("example"), { saved: false, reason: "unavailable" });
 });
