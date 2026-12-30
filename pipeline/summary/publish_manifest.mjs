@@ -21,6 +21,32 @@ function onlyKeys(o, keys) {
   return Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 }
 
+/** Most rounds one game may add to one map's side rounds (a sanity bound, mirrors web/src/path/summary.ts). */
+export const MAX_ROUNDS_PER_GAME = 99;
+
+/** Optional `rounds` of a cell with `games` games: exact shape, whole counts, won <= played, never on a map without games. */
+export function roundsErrors(rounds, games) {
+  if (!Number.isInteger(games) || games <= 0) return ["rounds on a map without games"];
+  if (!isPlainObj(rounds) || !onlyKeys(rounds, ["attack", "defense"])) return ["invalid rounds keys"];
+  const errors = [];
+  let total = 0;
+  for (const side of ["attack", "defense"]) {
+    const c = rounds[side];
+    if (!isPlainObj(c) || !onlyKeys(c, ["played", "won"])) {
+      errors.push(`invalid ${side} rounds keys`);
+      continue;
+    }
+    const { played, won } = c;
+    if (!Number.isInteger(played) || !Number.isInteger(won) || played < 0 || won < 0 || won > played) {
+      errors.push(`impossible ${side} rounds`);
+      continue;
+    }
+    total += played;
+  }
+  if (!errors.length && (total < games || total > games * MAX_ROUNDS_PER_GAME)) errors.push(`impossible round total for ${games} games`);
+  return errors;
+}
+
 function sameStringArray(a, b) {
   return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
 }
@@ -48,12 +74,15 @@ export function validatePublicSummary(raw, poolMaps) {
       if (seen.has(m)) errors.push(`${sideName}.${k}: duplicate map casing`);
       seen.add(m);
       const extra = sideName === "them" && isPlainObj(cell) && Object.hasOwn(cell, "composition");
-      if (!isPlainObj(cell) || !onlyKeys(cell, extra ? ["games", "rate", "composition"] : ["games", "rate"])) {
+      const withRounds = isPlainObj(cell) && Object.hasOwn(cell, "rounds");
+      const keys = ["games", "rate", ...(withRounds ? ["rounds"] : []), ...(extra ? ["composition"] : [])];
+      if (!isPlainObj(cell) || !onlyKeys(cell, keys)) {
         errors.push(`${sideName}.${k}: invalid cell keys`);
         continue;
       }
       const { games, rate } = cell;
       if (extra && !validComposition(cell.composition, games)) errors.push(`${sideName}.${k}: invalid composition`);
+      if (withRounds) for (const err of roundsErrors(cell.rounds, games)) errors.push(`${sideName}.${k}: ${err}`);
       if (!Number.isInteger(games) || games < 0 || games > 500) errors.push(`${sideName}.${k}: invalid games`);
       else if (games === 0 && rate !== null) errors.push(`${sideName}.${k}: zero games must have null rate`);
       else if (games > 0 && (!Number.isInteger(rate) || rate < 0 || rate > 100 || Math.round((Math.round((rate * games) / 100) * 100) / games) !== rate)) {

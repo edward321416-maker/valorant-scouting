@@ -3,6 +3,7 @@
 // plus a separate PRIVATE reconciliation object (never written to public output).
 
 import { canonical, frequentFive } from "../../web/src/path/coachComposition.ts";
+import { addSideRounds, sameSideRounds, validSideRounds } from "./side_rounds.mjs";
 
 const PLACEHOLDER_PLAYER = /^(unknown|tbd|n\/a|none|null|placeholder|-+)$/i;
 
@@ -149,6 +150,11 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
     excluded_outside_pool: 0,
     counted_games: 0,
     counted_wins: 0,
+    // Side rounds (private): counted maps whose public cell has rounds, and counted maps left without them because at least one
+    // of their counted games has no complete side information. Neither changes what is counted in games and rate.
+    rounds_maps: 0,
+    rounds_missing_maps: 0,
+    rounds_missing_games: 0,
     has_verified_lineup: false,
     reconciled: false,
   };
@@ -219,6 +225,7 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
         won: g.score[0] > g.score[1],
         five_key: ids.join("|"),
         composition: includeComposition ? canonical(g.agents) : null,
+        rounds: validSideRounds(g.rounds) ? g.rounds : null,
       });
     }
   }
@@ -232,6 +239,8 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
       const first = cluster[0];
       // Disagreement about agents in duplicate rows cannot change rate eligibility.
       if (cluster.some((row) => row.composition?.join(",") !== first.composition?.join(","))) first.composition = null;
+      // Same for side rounds: duplicate rows that disagree leave the game without side information.
+      if (cluster.some((row) => !sameSideRounds(row.rounds, first.rounds))) first.rounds = null;
       eligibleGames.push(first);
       recon.excluded_duplicate_game += cluster.length - 1;
     } else {
@@ -274,8 +283,10 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
       recon.excluded_conflicting_valid++;
       continue;
     }
-    const cur = byMap.get(g.map) ?? { games: 0, won: 0, samples: [] };
+    const cur = byMap.get(g.map) ?? { games: 0, won: 0, samples: [], rounds: [] };
     if (includeComposition) cur.samples.push(g.composition);
+    cur.rounds.push(g.rounds);
+    if (g.rounds === null) recon.rounds_missing_games++;
     cur.games++;
     if (g.won) cur.won++;
     byMap.set(g.map, cur);
@@ -286,7 +297,8 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
   // Build strict public map cells:
   // - If no verified lineup (or lineup ambiguous): omit all maps (unknown).
   // - If map is in ambiguousMaps (conflicting valid identity touched this map): omit map (fail closed).
-  // - If counted > 0: { games, rate: percentOf(won, games) } (0 wins -> rate: 0).
+  // - If counted > 0: { games, rate: percentOf(won, games) } (0 wins -> rate: 0), plus `rounds` when every counted game has
+  //   side rounds (see side_rounds.mjs).
   // - If counted === 0 and unknownByMap > 0: omit map (unknown/ambiguous, NOT verified zero).
   // - If counted === 0 and unknownByMap === 0: { games: 0, rate: null } (verified zero).
   const maps = {};
@@ -296,6 +308,14 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
       const stat = byMap.get(map);
       if (stat && stat.games > 0) {
         maps[map] = { games: stat.games, rate: percentOf(stat.won, stat.games) };
+        // Rounds of exactly the games behind `games` and `rate`; left out when any of them has no side information.
+        const rounds = addSideRounds(stat.rounds);
+        if (rounds) {
+          maps[map].rounds = rounds;
+          recon.rounds_maps++;
+        } else {
+          recon.rounds_missing_maps++;
+        }
         const composition = frequentFive(stat.samples);
         if (composition) maps[map].composition = composition;
       } else if ((unknownByMap.get(map) ?? 0) === 0) {

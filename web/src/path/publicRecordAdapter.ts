@@ -5,6 +5,7 @@ import { fileUrl } from "../prep/files";
 import type { MatchPrep } from "../prep/model";
 import { takeRetryFocus } from "./retryFocus.ts";
 import type { RateShare, RateWord, ScreenRecord, ScreenRecordResult, ScreenSide } from "./screenRecord";
+import { sideRoundsShare } from "./sideRounds.ts";
 import { summaryOn, type RecordSummary } from "./summary.ts";
 import { summaryFetcher } from "./summaryFetch.ts";
 import { createSummaryStore, summaryNotice } from "./summaryStore.ts";
@@ -49,6 +50,10 @@ function summarySide(side: RecordSummary["us"]): ScreenSide {
       if (!c.known) return `${team}: map win rate not known`;
       if (c.games === 0 || c.rate === null) return `${team}: no games on ${map}`;
       return `${team}: ${c.rate}% across ${c.games} ${c.games === 1 ? "map" : "maps"}`;
+    },
+    sideRounds: (map) => {
+      const c = summaryOn(side, map);
+      return c.known ? sideRoundsShare(c.rounds, c.games) : null;
     },
   };
 }

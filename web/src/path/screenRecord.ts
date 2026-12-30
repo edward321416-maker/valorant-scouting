@@ -1,4 +1,5 @@
 // Shared screen-facing interface for map win rates in both full local mode and public summary-only mode.
+import type { SideRoundsShare } from "./sideRounds.ts";
 export interface RateShare {
   /** Whole percent of maps won, 0 to 100. */
   pct: number;
@@ -47,6 +48,9 @@ export interface ScreenSide {
   isOtherRoster(playerId: string): boolean;
   leftOutTotal(maps: readonly string[]): number;
   headline(map: string, team: string): string;
+  /** Attack and defense rounds of the games behind `rate(map)`, or null when not known (no games, rounds left out by the
+   *  producer, or local detail mode, whose record has no side rounds). */
+  sideRounds(map: string): SideRoundsShare | null;
 }
 
 export interface ScreenRecord {

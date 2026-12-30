@@ -21,6 +21,8 @@ function detailSide(side: RecordSide): ScreenSide {
     isOtherRoster: (id) => Boolean(side.lineup && !side.lineup.players.some((member) => member.id === id)),
     leftOutTotal: (maps) => maps.reduce((n, m) => n + leftOutOn(side, m), 0),
     headline: (map, team) => recordOf(side, map, team).headline,
+    // The local detail record has no side rounds; only the public summary carries them.
+    sideRounds: () => null,
   };
 }
 

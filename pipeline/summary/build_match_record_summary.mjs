@@ -11,6 +11,7 @@ import { extractSeriesEndFromEnvelopes } from "../match_cutoff.mjs";
 import { isInside } from "../paths.mjs";
 import { createManifestEntry } from "./publish_manifest.mjs";
 import { computeRecordSummary } from "./record_summary.mjs";
+import { createRoundCollector, ROUND_NEEDLES, teamSideRounds } from "./side_rounds.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const END_NEEDLES = ['"type":"team-won-series"', '"type":"team-!won-series"'];
@@ -24,18 +25,25 @@ export function extractVerifiedSeriesEndUtc(envelopes) {
   return new Date(end_ms).toISOString();
 }
 
-async function readActualSeriesEndUtc(feedPath) {
-  if (!feedPath || !existsSync(feedPath)) return null;
+/** One pass over a series feed: its verified end (as before) and its rounds per game (side_rounds.mjs). */
+async function readSeriesFeed(feedPath) {
+  const collector = createRoundCollector();
+  if (!feedPath || !existsSync(feedPath)) return { endedAt: null, roundsByGame: collector.byGame() };
   const envelopes = [];
   const rl = createInterface({
     input: createReadStream(feedPath).pipe(createZstdDecompress()),
     crlfDelay: Infinity,
   });
   for await (const line of rl) {
-    if (!line || !END_NEEDLES.some((n) => line.includes(n))) continue;
-    envelopes.push(JSON.parse(line));
+    if (!line) continue;
+    const isEnd = END_NEEDLES.some((n) => line.includes(n));
+    const isRound = ROUND_NEEDLES.some((n) => line.includes(n));
+    if (!isEnd && !isRound) continue;
+    const env = JSON.parse(line);
+    if (isEnd) envelopes.push(env);
+    if (isRound) collector.add(env);
   }
-  return extractVerifiedSeriesEndUtc(envelopes);
+  return { endedAt: extractVerifiedSeriesEndUtc(envelopes), roundsByGame: collector.byGame() };
 }
 
 export async function buildSummaryForView({ viewDir, matchPrepPath }) {
@@ -93,7 +101,7 @@ export async function buildSummaryForView({ viewDir, matchPrepPath }) {
     if (!touchesUs && !touchesThem) continue;
 
     const feedPath = s.file ? join(viewDir, s.file) : "";
-    const endedAt = await readActualSeriesEndUtc(feedPath);
+    const { endedAt, roundsByGame } = await readSeriesFeed(feedPath);
 
     const toTeamGames = (tid) =>
       sGames
@@ -115,6 +123,7 @@ export async function buildSummaryForView({ viewDir, matchPrepPath }) {
             valid,
             five: roster?.map((p) => p.id) ?? null,
             agents: roster?.map((p) => p.agent),
+            rounds: teamSideRounds(roundsByGame.get(String(g.game_id)), tid, [ownScore, oppScore]),
           };
         });
 

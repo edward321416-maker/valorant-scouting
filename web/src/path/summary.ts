@@ -1,4 +1,4 @@
-// Per-map games and rate plus optional opponent composition. Legacy cells remain valid.
+// Per-map games and rate plus optional opponent composition and optional attack/defense rounds. Legacy cells remain valid.
 // Only the catalog keys of a unique most-used set, or "tie", are accepted. No per-game records.
 //
 // No identifiers, cutoff, dates, team or player names. The envelope is
@@ -17,8 +17,22 @@ import { LoadError } from "../prep/loadState.ts";
 /** Provisional fixture name; `<key>/` + this is the only file the summary path asks for. */
 export const SUMMARY_FILE = "match_record_summary.json";
 
+/** Rounds a team played and won on one side. */
+export interface SideRoundCount {
+  played: number;
+  won: number;
+}
+
+/** Attack and defense rounds of exactly the games behind `games` and `rate` (overtime rounds included, on the side played).
+ *  Absent when the producer could not count every one of those games; never present on a map without games. */
+export interface SideRounds {
+  attack: SideRoundCount;
+  defense: SideRoundCount;
+}
+
 export interface SideSummary {
   composition?: Composition;
+  rounds?: SideRounds;
   /** Games counted in the rate (games of the last confirmed five on this map, as the producer decides; not decided here). */
   games: number;
   /** Whole percent of maps won, 0 to 100; null exactly when `games` is 0. Never made up for a map without games. */
@@ -40,14 +54,29 @@ export interface SummaryFor {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const only = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 const MAX_GAMES = 500;
+/** Sanity bound: most rounds one game may add (mirrors pipeline/summary/publish_manifest.mjs). */
+const MAX_ROUNDS_PER_GAME = 99;
+
+const roundCount = (v: unknown): v is SideRoundCount =>
+  isObj(v) && only(v, ["played", "won"]) && typeof v.played === "number" && typeof v.won === "number" &&
+  Number.isInteger(v.played) && Number.isInteger(v.won) && v.won >= 0 && v.won <= v.played;
+
+/** `rounds` of a cell with `games` games: exact shape, whole counts, won <= played, never on a map without games. */
+function validRounds(v: unknown, games: number): v is SideRounds {
+  if (games <= 0 || !isObj(v) || !only(v, ["attack", "defense"]) || !roundCount(v.attack) || !roundCount(v.defense)) return false;
+  const total = v.attack.played + v.defense.played;
+  return total >= games && total <= games * MAX_ROUNDS_PER_GAME;
+}
 
 function cell(v: unknown, allowComposition: boolean): v is SideSummary {
   if (!isObj(v)) return false;
   const extra = allowComposition && Object.hasOwn(v, "composition");
-  if (!only(v, extra ? ["games", "rate", "composition"] : ["games", "rate"])) return false;
+  const withRounds = Object.hasOwn(v, "rounds");
+  if (!only(v, ["games", "rate", ...(withRounds ? ["rounds"] : []), ...(extra ? ["composition"] : [])])) return false;
   const { games, rate } = v;
   if (typeof games !== "number" || !Number.isInteger(games) || games < 0 || games > MAX_GAMES) return false;
   if (extra && !validComposition(v.composition, games)) return false;
+  if (withRounds && !validRounds(v.rounds, games)) return false;
   if (games === 0) return rate === null;
   return typeof rate === "number" && Number.isInteger(rate) && rate >= 0 && rate <= 100
     && Math.round(Math.round(rate * games / 100) * 100 / games) === rate;
