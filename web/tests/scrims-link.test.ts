@@ -11,7 +11,8 @@ import {
   SCRIM_NOT_COPIED,
   verifiedScrimLink,
 } from "../src/path/scrims/link.ts";
-import { canCopyScrimLink, hrefOfReceiverScrims, readReceiverScrimPlace } from "../src/path/scrims/route.ts";
+import { canCopyScrimLink, hrefOfReceiverScrims, readReceiverScrimPlace, receiverOwnsHash } from "../src/path/scrims/route.ts";
+import { allMapsHeadline } from "../src/path/scrims/words.ts";
 import { SCRIM_MAPS, type Five, type Scrim, type ScrimAgent, type ScrimBook, type ScrimMap } from "../src/path/scrims/model.ts";
 
 // 69-character URL prefix before the hash (matches the spec's length budget).
@@ -420,4 +421,21 @@ test("Copy view-only link button appears only for own scrims or own wanted fives
   assert.equal(canCopyScrimLink({ example: true, viewOnly: false, hasContent: true }), false);
   assert.equal(canCopyScrimLink({ example: false, viewOnly: false, hasContent: false }), false);
   assert.equal(canCopyScrimLink({ example: false, viewOnly: true, hasContent: true }), false);
+});
+
+test("receiverOwnsHash is false as soon as the address bar carries another link", () => {
+  assert.equal(receiverOwnsHash("#s=1.aaa", "#s=1.aaa"), true);
+  assert.equal(receiverOwnsHash("#s=1.aaa", "#s=1.bbb"), false);
+  assert.equal(receiverOwnsHash("#s=1.aaa", "#p=1.abc"), false);
+  assert.equal(receiverOwnsHash("#s=1.aaa", ""), false);
+});
+
+test("receiver all-maps headline says No scrims yet when a link holds no scrims, while coach keeps its prompt", () => {
+  const onlyWanted = countMaps({ scrims: [], wanted: { haven: ["omen", "cypher", "sova", "breach", "neon"] } });
+  const empty = countMaps({ scrims: [], wanted: {} });
+  assert.equal(allMapsHeadline(onlyWanted, true), "No scrims yet.");
+  assert.equal(allMapsHeadline(empty, true), "No scrims yet.");
+  assert.equal(allMapsHeadline(onlyWanted, false), "Write down your first scrim.");
+  assert.equal(allMapsHeadline(empty, false), "Write down your first scrim.");
+  assert.equal(allMapsHeadline(countMaps(EXAMPLE_SCRIMS), true), "We win most on Haven and Lotus.");
 });

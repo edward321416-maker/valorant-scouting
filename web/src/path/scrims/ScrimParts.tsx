@@ -103,11 +103,12 @@ export function BannerBar({
   );
 }
 
-export function CopyFallbackBar({ url, extra }: { url: string; extra?: string | null }) {
+export function CopyFallbackBar({ url, extra, seq = 0 }: { url: string; extra?: string | null; seq?: number }) {
   const fieldRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
+    fieldRef.current?.focus();
     fieldRef.current?.select();
-  }, [url]);
+  }, [url, seq]);
   return (
     <div className="scrim-banner scrim-copy-box">
       <label>

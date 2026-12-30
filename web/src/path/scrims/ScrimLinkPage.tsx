@@ -6,7 +6,7 @@ import { NAV_EVENT, entryNow } from "../../prep/nav";
 import { Frame } from "../Frame";
 import { Title } from "../parts";
 import { decodeScrimLink, type ScrimLinkPayload } from "./link";
-import { hrefOfReceiverScrims, readReceiverScrimPlace, type ReceiverScrimPlace, type ScrimPlace } from "./route";
+import { hrefOfReceiverScrims, readReceiverScrimPlace, receiverOwnsHash, type ReceiverScrimPlace, type ScrimPlace } from "./route";
 import { ScrimAllPage } from "./ScrimAllPage";
 import { ScrimMapPage } from "./ScrimMapPage";
 import { ScrimMaps } from "./ScrimMaps";
@@ -33,6 +33,7 @@ export function ScrimLinkPage({ hash }: { hash: string }) {
 
   useEffect(() => {
     const read = () => {
+      if (!receiverOwnsHash(hash, window.location.hash)) return;
       setPlace(readReceiverScrimPlace(window.location.search));
       setEntryId(entryNow());
     };
@@ -42,7 +43,7 @@ export function ScrimLinkPage({ hash }: { hash: string }) {
       window.removeEventListener("popstate", read);
       window.removeEventListener(NAV_EVENT, read);
     };
-  }, []);
+  }, [hash]);
 
   const linkTo = useCallback(
     (target: ScrimPlace) =>
@@ -54,12 +55,12 @@ export function ScrimLinkPage({ hash }: { hash: string }) {
   const ready = result !== null && result.ok;
   const want = hrefOfReceiverScrims(place, hash);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !receiverOwnsHash(hash, window.location.hash)) return;
     const current = `${window.location.search}${window.location.hash}`;
     if (current !== want) {
       window.history.replaceState(window.history.state, "", want);
     }
-  }, [ready, want, entryId]);
+  }, [ready, hash, want, entryId]);
 
   if (!result) {
     return (

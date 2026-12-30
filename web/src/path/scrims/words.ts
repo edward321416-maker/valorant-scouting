@@ -116,8 +116,8 @@ export function deletedLine(scrim: { readonly date: string; readonly opponent: s
 }
 
 /** Top sentence on the all-maps screen, using `countMaps` order and maps with 3+ scrims. */
-export function allMapsHeadline(rows: readonly MapCount[]): string {
-  if (rows.every((row) => row.games === 0)) return "Write down your first scrim.";
+export function allMapsHeadline(rows: readonly MapCount[], viewOnly = false): string {
+  if (rows.every((row) => row.games === 0)) return viewOnly ? "No scrims yet." : "Write down your first scrim.";
   const qualified = rows.filter((row) => row.games >= MAP_LEVEL_LIMITS.minGames && row.winRate !== null);
   if (qualified.length === 0) return "Too few scrims to say yet.";
 

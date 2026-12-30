@@ -48,7 +48,7 @@ export function ScrimMaps({
   sentAt?: string | null;
   linkTo?: (place: ScrimPlace) => string;
   linkCopied?: boolean;
-  copyFallback?: { readonly url: string; readonly extra: string | null } | null;
+  copyFallback?: { readonly url: string; readonly extra: string | null; readonly seq: number } | null;
   unavailableReason: string | null;
   unreadableNotice: string | null;
   banner: ScrimBanner | null;
@@ -63,7 +63,7 @@ export function ScrimMaps({
   const fileRef = useRef<HTMLInputElement>(null);
   const rows = countMaps(book);
   const { lines, empty } = partitionMaps(rows);
-  const headline = allMapsHeadline(rows);
+  const headline = allMapsHeadline(rows, viewOnly);
   const nothingWritten = !example && lines.length === 0;
   const hasWinRate = lines.some((row) => row.winRate !== null);
   const showCopyButton = canCopyScrimLink({ example, viewOnly, hasContent: !nothingWritten }) && Boolean(onCopyLink);
@@ -108,15 +108,13 @@ export function ScrimMaps({
 
       {!viewOnly && example && onStartOwn ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
-      {!viewOnly && copyFallback ? <CopyFallbackBar url={copyFallback.url} extra={copyFallback.extra} /> : null}
+      {!viewOnly && copyFallback ? <CopyFallbackBar url={copyFallback.url} extra={copyFallback.extra} seq={copyFallback.seq} /> : null}
       {!viewOnly ? (
         <input ref={fileRef} type="file" accept=".json,application/json" className="sr" tabIndex={-1} onChange={onFileChosen} aria-label="Choose a scrim backup file" />
       ) : null}
 
       {nothingWritten ? (
-        viewOnly ? (
-          <p className="quiet">No scrims yet.</p>
-        ) : (
+        viewOnly ? null : (
         <section className="scrim-empty-start" aria-label="Choose the five we want on a map first">
           <p className="quiet">Or choose the five we want on a map first:</p>
           <div className="scrim-empty-grid">

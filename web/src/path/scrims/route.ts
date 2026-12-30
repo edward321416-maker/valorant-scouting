@@ -76,6 +76,11 @@ export function hrefOfReceiverScrims(place: ReceiverScrimPlace, hash: string): s
   return `${hrefOfScrims(place)}${hash}`;
 }
 
+/** True only while the address bar still carries the hash this receiver page was opened with. */
+export function receiverOwnsHash(openedHash: string, currentHash: string): boolean {
+  return currentHash === openedHash;
+}
+
 /** Whether the coach's "Copy view-only link" button is shown: only for own scrims or own wanted fives. */
 export function canCopyScrimLink(opts: { example: boolean; viewOnly?: boolean; hasContent: boolean }): boolean {
   return !opts.viewOnly && !opts.example && opts.hasContent;

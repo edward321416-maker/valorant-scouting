@@ -55,7 +55,7 @@ export function ScrimsScreen({
   const [snap, setSnap] = useState(readSnapshot);
   const [banner, setBanner] = useState<ScrimBanner | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [copyFallback, setCopyFallback] = useState<{ readonly url: string; readonly extra: string | null } | null>(null);
+  const [copyFallback, setCopyFallback] = useState<{ readonly url: string; readonly extra: string | null; readonly seq: number } | null>(null);
   const copySeqRef = useRef(0);
   const [liveText, setLiveText] = useState("");
   const liveTimerRef = useRef<number | null>(null);
@@ -75,9 +75,13 @@ export function ScrimsScreen({
   }, []);
 
   useEffect(() => {
+    if (copyFallback) {
+      announce(copyFallback.extra ? `${COPY_BLOCKED_LABEL} ${copyFallback.extra}` : COPY_BLOCKED_LABEL);
+      return;
+    }
     const msg = banner ? (banner.extra ? `${banner.text} ${banner.extra}` : banner.text) : "";
     announce(msg);
-  }, [banner, announce]);
+  }, [copyFallback, banner, announce]);
 
   useEffect(() => () => {
     if (liveTimerRef.current !== null) window.clearTimeout(liveTimerRef.current);
@@ -199,10 +203,9 @@ export function ScrimsScreen({
       if (copySeqRef.current !== seq) return;
       setLinkCopied(false);
       setBanner(null);
-      setCopyFallback({ url, extra });
-      announce(extra ? `${COPY_BLOCKED_LABEL} ${extra}` : COPY_BLOCKED_LABEL);
+      setCopyFallback({ url, extra, seq });
     }
-  }, [display.book, announce]);
+  }, [display.book]);
 
   const readStoredScrim = useCallback((id: string): Scrim | null => {
     const res = store.load();
