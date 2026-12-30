@@ -119,7 +119,7 @@ test("watchedOn and fiveOf deduplicate repeated player habits and ignore gone pl
   assert.equal(watchedOn(data), 2);
 
   const view = fiveOf("lotus", "Red Foxes", data, true);
-  assert.equal(view.more, "Orange: 2 players to watch.");
+  assert.equal(view.more, "Red: 2 players to watch.");
   assert.equal(view.note, "First match of the stage, so players may have changed.");
   assert.deepEqual(
     view.cards.map((c) => ({ id: c.id, watch: c.watch, gone: c.gone })),
@@ -133,7 +133,7 @@ test("watchedOn and fiveOf deduplicate repeated player habits and ignore gone pl
   );
 
   const oneWatched = fiveOf("lotus", "Red Foxes", pathMap({ habits: ["1|lotus|attack|cloudburst|A Main|0"] }), false);
-  assert.equal(oneWatched.more, "Orange: 1 player to watch.");
+  assert.equal(oneWatched.more, "Red: 1 player to watch.");
 
   const none = fiveOf("lotus", "Red Foxes", pathMap({ habits: ["5|lotus|attack|flash|C Main|0"], gone: data.gone }), false);
   assert.equal(none.more, "No habit stands out here.");

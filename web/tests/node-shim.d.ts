@@ -30,3 +30,7 @@ declare module "node:path" {
 declare module "node:url" {
   export function fileURLToPath(url: URL | string): string;
 }
+
+declare module "node:vm" {
+  export function runInNewContext(code: string, context: object): unknown;
+}

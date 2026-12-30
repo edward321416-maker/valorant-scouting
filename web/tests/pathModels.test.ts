@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LARGER, hidden, hiddenFaces, layFaces, layMarks, type FacesInput, type MarkInput } from "../src/path/marks.ts";
-import { FLAT, hasModel, modelOf, project, readFloor, unproject, type ModelData } from "../src/path/models.ts";
+import { FLAT, project, readFloor, unproject, type ModelData } from "../src/path/models.ts";
+import { hasModel, modelOf } from "./model-fixture.ts";
 import modelsJson from "../src/path/models.json" with { type: "json" };
 import cornersJson from "./model-corners.json" with { type: "json" };
 import { afterMaps, lookBack, readAfter } from "../src/path/after.ts";
@@ -315,4 +316,12 @@ test("after the match everybody on the invented maps can be seen", () => {
     }
   }
   assert.ok(maps > 10);
+});
+
+test("the site no longer draws any map from a model: hasModel is false and modelOf is null for every map", async () => {
+  const site = await import("../src/path/models.ts");
+  for (const name of Object.keys(modelsJson)) {
+    assert.equal(site.hasModel(name), false, name);
+    assert.equal(site.modelOf(name), null, name);
+  }
 });

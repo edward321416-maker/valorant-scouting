@@ -74,7 +74,7 @@ export function fiveOf(map: string, team: string, data: PathMap | null, firstOfS
   else fact = "Their five in the last game here";
 
   const watched = cards.filter((c) => c.watch).length;
-  const more = watched > 0 ? `Orange: ${playersToWatch(watched)}.` : "No habit stands out here.";
+  const more = watched > 0 ? `Red: ${playersToWatch(watched)}.` : "No habit stands out here.";
   const note = firstOfStage ? "First match of the stage, so players may have changed." : null;
   return { title, cards, fact, more, note };
 }

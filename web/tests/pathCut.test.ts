@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { closeCut, cutStyle, wideCut } from "../src/path/cut.ts";
 import { layAlone, type Point, type Site } from "../src/path/marks.ts";
-import { FLAT, modelOf, readFloor, type Ground, type ModelData } from "../src/path/models.ts";
+import { FLAT, readFloor, type Ground, type ModelData } from "../src/path/models.ts";
+import { modelOf } from "./model-fixture.ts";
 import modelsJson from "../src/path/models.json" with { type: "json" };
 
 const MODELS = modelsJson as Record<string, ModelData>;

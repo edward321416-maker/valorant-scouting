@@ -9,13 +9,17 @@
 //  - the focus on the screen's title, a page title of its own, and links that lead to a screen of the page
 //  - on a habit: a face, label, piece or letter that hides another, words on the left that move between the map, the
 //    video and the reasons, a video that starts at the wrong second, "Watch it happen" without a video or missing
-//  - a map drawn flat although there is a model of it; on a model an island that leaves its place, and a player or a
-//    piece that does not stand on floor that can be seen
+//  - a map drawn from one of the retired 3D models (plan 2026-12-28: every map is the flat minimap, hasModel is false,
+//    no .spot--model, no picture from models/*.webp), or a flat map whose marks are the wrong size
+//  - in the look chosen with globalThis.PATH_LOOK ("white" or "black"; none: the device's): text that is below 4.5:1
+//    against what it stands on (3:1 for large text) on every screen, so a colour that fails shows up as a problem
 // Then, once each: from the opponents to the last map with the keyboard alone, Back and Forward, wrong addresses (they
 // open the closest screen above and correct the address), the video's buttons and Escape with a stand-in for YouTube, a
 // blocked YouTube, matches without match_path.json, reminder_candidates.json or match_scenes.json, a failed file and "Try
 // again", and pictures that never come; writing, changing and taking off a line, the example, a copied link, storage that
-// is full, two tabs, and the lines of prep.html. Nothing is loaded from YouTube.
+// is full, two tabs, and the lines of prep.html; the two looks (first visit follows the device, the switch, the choice
+// kept after a reload, a second tab, storage that is blocked, the player's link page, print always white). Nothing is
+// loaded from YouTube.
 // Prints the problems; an empty list is a pass. "skipped" names what the matches at hand could not show.
 //
 // It is a Playwright function `async (page) => ...` like teams-screens.check.js. Make matches with
@@ -24,8 +28,11 @@
 // Playwright's page. No data is in this file.
 async (page) => {
   const BASE = globalThis.PATH_BASE ?? "http://127.0.0.1:5173";
-  const SIZES = [[1440, 900], [1210, 760], [390, 844], [1920, 1080], [1366, 650], [1024, 768], [820, 1180]];
-  const PAGES = 10;
+  // Which look the screens are checked in: "white", "black", or none (the device's, which is white here).
+  const LOOK = globalThis.PATH_LOOK ?? null;
+  const DESKTOP_ONLY = !!globalThis.PATH_DESKTOP_ONLY;
+  const SIZES = [[1440, 900], [1210, 760], [390, 844], [1920, 1080], [1366, 650], [1024, 768], [820, 1180]].filter(([w]) => !DESKTOP_ONLY || w >= 1024);
+  const PAGES = globalThis.PATH_PAGES ?? 10;
   const MOST = { words: 60, numbers: 6 };
   const started = Date.now();
   const problems = [];
@@ -36,6 +43,8 @@ async (page) => {
   const YOUTUBE = /https:\/\/(www\.)?youtube\.com\//;
   const quiet = (r) => (r.request().url().includes("iframe_api") ? r.fulfill({ contentType: "text/javascript", body: "" }) : r.fulfill({ contentType: "text/html", body: "<!doctype html><title>video</title>" }));
   await page.context().route(YOUTUBE, quiet);
+  // A chosen look is stored the way the switch does it, before any page of this check loads.
+  if (LOOK) await page.context().addInitScript((l) => { try { localStorage.setItem("opponent-scout:look", l); } catch { /* blocked */ } }, LOOK);
 
   // ---- every screen there is, from the files
   await page.goto(`${BASE}/path.html`);
@@ -522,7 +531,7 @@ async (page) => {
         return;
       }
       if (screen.kind === "whole") {
-        if (!spot || !back || !spot.parentElement.matches(close.own ? ".spot--model" : ".spot--dark")) {
+        if (!spot || !back || !spot.parentElement.matches(".spot--dark")) {
           out.push("the whole map or its Close up button is missing");
           return;
         }
@@ -553,7 +562,7 @@ async (page) => {
         if (!inside(rect(name), window) || parseFloat(getComputedStyle(name).fontSize) < 11) out.push(`close-up name too small or outside the window: "${name.textContent}"`);
       }
       const pictures = [...near.querySelectorAll(":scope > img")];
-      if (pictures.length !== (close.own ? 2 : 1) || pictures.some((image) => !inside(window, rect(image)))) out.push("the picture does not fill the close-up window");
+      if (pictures.length !== 1 || pictures.some((image) => !inside(window, rect(image)))) out.push("the picture does not fill the close-up window");
       const plan = card.querySelector(".near__plan");
       const line = card.querySelector(".near__line");
       const face = near.querySelector(".near__face");
@@ -635,23 +644,49 @@ async (page) => {
       }
       return bad;
     };
-    /** The island of a model fills its place on the screen; only the air and the shadow around it may lie outside. */
-    const islandOut = () => {
-      const maps = [...app.querySelectorAll(".spot--model .spot__map")];
-      if (!maps.length) return [];
+    /** The 3D models are retired: nothing is drawn from one, whatever the files in models/ are. */
+    const retiredModels = () => {
       const bad = [];
-      for (const map of maps) {
-        const [l, t, r, b] = ["--l", "--t", "--r", "--b"].map((v) => Number(getComputedStyle(map).getPropertyValue(v)));
-        if (!(r > l && b > t)) {
-          bad.push("the model does not say where its island is");
-          continue;
-        }
-        const m = map.getBoundingClientRect();
-        const place = map.parentElement.getBoundingClientRect();
-        const sideways = m.left + l * m.width < Math.max(0, place.left) - 1 || m.left + r * m.width > Math.min(W, place.right) + 1;
-        if (sideways || m.top + t * m.height < place.top - 1 || m.top + b * m.height > place.bottom + 1) bad.push("the model leaves its place");
-      }
+      if (app.querySelector(".spot--model, .cut--model, .spot--model .spot__map")) bad.push("a map is drawn from a retired 3D model");
+      for (const img of app.querySelectorAll("img")) if (/\/models\/[^/]+\.webp(\?|$)/.test(img.currentSrc || img.src)) bad.push(`a picture of a retired 3D model: ${img.src}`);
       return bad;
+    };
+    /** Text against what it stands on, in the look on screen: 4.5:1, large text (24px, or 18.66px bold) 3:1. */
+    const contrastOut = () => {
+      const parse = (v) => { const m = v.match(/rgba?\(([^)]+)\)/); if (!m) return null; const q = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: q[0], g: q[1], b: q[2], a: q.length > 3 ? q[3] : 1 }; };
+      const over = (f, b) => ({ r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 });
+      const lum = (c) => { const ch = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b); };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      // The colour behind an element: the first opaque background up the tree; a picture behind it (Riot's art, the minimap) cannot be measured.
+      const behind = (el) => {
+        const chain = [];
+        for (let e = el; e; e = e.parentElement) {
+          const cs = getComputedStyle(e);
+          if (cs.backgroundImage !== "none" && !cs.backgroundImage.includes("gradient")) return null;
+          const c = parse(cs.backgroundColor);
+          if (c && c.a > 0) { chain.push(c); if (c.a >= 0.99) break; }
+        }
+        let base = parse(getComputedStyle(document.documentElement).backgroundColor);
+        if (!base || base.a < 0.99) base = { r: 255, g: 255, b: 255, a: 1 };
+        for (const c of chain.reverse()) base = over(c, base);
+        return base;
+      };
+      const bad = [];
+      for (const el of app.querySelectorAll("*")) {
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim()).join(" ");
+        if (!own || el.closest(".sr")) continue;
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        if (r.width < 1 || r.height < 1 || cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0) continue;
+        const base = behind(el);
+        const fg = parse(cs.color);
+        if (!base || !fg) continue;
+        const px = parseFloat(cs.fontSize);
+        const large = px >= 24 || (px >= 18.66 && +cs.fontWeight >= 700);
+        const got = ratio(over(fg, base), base);
+        if (got < (large ? 3 : 4.5) - 0.005) bad.push(`text ${got.toFixed(2)}:1 under ${large ? 3 : 4.5}: "${own.slice(0, 24)}"`);
+      }
+      return [...new Set(bad)].slice(0, 6);
     };
     // Temporarily unstick sticky table chrome while measuring text positions and overlap.
     const sticky = [...app.querySelectorAll(".under, .board thead, .board thead th")];
@@ -702,7 +737,7 @@ async (page) => {
       });
     }
     checkHabitPicture();
-    out.push(...hiddenMarks(), ...hiddenAfterMarks(), ...islandOut());
+    out.push(...hiddenMarks(), ...hiddenAfterMarks(), ...retiredModels(), ...contrastOut());
     if (document.documentElement.scrollWidth > W + 1) out.push("scrolls sideways");
     if (one && document.documentElement.scrollHeight > H + 1) out.push("does not fit the window");
     const end = main.getBoundingClientRect().bottom;
@@ -756,12 +791,12 @@ async (page) => {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
   const where = (p) => p.evaluate(() => window.location.search || "?");
-  /** A map with a model has to show it, on every screen with maps, and everybody on it stands on floor that can be seen. */
+  /** Every map is the flat minimap (the 3D models are retired) and drawn at the size of the flat map; Riot's picture where one is chosen. */
   const onModel = (p) =>
     p.evaluate(async () => {
       const { FLAT, hasModel, modelOf } = await import(new URL("src/path/models.ts", window.location.href).href);
       const { LARGER } = await import(new URL("src/path/marks.ts", window.location.href).href);
-      const flat = "the flat map although there is a model";
+      const retired = [...document.querySelectorAll(".spot--model, .cut--model")].length || [...document.images].some((i) => /\/models\/[^/]+\.webp/.test(i.src)) ? ["a map is drawn from a retired 3D model"] : [];
       // Where a map is chosen stands Riot's own picture of it: the small copy beside the match data, else the one of valorant-api.com.
       const choices = [...document.querySelectorAll("a.map, div.map, th.board__map:has(.board__pic)")];
       if (choices.length) {
@@ -774,11 +809,8 @@ async (page) => {
           })
           .map((el) => `not Riot's picture of the map: ${el.textContent}`);
       }
-      const hair = [-0.02, 0, 0.02];
-      const checkFloor = (map, ground) => {
-        const stands = (e) => hair.some((dx) => hair.some((dy) => ground.isFloor({ x: parseFloat(e.style.left) + dx, y: parseFloat(e.style.top) * ground.tall + dy })));
-        return [...map.querySelectorAll(".mark, .spot__piece")].filter((e) => !stands(e)).map((e) => `${e.matches(".mark") ? "the player" : "a piece"} does not stand on floor that can be seen`);
-      };
+      const modelsLeft = ["ascent", "bind", "haven", "lotus", "pearl", "split", "sunset", "icebox", "breeze", "fracture", "abyss", "corrode"].filter((m) => hasModel(m) || modelOf(m));
+      if (modelsLeft.length) return [`hasModel or modelOf still answers for ${modelsLeft.join(", ")}`];
       // After-the-match habits: up to three maps in .whole, each drawn with LARGER * ground.k.
       const wholes = [...document.querySelectorAll(".whole")];
       if (wholes.length) {
@@ -786,37 +818,19 @@ async (page) => {
         for (const li of wholes) {
           const mapEl = li.querySelector(".spot__map");
           const pic = mapEl?.querySelector("img.spot__pic");
-          const fromSrc = pic?.getAttribute("src")?.match(/\/models\/([^/.]+)\.webp$/)?.[1] ?? null;
-          const fromHead = li.querySelector("h2")?.childNodes[0]?.textContent?.trim().toLowerCase() ?? "";
-          const name = fromSrc ?? fromHead;
-          const ground = modelOf(name);
-          if (ground) {
-            if (!li.querySelector(".spot--model .spot__map")) bad.push(`${flat}: ${name}`);
-            else bad.push(...checkFloor(mapEl, ground));
-          }
+          const name = li.querySelector("h2")?.childNodes[0]?.textContent?.trim().toLowerCase() ?? "";
+          if (pic && !pic.getAttribute("src")) bad.push(`no picture of the map: ${name}`);
           if (mapEl) {
-            const wantK = Math.round((ground ?? FLAT).k * LARGER * 1000) / 1000;
+            const wantK = Math.round(FLAT.k * LARGER * 1000) / 1000;
             const gotK = parseFloat(getComputedStyle(mapEl).getPropertyValue("--k"));
             if (!Number.isFinite(gotK) || Math.abs(gotK - wantK) > 0.002) bad.push(`wrong --k on ${name}: ${gotK} instead of ${wantK}`);
           }
         }
-        return bad;
+        return [...retired, ...bad];
       }
-      // After-the-match maps screen: one bare map (.spot--model .spot__map or .alone).
-      if (document.querySelector(".screen--after .split")) {
-        const pic = document.querySelector(".screen--after .spot__pic");
-        const fromSrc = pic?.getAttribute("src")?.match(/\/models\/([^/.]+)\.webp$/)?.[1] ?? null;
-        const alone = document.querySelector(".screen--after .alone img");
-        const fromAlt = alone?.getAttribute("alt")?.replace(/ from above$/i, "").trim().toLowerCase() ?? null;
-        const name = fromSrc ?? fromAlt;
-        if (name && hasModel(name) && !document.querySelector(".screen--after .spot--model .spot__map")) return [`${flat}: ${name}`];
-        return [];
-      }
-      const ground = modelOf(new URLSearchParams(window.location.search).get("map"));
-      if (!ground || document.querySelector(".five, .sheet, .clip, .near, .spot--dark")) return [];
-      const map = document.querySelector(".spot--model .spot__map");
-      if (!map) return [flat];
-      return checkFloor(map, ground);
+      // After-the-match maps screen: one bare map, flat (.alone on its dark board).
+      if (document.querySelector(".screen--after .split")) return retired;
+      return retired;
     });
   // Another screen of the same page, as Back or Forward would open it: one page load for many screens. Every screen has
   // a page title of its own, so a new one says that the screen has changed. False: the page was there already.
@@ -1057,12 +1071,15 @@ async (page) => {
 
   // ---- once each, at most 6 pages at once so the browser stays responsive
   const singles = [];
-  const once = (name, run) => singles.push(() => alone(name, run));
+  const once = (name, run) => {
+    if (DESKTOP_ONLY && /^390px/.test(name)) return;
+    singles.push(() => alone(name, run));
+  };
   const closeHabit = screens.find((s) => s.kind === "habit" && s.picture.close);
   const habitMapSelector = ".screen--habit :is(.near__map, .spot__map)";
   if (closeHabit) {
     const onSameMap = (a, b) => a !== b && b.kind === "habit" && a.at.split("&habit=")[0] === b.at.split("&habit=")[0];
-    const firstWithNext = screens.find((s) => s.kind === "habit" && s.picture.close?.own && screens.some((b) => onSameMap(s, b)));
+    const firstWithNext = screens.find((s) => s.kind === "habit" && s.picture.close && screens.some((b) => onSameMap(s, b)));
     if (firstWithNext) once("same map, next player", async (p) => {
       const next = screens.find((s) => onSameMap(firstWithNext, s));
       await p.goto(`${BASE}/path.html${firstWithNext.at}`);
@@ -1364,6 +1381,131 @@ async (page) => {
   const exSeries = exampleMatch.series ?? first;
   const exHabit = exampleMatch.firstHabit ?? film.of;
   const exMap = new URLSearchParams(exHabit).get("map");
+
+  // ---- the two looks: first visit follows the device, the switch, the choice kept after a reload, a second tab (both ways
+  // and after storage removal), blocked storage, hover contrast on round links, the player's link page, print always white.
+  let looksChecksRan = 0;
+  const looksCheck = (name, scheme, run) =>
+    singles.push(async () => {
+      looksChecksRan++;
+      const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await ctx.route(YOUTUBE, quiet);
+      await routeIndex(ctx);
+      const p = await ctx.newPage();
+      p.setDefaultTimeout(8000);
+      p.setDefaultNavigationTimeout(30000);
+      try {
+        await run(p, ctx);
+      } catch (e) {
+        bad(name, String(e.message ?? e).split("\n")[0]);
+      } finally {
+        await ctx.close();
+      }
+    });
+  const lookNow = (p) =>
+    p.evaluate(() => ({
+      look: document.documentElement.dataset.look,
+      scheme: document.documentElement.style.colorScheme,
+      theme: document.querySelector('meta[name="theme-color"]')?.content,
+      page: getComputedStyle(document.documentElement).backgroundColor,
+      pressed: document.querySelector(".look")?.getAttribute("aria-pressed"),
+      name: document.querySelector(".look")?.getAttribute("aria-label"),
+      stored: (() => { try { return localStorage.getItem("opponent-scout:look"); } catch { return "blocked"; } })(),
+    }));
+  const hoverRoundContrast = async (p, where) => {
+    if (!film.of) return;
+    await p.goto(`${BASE}/path.html${film.of}&show=why`);
+    await p.waitForSelector("main h1");
+    const link = p.locator(".rounds__all > a.rounds__yes").first();
+    if ((await link.count()) === 0) return;
+    await link.hover();
+    const got = await link.evaluate((el) => {
+      const parse = (v) => { const m = v.match(/rgba?\(([^)]+)\)/); if (!m) return null; const q = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: q[0], g: q[1], b: q[2] }; };
+      const lum = (c) => { const ch = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b); };
+      const cs = getComputedStyle(el);
+      const play = el.querySelector(".play");
+      const fg = parse(play ? getComputedStyle(play).borderLeftColor : cs.color);
+      const bg = parse(cs.backgroundColor);
+      if (!fg || !bg) return null;
+      const x = lum(fg), y = lum(bg);
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    });
+    if (got === null || got < 4.5) bad(where, `hovered round link contrast is ${got === null ? "unreadable" : got.toFixed(2)} (< 4.5)`);
+  };
+  for (const scheme of ["dark", "light"]) {
+    const device = scheme === "dark" ? "black" : "white";
+    const other = device === "black" ? "white" : "black";
+    looksCheck(`look follows a ${scheme} device, switch, reload, second tab`, scheme, async (p, ctx) => {
+      const where = `looks (${scheme} device)`;
+      await p.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { window.lookAtStart = document.documentElement.dataset.look; }));
+      await p.goto(`${BASE}/path.html?match=${exSeries}`);
+      await p.waitForSelector("main h1");
+      let now = await lookNow(p);
+      if (now.look !== device) bad(where, `first visit shows ${now.look} instead of the device's ${device}`);
+      if ((await p.evaluate(() => window.lookAtStart)) !== device) bad(where, "the look was not set before the page was drawn");
+      if (now.stored !== null) bad(where, `the look was stored (${now.stored}) before anything was pressed`);
+      if (now.name !== "Black mode" || now.pressed !== String(device === "black")) bad(where, `the switch says ${now.name} / pressed ${now.pressed}`);
+      if (now.scheme !== (device === "black" ? "dark" : "light")) bad(where, `color-scheme is ${now.scheme}`);
+      if (now.theme !== (device === "black" ? "#0e1116" : "#ffffff") || now.theme !== (await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--page").trim()))) bad(where, `theme-color ${now.theme} is not the page colour`);
+      await p.click(".look");
+      now = await lookNow(p);
+      if (now.look !== other || now.stored !== other || now.pressed !== String(other === "black")) bad(where, `after one press: ${JSON.stringify(now)}`);
+      await p.reload();
+      await p.waitForSelector("main h1");
+      now = await lookNow(p);
+      if (now.look !== other) bad(where, `the choice ${other} is gone after a reload (${now.look})`);
+      await p.goto(`${BASE}/path.html?match=${exSeries}&view=sheet`);
+      await p.waitForSelector("main h1");
+      if ((await lookNow(p)).look !== other) bad(where, "the choice is not kept on another screen of the same visit");
+      const two = await ctx.newPage();
+      await two.goto(`${BASE}/path.html?match=${exSeries}`);
+      await two.waitForSelector("main h1");
+      if ((await lookNow(two)).look !== other) bad(where, "a second tab does not open in the chosen look");
+      // First tab toggles locally, then second tab follows; then second tab toggles back and first tab must still follow.
+      await p.bringToFront();
+      await p.click(".look");
+      await two.bringToFront();
+      await two.waitForFunction((l) => document.documentElement.dataset.look === l, device, { timeout: 3000 }).catch(() => bad(where, "a second tab does not follow the switch"));
+      await two.click(".look");
+      await p.bringToFront();
+      await p.waitForFunction((l) => document.documentElement.dataset.look === l, other, { timeout: 3000 }).catch(() => bad(where, "first tab stayed stale after its own toggle when second tab switched"));
+      // Removing the stored key in another tab returns the first tab to the device look.
+      await two.bringToFront();
+      await two.evaluate(() => localStorage.removeItem("opponent-scout:look"));
+      await p.bringToFront();
+      await p.waitForFunction((l) => document.documentElement.dataset.look === l, device, { timeout: 3000 }).catch(() => bad(where, "first tab did not return to device look after storage removal"));
+      // Hover contrast on round clip link in the device look.
+      await hoverRoundContrast(p, where);
+      // Printing is always white, whichever look is on screen.
+      await p.goto(`${BASE}/path.html?match=${exSeries}`);
+      await p.waitForSelector("main h1");
+      await p.click(".look");
+      await p.emulateMedia({ media: "print" });
+      const printed = await p.evaluate(() => ({ page: getComputedStyle(document.documentElement).backgroundColor, ink: getComputedStyle(document.querySelector("main")).color, look: document.documentElement.dataset.look }));
+      await p.emulateMedia({ media: "screen" });
+      if (printed.page !== "rgb(255, 255, 255)" || printed.ink !== "rgb(17, 23, 28)") bad(where, `print is not white: ${JSON.stringify(printed)}`);
+      // A player's link page has no switch and follows the device, whatever was chosen.
+      await p.goto(`${BASE}/path.html#p=zzz`);
+      await p.waitForSelector("main");
+      await p.waitForTimeout(400);
+      const link = await lookNow(p);
+      if (link.look !== device || (await p.locator(".look").count()) !== 0) bad(where, `the link page shows ${link.look} with ${await p.locator(".look").count()} switches`);
+    });
+  }
+  looksCheck("look with storage that is blocked", "light", async (p) => {
+    await p.addInitScript(() => { Object.defineProperty(window, "localStorage", { get() { throw new DOMException("blocked", "SecurityError"); } }); });
+    const errs = [];
+    p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(`${BASE}/path.html?match=${exSeries}`);
+    await p.waitForSelector("main h1");
+    await p.click(".look");
+    if ((await lookNow(p)).look !== "black") bad("blocked storage", "the switch does nothing");
+    await p.click("a.bar__all");
+    await p.waitForSelector("main h1");
+    await p.waitForTimeout(300);
+    if ((await lookNow(p)).look !== "black") bad("blocked storage", "the choice does not hold for the visit");
+    if (errs.length) bad("blocked storage", `page errors: ${errs[0]}`);
+  });
 
   onceFresh("keyboard tell, back, example gone after reload", async (p) => {
     await p.goto(`${BASE}/path.html?match=${exSeries}&map=${exMap}`);
@@ -2032,9 +2174,10 @@ async (page) => {
 
   const singleQueue = [...singles];
   await Promise.all(
-    Array.from({ length: 6 }, async () => {
+    Array.from({ length: globalThis.PATH_SINGLES ?? 6 }, async () => {
       for (let run = singleQueue.shift(); run; run = singleQueue.shift()) await run();
     }),
   );
-  return { problems, skipped, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
+  if (looksChecksRan < 3) bad("looks checks", `expected 3 look checks to run, ran ${looksChecksRan}`);
+  return { problems, skipped, looksChecksRan, screens: screens.length, views: screens.length * SIZES.length, seconds: Math.round((Date.now() - started) / 1000) };
 };

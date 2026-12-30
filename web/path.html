@@ -4,6 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:," />
+    <script>
+      // Sets the look before the first paint, so there is no flash. Keep equal to look.ts (tests/pathLook.test.ts checks it).
+      (function () {
+        var d = document.documentElement, look = null;
+        try {
+          var s = window.localStorage.getItem("opponent-scout:look");
+          if (s === "white" || s === "black") look = s;
+        } catch (e) {}
+        // A player's own link page has no switch and follows the device.
+        if (/^#p=/.test(window.location.hash)) look = null;
+        if (!look) look = window.matchMedia("(prefers-color-scheme: dark)").matches ? "black" : "white";
+        d.dataset.look = look;
+        d.style.colorScheme = look === "black" ? "dark" : "light";
+        var m = document.createElement("meta");
+        m.name = "theme-color";
+        m.content = look === "black" ? "#0e1116" : "#ffffff";
+        document.head.appendChild(m);
+      })();
+    </script>
     <title>Opponent Scout</title>
   </head>
   <body>
