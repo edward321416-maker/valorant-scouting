@@ -54,12 +54,12 @@ export const signature = (reminders: readonly PlayerReminder[]) =>
 
 // ---------- packing ----------
 
-function toB64url(bytes: Uint8Array): string {
+export function toB64url(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function fromB64url(s: string): Uint8Array | null {
+export function fromB64url(s: string): Uint8Array | null {
   if (!/^[A-Za-z0-9_-]*$/.test(s)) return null;
   try {
     const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
@@ -69,7 +69,7 @@ function fromB64url(s: string): Uint8Array | null {
   }
 }
 
-async function pump(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array | null> {
+export async function pump(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array | null> {
   const reader = stream.getReader();
   const parts: Uint8Array[] = [];
   let n = 0;
@@ -206,14 +206,15 @@ export async function verifiedLink(p: LinkPayload): Promise<{ ok: true; hash: st
   return { ok: false, error: NOT_COPIED };
 }
 
-/** The coach page reloads on a # change only when a player link is involved, so typing elsewhere is never lost. */
+/** The coach page reloads on a # change only when a player or scrim link is involved, so typing elsewhere is never lost. */
 export function hashChangeNeedsReload(oldUrl: string, newUrl: string): boolean {
-  const isPlayer = (u: string) => {
+  const isLink = (u: string) => {
     try {
-      return new URL(u).hash.startsWith("#p=");
+      const h = new URL(u).hash;
+      return h.startsWith("#p=") || h.startsWith("#s=");
     } catch {
       return false;
     }
   };
-  return isPlayer(oldUrl) || isPlayer(newUrl);
+  return isLink(oldUrl) || isLink(newUrl);
 }

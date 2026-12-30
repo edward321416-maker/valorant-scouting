@@ -7,6 +7,7 @@ import { Crumb, Go, Steps, Title } from "../parts";
 import { hrefOf } from "../route";
 import { countMaps } from "./counts";
 import type { ScrimBook, ScrimMap } from "./model";
+import type { ScrimPlace } from "./route";
 import type { UndoScrim } from "./store";
 import { scrimListRows } from "./view";
 import { mapHeadline, mapSummaryLine, NO_WANTED_FIVE_LABEL, recordLabel, recordText } from "./words";
@@ -16,6 +17,8 @@ export function ScrimMapPage({
   map,
   book,
   example,
+  viewOnly = false,
+  linkTo = (place) => hrefOf({ scrims: place }),
   unavailableReason,
   unreadableNotice,
   banner,
@@ -29,13 +32,15 @@ export function ScrimMapPage({
   map: ScrimMap;
   book: ScrimBook;
   example: boolean;
+  viewOnly?: boolean;
+  linkTo?: (place: ScrimPlace) => string;
   unavailableReason: string | null;
   unreadableNotice: string | null;
   banner: ScrimBanner | null;
   showAll: boolean;
   onShowAll: () => void;
-  onStartOwn: () => void;
-  onUndo: (undo: UndoScrim) => void;
+  onStartOwn?: () => void;
+  onUndo?: (undo: UndoScrim) => void;
   assets: PrepAssets | null;
   entryId: string;
 }) {
@@ -45,13 +50,13 @@ export function ScrimMapPage({
   const title = mapName(map);
 
   return (
-    <Frame title={`${title} · Our scrims · Opponent Scout`} kind="scrims" entry={entryId}>
-      <Crumb items={[["Our scrims", hrefOf({ scrims: { view: "maps" } })], [title, null]]} />
+    <Frame title={`${title} · Our scrims · Opponent Scout`} kind="scrims" entry={entryId} viewOnly={viewOnly}>
+      <Crumb items={[["Our scrims", linkTo({ view: "maps" })], [title, null]]} />
       <Title>{mapHeadline(row)}</Title>
       {summary ? <p className="lead">{summary}</p> : null}
 
-      {example ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
-      <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} />
+      {!viewOnly && example && onStartOwn ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
 
       <div className="scrim-map-layout">
         <aside className="scrim-side" aria-label={`The five we want on ${title}`}>
@@ -61,8 +66,8 @@ export function ScrimMapPage({
           <div className="scrim-side__rule" />
           <div className="scrim-side__head">
             <h2>The five we want</h2>
-            {!example ? (
-              <Go className="link" href={hrefOf({ scrims: { view: "five", map } })}>
+            {!example && !viewOnly ? (
+              <Go className="link" href={linkTo({ view: "five", map })}>
                 {row.wanted ? "Change" : "Choose"}
               </Go>
             ) : null}
@@ -100,7 +105,7 @@ export function ScrimMapPage({
         <section className="scrim-card scrim-map-list" aria-label={`Scrims on ${title}`}>
           <h2 className="scrim-card__title">Scrims on {title}</h2>
           {rows.length > 0 ? (
-            <ScrimListTable rows={rows} showMap={false} editable={!example} showAll={showAll} onShowAll={onShowAll} assets={assets} />
+            <ScrimListTable rows={rows} showMap={false} editable={!example && !viewOnly} showAll={showAll} onShowAll={onShowAll} linkTo={linkTo} assets={assets} />
           ) : (
             <p className="quiet">No scrims on {title} yet.</p>
           )}
@@ -108,8 +113,8 @@ export function ScrimMapPage({
       </div>
 
       <Steps
-        back={["All scrim maps", hrefOf({ scrims: { view: "maps" } })]}
-        next={["Add a scrim", hrefOf({ scrims: { view: "add", map } })]}
+        back={["All scrim maps", linkTo({ view: "maps" })]}
+        next={viewOnly ? null : ["Add a scrim", linkTo({ view: "add", map })]}
       />
     </Frame>
   );

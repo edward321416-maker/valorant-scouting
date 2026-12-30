@@ -737,6 +737,11 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 
 .scrim-notice, .scrim-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45em 0.75em; padding: 0.48em 0.9em; border-radius: 0.4em; background: var(--card); color: var(--ink); border-left: 0.25em solid var(--here); font-size: 0.94em; }
 .scrim-banner--error { background: var(--them-tint); border-left-color: var(--them); }
+.bar__view { color: var(--soft); }
+.scrim-banner__extra { flex-basis: 100%; color: var(--soft); }
+.scrim-copy-box { flex-direction: column; align-items: stretch; gap: 0.45em; }
+.scrim-copy-box label { display: flex; flex-direction: column; gap: 0.4em; font-weight: 600; }
+.scrim-copy-box input { display: block; width: 100%; font: inherit; font-weight: 400; color: inherit; background: var(--light); border: 1px solid var(--hair); border-radius: 0.35em; padding: 0.45em 0.65em; }
 
 .scrim-card { background: var(--card); border-radius: 0.55em; padding: 0.5em 1.2em; border: 1px solid var(--hair); }
 .scrim-card__title { font-size: 1.12em; font-weight: 700; margin-bottom: 0.3em; }

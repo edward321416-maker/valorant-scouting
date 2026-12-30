@@ -52,7 +52,7 @@ export interface WantedChoice {
 export type WantedChoices = Readonly<Partial<Record<ScrimMap, WantedChoice>>>;
 
 export const EXAMPLE_ID_PREFIX = "example-";
-const REGULATION_ROUNDS = 24;
+export const REGULATION_ROUNDS = 24;
 const MAX_ROUNDS = 99;
 const agentKeys = new Set<string>(SCRIM_AGENTS.map((agent) => agent.key));
 
@@ -105,7 +105,7 @@ function readRounds(value: unknown, field: "attack" | "defense", ours: number, t
   return valid({ won: value.won, lost: value.lost });
 }
 
-function checkInput(value: unknown): Checked<ScrimInput, Field> {
+export function checkInput(value: unknown): Checked<ScrimInput, Field> {
   if (!isObj(value)) return invalid("scrim", "Enter a scrim.");
   const { date, opponent, map, ours, theirs } = value;
   if (!isDay(date)) return invalid("date", "Enter a valid date from 2020 to 2099.");

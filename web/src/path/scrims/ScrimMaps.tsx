@@ -8,10 +8,11 @@ import { Crumb, Go, Title } from "../parts";
 import { hrefOf } from "../route";
 import { countMaps, type MapLevel } from "./counts";
 import { SCRIM_MAPS, type ScrimBook } from "./model";
+import { canCopyScrimLink, type ScrimPlace } from "./route";
 import type { UndoScrim } from "./store";
 import { partitionMaps } from "./view";
 import {
-  allMapsHeadline, exampleCountLine, NO_WANTED_FIVE_LABEL, recordedLine, recordLabel, recordText,
+  allMapsHeadline, exampleCountLine, NO_WANTED_FIVE_LABEL, recordedLine, recordLabel, recordText, sentLine,
 } from "./words";
 import { AgentFace, BannerBar, ExampleNotice, type ScrimBanner } from "./ScrimParts";
 
@@ -25,6 +26,10 @@ const RATE_CLS: Record<MapLevel, string> = {
 export function ScrimMaps({
   book,
   example,
+  viewOnly = false,
+  sentAt = null,
+  linkTo = (place) => hrefOf({ scrims: place }),
+  linkCopied = false,
   unavailableReason,
   unreadableNotice,
   banner,
@@ -32,32 +37,39 @@ export function ScrimMaps({
   onUndo,
   onExport,
   onImportText,
+  onCopyLink,
   assets,
   entryId,
 }: {
   book: ScrimBook;
   example: boolean;
+  viewOnly?: boolean;
+  sentAt?: string | null;
+  linkTo?: (place: ScrimPlace) => string;
+  linkCopied?: boolean;
   unavailableReason: string | null;
   unreadableNotice: string | null;
   banner: ScrimBanner | null;
-  onStartOwn: () => void;
-  onUndo: (undo: UndoScrim) => void;
-  onExport: () => void;
-  onImportText: (text: string) => void;
+  onStartOwn?: () => void;
+  onUndo?: (undo: UndoScrim) => void;
+  onExport?: () => void;
+  onImportText?: (text: string) => void;
+  onCopyLink?: () => void;
   assets: PrepAssets | null;
   entryId: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const rows = countMaps(book);
   const { lines, empty } = partitionMaps(rows);
-  const headline = allMapsHeadline(rows);
+  const headline = allMapsHeadline(rows, viewOnly);
   const nothingWritten = !example && lines.length === 0;
   const hasWinRate = lines.some((row) => row.winRate !== null);
+  const showCopyButton = canCopyScrimLink({ example, viewOnly, hasContent: !nothingWritten }) && Boolean(onCopyLink);
 
   const onFileChosen = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!file || !onImportText) return;
     try {
       const text = await file.text();
       onImportText(text);
@@ -67,32 +79,44 @@ export function ScrimMaps({
   };
 
   return (
-    <Frame title="Our scrims · Opponent Scout" kind="scrims" entry={entryId}>
+    <Frame title="Our scrims · Opponent Scout" kind="scrims" entry={entryId} viewOnly={viewOnly}>
       <Crumb items={[["Our scrims", null]]} />
       <div className="scrim-head">
         <div className="scrim-head__main">
           <Title>{headline}</Title>
-          {!nothingWritten ? (
+          {viewOnly && sentAt ? (
+            <p className="lead">{sentLine(sentAt, book.scrims.length)}</p>
+          ) : !nothingWritten ? (
             <p className="lead">{example ? exampleCountLine(book.scrims.length) : recordedLine(book.scrims.length)}</p>
           ) : null}
         </div>
-        <div className="scrim-head__actions">
-          <Go className="btn" href={hrefOf({ scrims: { view: "add", map: null } })}>
-            Add a scrim
-          </Go>
-        </div>
+        {!viewOnly ? (
+          <div className="scrim-head__actions">
+            {showCopyButton ? (
+              <button type="button" className="btn btn--light" onClick={onCopyLink}>
+                {linkCopied ? "Link copied" : "Copy view-only link"}
+              </button>
+            ) : null}
+            <Go className="btn" href={linkTo({ view: "add", map: null })}>
+              Add a scrim
+            </Go>
+          </div>
+        ) : null}
       </div>
 
-      {example ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
-      <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} />
-      <input ref={fileRef} type="file" accept=".json,application/json" className="sr" tabIndex={-1} onChange={onFileChosen} aria-label="Choose a scrim backup file" />
+      {!viewOnly && example && onStartOwn ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
+      {!viewOnly ? (
+        <input ref={fileRef} type="file" accept=".json,application/json" className="sr" tabIndex={-1} onChange={onFileChosen} aria-label="Choose a scrim backup file" />
+      ) : null}
 
       {nothingWritten ? (
+        viewOnly ? null : (
         <section className="scrim-empty-start" aria-label="Choose the five we want on a map first">
           <p className="quiet">Or choose the five we want on a map first:</p>
           <div className="scrim-empty-grid">
             {SCRIM_MAPS.map((map) => (
-              <Go key={map} className="scrim-map-btn" href={hrefOf({ scrims: { view: "five", map } })}>
+              <Go key={map} className="scrim-map-btn" href={linkTo({ view: "five", map })}>
                 <span className="scrim-map-btn__pic">
                   <MapThumb map={map} kind="board" assets={assets} local={false} />
                 </span>
@@ -106,6 +130,7 @@ export function ScrimMaps({
             </button>
           </div>
         </section>
+        )
       ) : (
         <>
           <section className="scrim-card" aria-label="Scrims by map">
@@ -123,7 +148,7 @@ export function ScrimMaps({
                 {lines.map((row) => (
                   <tr key={row.map}>
                     <th scope="row" className="scrim-maps__map">
-                      <Go className="scrim-map-link" href={hrefOf({ scrims: { view: "map", map: row.map } })}>
+                      <Go className="scrim-map-link" href={linkTo({ view: "map", map: row.map })}>
                         <span className="scrim-map-thumb">
                           <MapThumb map={row.map} kind="board" assets={assets} local={false} />
                         </span>
@@ -202,7 +227,7 @@ export function ScrimMaps({
               {empty.map((map, idx) => (
                 <Fragment key={map}>
                   {idx > 0 ? ", " : null}
-                  <Go className="link" href={hrefOf({ scrims: { view: "map", map } })}>
+                  <Go className="link" href={linkTo({ view: "map", map })}>
                     {mapName(map)}
                   </Go>
                 </Fragment>
@@ -221,18 +246,20 @@ export function ScrimMaps({
             ) : <span />}
             <div className="scrim-foot__links">
               {book.scrims.length > 0 ? (
-                <Go className="link" href={hrefOf({ scrims: { view: "all" } })}>
+                <Go className="link" href={linkTo({ view: "all" })}>
                   All scrims by date
                 </Go>
               ) : null}
-              {!example ? (
+              {!viewOnly && !example && onExport ? (
                 <button type="button" className="link" onClick={onExport}>
                   Save a copy to a file
                 </button>
               ) : null}
-              <button type="button" className="link" onClick={() => fileRef.current?.click()}>
-                Load a file
-              </button>
+              {!viewOnly ? (
+                <button type="button" className="link" onClick={() => fileRef.current?.click()}>
+                  Load a file
+                </button>
+              ) : null}
             </div>
           </div>
         </>

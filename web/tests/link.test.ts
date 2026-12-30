@@ -225,11 +225,14 @@ test("a stored copy signature is never shorter than what a valid link can carry"
   assert.ok(false, "no size opened");
 });
 
-test("only a change to or from a player link reloads the page", () => {
+test("only a change to or from a player or scrim link reloads the page", () => {
   const at = (h: string) => `http://localhost:5174/prep.html?map=lotus${h}`;
   assert.equal(hashChangeNeedsReload(at(""), at("#p=1.abc")), true);
   assert.equal(hashChangeNeedsReload(at("#p=1.abc"), at("")), true);
   assert.equal(hashChangeNeedsReload(at("#p=1.abc"), at("#p=1.def")), true);
+  assert.equal(hashChangeNeedsReload(at(""), at("#s=1.abc")), true);
+  assert.equal(hashChangeNeedsReload(at("#s=1.abc"), at("")), true);
+  assert.equal(hashChangeNeedsReload(at("#s=1.abc"), at("#s=1.def")), true);
   assert.equal(hashChangeNeedsReload(at(""), at("#notes")), false);
   assert.equal(hashChangeNeedsReload(at("#a"), at("#b")), false);
   assert.equal(hashChangeNeedsReload("not a url", at("#x")), false);

@@ -55,6 +55,12 @@ export const recordedLine = (n: number): string => `${scrimCount(n)} recorded in
 /** "46 example scrims". */
 export const exampleCountLine = (n: number): string => `${n} example ${n === 1 ? "scrim" : "scrims"}`;
 
+/** "Sent Dec 29, 2026 · 46 scrims" on the receiver's view-only screens. */
+export const sentLine = (made: string, n: number): string => `Sent ${formatFormDate(made)} · ${scrimCount(n)}`;
+
+export const LINK_COPIED_BANNER = "Link copied. Anyone with the link can see these scrims. After new scrims, send a new link.";
+export const COPY_BLOCKED_LABEL = "The browser blocked copying. Copy this link:";
+
 /** "The five we want on Haven". */
 export const wantedFiveHeading = (map: ScrimMap): string => `The five we want on ${mapName(map)}`;
 
@@ -110,8 +116,8 @@ export function deletedLine(scrim: { readonly date: string; readonly opponent: s
 }
 
 /** Top sentence on the all-maps screen, using `countMaps` order and maps with 3+ scrims. */
-export function allMapsHeadline(rows: readonly MapCount[]): string {
-  if (rows.every((row) => row.games === 0)) return "Write down your first scrim.";
+export function allMapsHeadline(rows: readonly MapCount[], viewOnly = false): string {
+  if (rows.every((row) => row.games === 0)) return viewOnly ? "No scrims yet." : "Write down your first scrim.";
   const qualified = rows.filter((row) => row.games >= MAP_LEVEL_LIMITS.minGames && row.winRate !== null);
   if (qualified.length === 0) return "Too few scrims to say yet.";
 

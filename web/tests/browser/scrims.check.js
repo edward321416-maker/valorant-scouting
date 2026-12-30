@@ -24,6 +24,28 @@ async (page) => {
     }
   };
 
+  const poll = async (p, predicate, arg, step) => {
+    // Evaluate from Node so background tabs do not need animation frames or timers.
+    const deadline = Date.now() + 10_000;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(step)), 10_000);
+    });
+    try {
+      do {
+        const ready = await Promise.race([timeout, p.evaluate(predicate, arg).catch((e) => {
+          if (!/Execution context was destroyed|Cannot find context/.test(e.message)) throw e;
+          return false;
+        })]);
+        if (ready) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      } while (Date.now() < deadline);
+      throw new Error(step);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const waitImages = async (p, fullPage = false) => {
     await p.evaluate(async (all) => {
       await document.fonts.ready;
@@ -189,7 +211,11 @@ async (page) => {
     p.on("request", (req) => { if (p.url().includes("scrims=") && req.url().includes("/prep-data/")) prepReqs.push(req.url()); });
 
     const runCase = async (name, fn) => {
-      try { await fn(); } catch (e) { bad(`${look}/${name}`, e.message.split("\n")[0]); }
+      try { await fn(); } catch (e) {
+        // The first line says what timed out, the last one what Playwright was waiting for.
+        const lines = e.message.split("\n").map((l) => l.replace(/\u001b\[\d+m/g, "").trim()).filter(Boolean);
+        bad(`${look}/${name}`, lines.length > 1 ? `${lines[0]} (last: ${lines.at(-1)})` : lines[0]);
+      }
     };
 
     try {
@@ -489,7 +515,8 @@ async (page) => {
         await p.getByLabel("Our rounds").fill("10");
         await p.getByLabel("Their rounds").fill("13");
         const saveBtn = p.getByRole("button", { name: "Save", exact: true });
-        await Promise.all([saveBtn.click(), saveBtn.click()]);
+        // Both clicks before the page can react. Two separate clicks race: the second one waits for a button that is gone.
+        await saveBtn.evaluate((b) => { b.click(); b.click(); });
         await waitStep(() => p.waitForSelector(".scrim-list"), "Double-clicked Save did not return to Haven list");
         const havenRows = await p.locator(".scrim-list tbody tr").count();
         if (havenRows !== 4) bad(`${look}/N5-double-save`, `double click on Save stored wrong count: expected 4 rows on Haven, got ${havenRows}`);
@@ -599,8 +626,8 @@ async (page) => {
           await tabB.getByLabel("Their rounds").fill("11");
           await tabB.getByRole("button", { name: "Save", exact: true }).click();
           await waitStep(() => tabB.waitForSelector(".scrim-banner"), "tab B Save did not finish");
-          await waitStep(
-            () => p.waitForFunction(() => document.querySelectorAll(".scrim-list tbody tr").length === 2, null, { timeout: 3000 }),
+          await p.bringToFront();
+          await poll(p, () => document.querySelectorAll(".scrim-list tbody tr").length === 2, null,
             "tab A's list did not show the scrim tab B saved",
           );
         } finally {
@@ -630,9 +657,10 @@ async (page) => {
           await tabB.getByRole("button", { name: "Save", exact: true }).click();
           await waitStep(() => tabB.waitForSelector(".scrim-banner"), "tab B first edit did not save");
 
+          await p.bringToFront();
           await p.fill("#scrim-opponent", "Tab A Draft");
           await p.getByRole("button", { name: "Save", exact: true }).click();
-          await waitStep(() => p.waitForSelector(".scrim-conflict"), "tab A did not show conflict after tab B edited the scrim");
+          await poll(p, () => Boolean(document.querySelector(".scrim-conflict")), null, "tab A did not show conflict after tab B edited the scrim");
           const h1 = await p.locator(".scrim-conflict strong").textContent();
           const c1 = await p.locator(".scrim-conflict").textContent();
           if (h1?.trim() !== "This scrim was changed in another tab.") bad(`${look}/conflict-first`, `wrong first conflict headline: "${h1}"`);
@@ -648,15 +676,16 @@ async (page) => {
           }
 
           // Tab B changes it a second time -> "Save mine" must show "once more".
+          await tabB.bringToFront();
           await tabB.goto(`${base}?scrims=edit&id=t-chg-1`, { waitUntil: "domcontentloaded" });
           await waitStep(() => tabB.waitForSelector("#scrim-opponent"), "tab B edit form did not reopen for second edit");
           await tabB.fill("#scrim-opponent", "Tab B Second");
           await tabB.getByRole("button", { name: "Save", exact: true }).click();
           await waitStep(() => tabB.waitForSelector(".scrim-banner"), "tab B second edit did not save");
 
+          await p.bringToFront();
           await p.getByRole("button", { name: "Save mine" }).click();
-          await waitStep(
-            () => p.waitForFunction(() => document.querySelector(".scrim-conflict strong")?.textContent?.includes("once more"), null, { timeout: 3000 }),
+          await poll(p, () => document.querySelector(".scrim-conflict strong")?.textContent?.includes("once more"), null,
             "Save mine did not show 'changed once more' after tab B's second edit",
           );
           await inspect(p, `conflict-again-${look}-1440`, { shotName: `conflict-again-${look}-1440` });
@@ -683,6 +712,7 @@ async (page) => {
           if (!delTxt?.includes("Deleted:") || !delTxt?.includes("vs Delete Cats")) bad(`${look}/D10`, `unexpected delete banner: "${delTxt}"`);
 
           // M2: tab A edit form must stay open with draft intact
+          await p.bringToFront();
           await p.waitForTimeout(200);
           if (!p.url().includes("scrims=edit")) {
             throw new Error("tab A's edit form closed when tab B deleted the scrim");
@@ -691,16 +721,17 @@ async (page) => {
             throw new Error("tab A's edit form lost the typed draft when tab B deleted the scrim");
           }
           await p.getByRole("button", { name: "Save", exact: true }).click();
-          await waitStep(() => p.waitForSelector(".scrim-conflict"), "tab A did not show deleted-elsewhere conflict");
+          await poll(p, () => Boolean(document.querySelector(".scrim-conflict")), null, "tab A did not show deleted-elsewhere conflict");
 
           // D5: tab B clicks Undo -> focus moves to H1
+          await tabB.bringToFront();
           await tabB.getByRole("button", { name: "Undo" }).click();
           await waitStep(() => tabB.waitForFunction(() => document.activeElement?.tagName === "H1", null, { timeout: 3000 }), "focus did not move to H1 after Undo");
 
           // N3: tab A clicks "Save it again" -> must switch to changed conflict without duplicating
+          await p.bringToFront();
           await p.getByRole("button", { name: "Save it again" }).click();
-          await waitStep(
-            () => p.waitForFunction(() => document.querySelector(".scrim-conflict")?.textContent?.includes("What is saved now:"), null, { timeout: 3000 }),
+          await poll(p, () => document.querySelector(".scrim-conflict")?.textContent?.includes("What is saved now:"), null,
             "Save it again did not switch to changed conflict after tab B undid the delete",
           );
         } finally {
@@ -725,9 +756,10 @@ async (page) => {
           await tabB.getByRole("button", { name: "Save", exact: true }).click();
           await waitStep(() => tabB.waitForSelector(".scrim-banner"), "tab B wanted five save did not finish");
 
+          await p.bringToFront();
           await p.getByRole("button", { name: "Jett", exact: true }).click();
           await p.getByRole("button", { name: "Save", exact: true }).click();
-          await waitStep(() => p.waitForSelector(".scrim-conflict"), "tab A picker did not show conflict after tab B changed the five");
+          await poll(p, () => Boolean(document.querySelector(".scrim-conflict")), null, "tab A picker did not show conflict after tab B changed the five");
           const h1 = await p.locator(".scrim-conflict strong").textContent();
           const cf = await p.locator(".scrim-conflict").textContent();
           if (h1?.trim() !== "The five we want on Lotus was changed in another tab.") bad(`${look}/D2-five-conflict`, `wrong five conflict headline: "${h1}"`);
@@ -769,9 +801,9 @@ async (page) => {
             }));
             localStorage.removeItem("c9path.our-scrims:deleted:t-undo-1");
           });
+          await p.bringToFront();
           await p.getByRole("button", { name: "Undo" }).click();
-          await waitStep(
-            () => p.waitForFunction(() => document.querySelector(".scrim-banner")?.textContent?.includes("It is back already."), null, { timeout: 3000 }),
+          await poll(p, () => document.querySelector(".scrim-banner")?.textContent?.includes("It is back already."), null,
             "Undo did not say 'It is back already.' after another tab brought the scrim back",
           );
         } finally {

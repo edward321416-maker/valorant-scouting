@@ -1,18 +1,25 @@
 // Shared UI building blocks for the Our scrims screens.
+import { useEffect, useRef } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { agentName } from "../names";
 import { Go } from "../parts";
 import { hrefOf } from "../route";
 import type { ScrimAgent } from "./model";
+import type { ScrimPlace } from "./route";
 import type { UndoScrim } from "./store";
 import type { ScrimOutcome, ScrimRow } from "./view";
 import { DIFFERENT_FIVE_LABEL } from "./words";
 
-export interface ScrimBanner {
-  readonly kind: "saved" | "gone" | "deleted" | "error";
+interface BannerText {
   readonly text: string;
-  readonly undo?: UndoScrim;
+  readonly extra?: string | null;
 }
+
+export type ScrimBanner = BannerText & (
+  | { readonly kind: "saved" | "copied" | "gone" | "error" }
+  | { readonly kind: "deleted"; readonly undo: UndoScrim }
+  | { readonly kind: "copy-blocked"; readonly url: string }
+);
 
 const OUTCOME_LETTER: Record<ScrimOutcome, string> = { win: "W", loss: "L", draw: "D" };
 const OUTCOME_LABEL: Record<ScrimOutcome, string> = { win: "Won", loss: "Lost", draw: "Draw" };
@@ -85,17 +92,35 @@ export function BannerBar({
           <span>{unreadableNotice}</span>
         </div>
       ) : null}
-      {banner ? (
+      {banner?.kind === "copy-blocked" ? <CopyFallbackBar banner={banner} /> : banner ? (
         <div className={cls}>
           <span>{banner.text}</span>
-          {banner.undo && onUndo ? (
-            <button type="button" className="link" onClick={() => onUndo(banner.undo!)}>
+          {banner.kind === "deleted" && onUndo ? (
+            <button type="button" className="link" onClick={() => onUndo(banner.undo)}>
               Undo
             </button>
           ) : null}
+          {banner.extra ? <p className="scrim-banner__extra">{banner.extra}</p> : null}
         </div>
       ) : null}
     </>
+  );
+}
+
+function CopyFallbackBar({ banner }: { banner: Extract<ScrimBanner, { kind: "copy-blocked" }> }) {
+  const fieldRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    fieldRef.current?.focus();
+    fieldRef.current?.select();
+  }, [banner]);
+  return (
+    <div className="scrim-banner scrim-copy-box">
+      <label>
+        <span>{banner.text}</span>
+        <input ref={fieldRef} readOnly value={banner.url} onFocus={(e) => e.currentTarget.select()} />
+      </label>
+      {banner.extra ? <p className="scrim-banner__extra">{banner.extra}</p> : null}
+    </div>
   );
 }
 
@@ -107,6 +132,7 @@ export function ScrimListTable({
   editable,
   showAll,
   onShowAll,
+  linkTo = (place) => hrefOf({ scrims: place }),
   assets,
 }: {
   rows: readonly ScrimRow[];
@@ -114,6 +140,7 @@ export function ScrimListTable({
   editable: boolean;
   showAll: boolean;
   onShowAll: () => void;
+  linkTo?: (place: ScrimPlace) => string;
   assets: PrepAssets | null;
 }) {
   const visible = showAll || rows.length <= PAGE_LIMIT ? rows : rows.slice(0, PAGE_LIMIT);
@@ -146,7 +173,7 @@ export function ScrimListTable({
                 <td className="scrim-list__opp">{row.scrim.opponent}</td>
                 {showMap ? (
                   <td className="scrim-list__map">
-                    <Go className="link" href={hrefOf({ scrims: { view: "map", map: row.scrim.map } })}>
+                    <Go className="link" href={linkTo({ view: "map", map: row.scrim.map })}>
                       {row.mapName}
                     </Go>
                   </td>
