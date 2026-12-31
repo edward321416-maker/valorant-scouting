@@ -3,13 +3,13 @@ import type { PrepAssets } from "../prep/assets";
 import { leaveFor, navigate } from "../prep/nav";
 import { blankNotes, emptyFive, noteKey, editNotes, type Notes, type Plan, type Book, type Slots, type Simulation } from "./coachPlan";
 import { removeExamples } from "./coachPractice";
-import { AgentPicker, FacesRow } from "./CoachAgents";
+import { AgentPicker, FacesRow, Portrait } from "./CoachAgents";
 import { roleOrder } from "./coachPicker";
 import { PracticeCard } from "./PracticeCard";
 import { Go, Title } from "./parts";
 import { agentName, mapName } from "./names";
 import { hrefOf } from "./route";
-import { Landscape, SetStrip, Turns } from "./CoachCards";
+import { Landscape, SetStrip } from "./CoachCards";
 import type { ScreenRecord } from "./screenRecord";
 
 interface Props {
@@ -97,37 +97,45 @@ export function CoachPrep({ plan, view, record, pending, assets, opponent, chang
     </div>
     <div className="cc-calls">{(["attack", "defense"] as const).map((key) =>
       <label key={key}>{mapName(key)} call
-        <input maxLength={42} value={notes[key]} placeholder="Add a key call (42 characters)" onChange={(e) => patch({ [key]: e.target.value })} />
+        <input data-call={key} maxLength={42} value={notes[key]} placeholder="Add a key call (42 characters)" onChange={(e) => patch({ [key]: e.target.value })} />
       </label>)}</div>
   </>;
 }
 
-function names(f: Slots) {
-  const filled = f.flatMap((a) => a ? [agentName(a)] : []);
-  if (!filled.length) return "No agents selected";
-  return filled.join(" · ") + (filled.length < 5 ? " (" + filled.length + "/5)" : "");
-}
-export function CoachBrief({ plan, view, record, pending, assets, opponent, label, back }: Props & { label: string; back: string }) {
+export function CoachBrief({ plan, view, record, pending, assets, opponent, us, label, back, change }: Props & {
+  label: string; us: string; back: string; change: (plan: Plan) => void;
+}) {
+  function add(set: number, key: string) {
+    change({ ...plan, set });
+    navigate(back);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-call="${key}"]`)?.focus());
+  }
   return <>
     <div className="cc-heading" tabIndex={-1} data-retry-target="line">
       <Title>{label} · vs {opponent}</Title><span>Our starting sides</span>
       <Go className="link" href={back}>Back to set prep</Go>
     </div>
-    <Turns view={view} />
-    <div className="cc-brief">
-      {view.sets.map((s, i) => {
-        const map = s.map!, n = plan.notes[noteKey(i, map)] ?? blankNotes();
-        const rival = lineup(record, map, n, pending);
+    <div className="brief" data-sets={view.sets.length}>
+      {view.sets.map((set, index) => {
+        const map = set.map!, notes = plan.notes[noteKey(index, map)] ?? blankNotes();
+        const rival = lineup(record, map, notes, pending);
         return <article key={map}>
           <Landscape map={map} assets={assets} />
-          <div>
-            <span>Set {i + 1} · {!s.picker ? "Decider" : s.picker === "us" ? "Our pick" : "Their pick"}</span>
-            <div className="cc-row"><h2>{mapName(map)}</h2><strong>{s.ours} first</strong></div>
-            <p>Opponent · {rival.label}<b>{names(rival.slots)}</b></p>
-            <p>Our five · {n.tier}<b>{names(n[n.tier])}</b></p>
-            <p>Attack call<b>{n.attack.trim() || "No call yet"}</b></p>
-            <p>Defense call<b>{n.defense.trim() || "No call yet"}</b></p>
+          <div className="setname">
+            <span>Set {set.number} · {!set.picker ? "Decider" : set.picker === "us" ? "Our pick" : "Their pick"}</span>
+            <h2>{mapName(map)}</h2><strong>We start {set.ours}</strong>
           </div>
+          {[notes[notes.tier], rival.slots].map((slots, i) => <div key={i}>
+            <b className={i ? "rival" : "ours"}>{i ? opponent : us}</b>
+            {!i && notes.example?.[notes.tier] && <strong className="cc-example">Example</strong>}
+            <div className="mini">{slots.map((agent, j) =>
+              agent ? <Portrait key={j} agent={agent} assets={assets} /> : <span key={j} aria-hidden="true">—</span>)}</div>
+            <span>{slots.some(Boolean) ? slots.map(a => a ? agentName(a) : "—").join(" · ") : i ? rival.label : "No agents selected"}</span>
+          </div>)}
+          {(["attack", "defense"] as const).map(key => <div key={key}>
+            <b>{mapName(key)}</b>
+            <p>{notes[key].trim() || <button className="cc-quiet" onClick={() => add(index, key)}>+ Add {key} call</button>}</p>
+          </div>)}
         </article>;
       })}
     </div>

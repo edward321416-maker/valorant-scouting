@@ -75,3 +75,25 @@
     & .picker button[aria-pressed="true"] { background: var(--cc-green); color: var(--page) }
   }
 }
+
+@media (min-width: 1001px) {
+  .cc[data-page="brief"] {
+    & .cc-heading { min-height: 3.6em }
+    & .brief { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+    & .brief[data-sets="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+    & .brief article { display: grid; grid-row: span 6; grid-template-rows: subgrid; row-gap: 0; border: 1px solid var(--cc-border); border-radius: 9px; overflow-wrap: anywhere }
+    & .brief article > div { margin: 0 12px; padding: 7px 0; border-bottom: 1px solid var(--cc-border); font-size: 14px; min-height: 73px }
+    & .brief article > div:last-child { border: none }
+    & .brief .setname { display: grid; grid-template-columns: 1fr auto; align-items: center; min-height: 61px }
+    & .setname span { grid-column: 1/-1; color: var(--soft) }
+    & .setname h2 { letter-spacing: -.04em; font-size: 22px }
+    & .setname strong { font-size: 13px }
+    & .brief .mini { margin: 4px 0; height: 36px }
+    & .brief .mini > span { width: 36px; justify-content: center }
+    & .brief p { font-size: 15px; line-height: 1.25; white-space: pre-wrap }
+    & .brief .cc-quiet { padding: 0 }
+    & .ours { color: var(--cc-green) }
+    & .rival { color: var(--cc-rival) }
+    & .cc-example { margin-left: .6em; background: var(--ink); color: var(--page); padding: 0 5px; font-size: 13px; border-radius: 3px }
+  }
+}

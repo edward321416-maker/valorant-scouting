@@ -194,7 +194,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
       {step === "prep" && <CoachPrep key={book.active + revision} plan={plan} view={view} record={record} pending={pending} assets={assets}
         opponent={them} change={change} brief={link("brief")} series={entry.series} slot={slot} book={book} save={save} />}
       {step === "brief" && <CoachBrief plan={plan} view={view} record={record} pending={pending} assets={assets}
-        opponent={them} label={label} back={link("prep")} />}
+        opponent={them} us={us} change={change} label={label} back={link("prep")} />}
       {(scouting || inVeto) && <Cards prep={prep} record={record} pending={pending} assets={assets} selected={inVeto ? selected : null}
         view={inVeto ? view : null} open={panel} select={select} href={(m) => link(inVeto ? "veto" : undefined, m)} />}
       {panel && <section className="vpanel" key={panel} id="vpanel" data-scroll="" aria-label={them + " on " + mapName(panel)}>
