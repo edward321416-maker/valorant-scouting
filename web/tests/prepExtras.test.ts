@@ -1,4 +1,7 @@
-import { applyPractice, practiceLineup } from "../src/path/coachPractice.ts";
+import { pickAgent, roleOrder } from "../src/path/coachPicker.ts";
+import { hrefOf, readPlace } from "../src/path/route.ts";
+import { emptyFive, blankNotes } from "../src/path/coachPlan.ts";
+import { applyPractice, practiceLineup, practiceOptions, removeExamples } from "../src/path/coachPractice.ts";
 import { wantedLineup } from "../src/path/scrims/counts.ts";
 import { EXAMPLE_SCRIMS } from "../src/path/scrims/example.ts";
 import { SCRIM_MAPS } from "../src/path/scrims/model.ts";
@@ -191,4 +194,56 @@ test("both literal v1 Bo3 plans restore all set fives, calls and selection throu
   tab.save({ ...tab.snapshot().book, B: edited });
   book.B.notes["2:split"].defense = "hold";
   assert.deepEqual(JSON.parse(storage.getItem(key)!), { version: 1, fixture: key, book });
+});
+
+test("prep exposes only available sources, preferring wanted over the newest game on the map", () => {
+  const own = { started: true, showing: "example" as const, wanted: {}, scrims: [] };
+  assert.equal(practiceOptions(own, "bind", "Main")?.example, true);
+  const five = EXAMPLE_SCRIMS.wanted.bind!;
+  const recent = EXAMPLE_SCRIMS.choices!.bind!.sub!.five;
+  assert.equal(practiceOptions({ ...own, wanted: { bind: five } }, "lotus", "Main"), null);
+  const row = { ...EXAMPLE_SCRIMS.scrims[0], map: "bind" as const, five };
+  const played = { ...own, scrims: [{ ...row, date: "2026-12-01" }, { ...row, date: "2026-12-02", five: recent }] };
+  assert.equal(practiceOptions(played, "lotus", "Main"), null);
+  assert.deepEqual(practiceOptions(played, "bind", "Main"), { example: false, five: recent });
+  assert.deepEqual(practiceOptions({ ...played, wanted: { bind: five } }, "bind", "Main"), { example: false, five });
+});
+
+test("leaving example clears marked tiers in both plans, including undone picks, without touching calls", () => {
+  const five = EXAMPLE_SCRIMS.wanted.bind!;
+  const notes = { ...blankNotes(), Main: five, Sub: five, attack: "push", defense: "hold", opponent: five };
+  const A = { ...fresh(), notes: { "0:bind": { ...notes, example: { Main: true as const } } } };
+  const B = { ...fresh(), notes: { "2:bind": { ...notes, example: { Sub: true as const } } } };
+  const book = { active: "B" as const, A, B };
+  const clean = removeExamples(book);
+  assert.deepEqual(clean.A.notes["0:bind"], { ...notes, Main: emptyFive() });
+  assert.deepEqual(clean.B.notes["2:bind"], { ...notes, Sub: emptyFive() });
+  assert.equal(clean.active, "B");
+  assert.equal(book.B.notes["2:bind"].Sub, five);
+  assert.deepEqual(removeExamples(clean), clean);
+});
+
+test("preview toggles only additions, fills holes and preserves the original order until confirmed", () => {
+  const initial = ["sage", null, "jett", null, "neon"] as const;
+  const preview = pickAgent(initial, initial, 3, "omen");
+  assert.deepEqual(preview, ["sage", null, "jett", "omen", "neon"]);
+  const full = pickAgent(initial, preview, 3, "fade");
+  assert.equal(pickAgent(initial, full, 3, "viper"), full);
+  assert.equal(pickAgent(initial, full, 3, "jett"), full);
+  assert.deepEqual(pickAgent(initial, full, 3, "fade"), preview);
+  assert.deepEqual(pickAgent(initial, preview, 3, "omen"), initial);
+  assert.deepEqual(roleOrder(full), ["jett", "neon", "fade", "omen", "sage"]);
+  assert.deepEqual(pickAgent(full, full, 2, "sova"), ["sage", "fade", "sova", "omen", "neon"]);
+  assert.deepEqual(initial, ["sage", null, "jett", null, "neon"]);
+});
+
+test("only prep slot addresses can reopen the picker", () => {
+  for (const slot of ["our-1", "their-5"]) {
+    const href = hrefOf({ match: "42", coach: "prep", slot });
+    assert.equal(readPlace(href).slot, slot);
+    assert.equal(hrefOf(readPlace(href)), href);
+  }
+  for (const suffix of ["prep&slot=our-0", "prep&slot=their-6", "prep&slot=invalid", "brief&slot=our-1"]) {
+    assert.equal(readPlace("?match=42&coach=" + suffix).slot, undefined);
+  }
 });

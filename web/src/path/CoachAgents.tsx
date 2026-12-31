@@ -31,7 +31,7 @@ export function FacesRow({ team, slots, assets, players, open }: Faces & {
   team: string; players?: Players; open?: (index: number) => void;
 }) {
   return <>
-    <div className="cc-agents">{slots.map((agent, index) => {
+    <div className="cc-agents" data-long-names={players && Object.values(players).some(name => name.length > 12)}>{slots.map((agent, index) => {
       const body = <>{agent ? <Portrait agent={agent} assets={assets} /> : <span>+</span>}{agent ? agentName(agent) : "Add"}</>;
       return <div key={index}>
         {open ? <button data-slot={team + "-" + (index + 1)}

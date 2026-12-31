@@ -97,7 +97,7 @@ export function CoachPrep({ plan, view, record, pending, assets, opponent, chang
     </div>
     <div className="cc-calls">{(["attack", "defense"] as const).map((key) =>
       <label key={key}>{mapName(key)} call
-        <input data-call={key} maxLength={42} value={notes[key]} placeholder="Add a key call (42 characters)" onChange={(e) => patch({ [key]: e.target.value })} />
+        <input data-call={key} maxLength={42} data-long={notes[key].length > 36} value={notes[key]} placeholder="Add a key call (42 characters)" onChange={(e) => patch({ [key]: e.target.value })} />
       </label>)}</div>
   </>;
 }
@@ -134,7 +134,7 @@ export function CoachBrief({ plan, view, record, pending, assets, opponent, us, 
           </div>)}
           {(["attack", "defense"] as const).map(key => <div key={key}>
             <b>{mapName(key)}</b>
-            <p>{notes[key].trim() || <button className="cc-quiet" onClick={() => add(index, key)}>+ Add {key} call</button>}</p>
+            <p data-long={notes[key].length > 34}>{notes[key].trim() || <button className="cc-quiet" onClick={() => add(index, key)}>+ Add {key} call</button>}</p>
           </div>)}
         </article>;
       })}

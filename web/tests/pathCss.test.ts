@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
 const PATH_DIR = new URL("../src/path/", import.meta.url);
-const CSS = readFileSync(new URL("../src/path/path.css", import.meta.url), "utf8");
+const CSS = ["path.css", "coachExtras.css"].map(file => readFileSync(new URL(file, PATH_DIR), "utf8")).join("\n");
 
 const COLOR_RE = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/;
 
@@ -15,9 +15,9 @@ function stripRootBlocks(css: string): string {
   return css.replace(/:root(?:\[data-look="black"\])?\s*\{[^}]*\}/g, "");
 }
 
-test("colours appear only inside the :root blocks (white and black look) of path.css and nowhere in web/src/path/*.ts(x)", () => {
+test("colours appear only inside the :root blocks (white and black look) of path styles and nowhere in web/src/path/*.ts(x)", () => {
   const outsideRoot = stripRootBlocks(stripComments(CSS));
-  assert.equal(COLOR_RE.test(outsideRoot), false, `Found colour outside :root in path.css: ${outsideRoot.match(COLOR_RE)?.[0]}`);
+  assert.equal(COLOR_RE.test(outsideRoot), false, `Found colour outside :root in path styles: ${outsideRoot.match(COLOR_RE)?.[0]}`);
 
   const codeFiles = readdirSync(PATH_DIR, { recursive: true })
     .map((f) => String(f).replace(/\\/g, "/"))
@@ -30,7 +30,7 @@ test("colours appear only inside the :root blocks (white and black look) of path
   }
 });
 
-test("every CSS class used in web/src/path/*.tsx is defined in path.css", () => {
+test("every CSS class used in web/src/path/*.tsx is defined in path styles", () => {
   const cleanCss = stripComments(CSS);
   const defined = new Set<string>();
   for (const m of cleanCss.matchAll(/\.([a-zA-Z_][\w-]*)/g)) defined.add(m[1]);
@@ -69,7 +69,7 @@ test("every CSS class used in web/src/path/*.tsx is defined in path.css", () => 
   }
   assert.ok(used.size > 0);
   for (const cls of used) {
-    assert.ok(defined.has(cls), `Class ".${cls}" used in src/path/*.tsx is not in path.css`);
+    assert.ok(defined.has(cls), `Class ".${cls}" used in src/path/*.tsx is not in path styles`);
   }
 });
 

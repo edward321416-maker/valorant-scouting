@@ -35,7 +35,10 @@ test("the button waits with aria-disabled, never `disabled` (a disabled button d
 test("every Try again names its slot and its match, and each slot has a target to move to", () => {
   for (const f of ["Veto.tsx", "VetoWhy.tsx"]) assert.ok(/slot=/.test(src(f)) && /series=\{entry\.series\}/.test(src(f)), f);
   const veto = src("Veto.tsx");
-  assert.ok(/data-retry-target="line"/.test(veto) && /data-retry-target="panel"/.test(veto));
+  assert.ok(/data-retry-target="line"/.test(veto));
+  assert.ok(/<RecordPanel /.test(veto));
+  assert.ok(/tabIndex=\{-1\} data-retry-target="panel"/.test(src("CoachStats.tsx")));
+  assert.ok(/data-retry-target="composition"/.test(src("MapAgents.tsx")));
   assert.ok(/tabIndex=\{-1\}/.test(veto));
   assert.ok(/data-step-heading/.test(src("parts.tsx")), "the title of the reasons screen is the target of slot why");
 });
