@@ -6,10 +6,6 @@ import type { OpponentAgents } from "./screenRecord.ts";
 export interface AgentLine {
   agent: string;
   name: string;
-  /** Whole percent of the games with this agent that were won, the map card's rounding. */
-  pct: number;
-  /** Games with this agent. */
-  played: number;
   /** "83%": shown in the text colour. */
   rate: string;
   /** " · 6 G": shown in the muted colour. */
@@ -21,7 +17,7 @@ export interface AgentLine {
 /** "83% · 6 G" cut in the two parts the row draws, and the words for a screen reader. */
 export function agentLine(agent: string, played: number, won: number): AgentLine {
   const pct = percentOf(won, played);
-  return { agent, name: agentName(agent), pct, played, rate: `${pct}%`, games: ` · ${played} G`, spoken: `won ${won} of ${gamesWord(played)}` };
+  return { agent, name: agentName(agent), rate: `${pct}%`, games: ` · ${played} G`, spoken: `won ${won} of ${gamesWord(played)}` };
 }
 
 export type AgentsRow =

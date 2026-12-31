@@ -512,6 +512,13 @@ const badAgents: [string, unknown, number?, Record<string, unknown>?, number?][]
   ["games zero", A5, 0],
   ["a rate no number of wins gives", A7, 3, tie, 50],
 ];
+test("a map of 101 games with 51 wins of the same five is read (the rate alone does not say 51)", () => {
+  const five = Object.fromEntries(["jett", "omen", "sage", "sova", "viper"].map((a) => [a, { played: 101, won: 51 }]));
+  assert.deepEqual(summaryOn(read(withAgents(five, 101, {}, 50)).them, "bind").agents, five);
+  const sixtyTwo = Object.fromEntries(["jett", "omen", "sage", "sova", "viper"].map((a) => [a, { played: 101, won: 52 }]));
+  assert.ok(throwsLoad(() => read(withAgents(sixtyTwo, 101, {}, 50))));
+});
+
 test("agents that are impossible make the file unreadable", () => {
   for (const [name, value, games = 3, extra = {}, rate = 67] of badAgents) {
     const raw = games === 0 ? good({ them: { maps: { bind: { games: 0, rate: null, agents: value } } } }) : withAgents(value, games, extra, rate);

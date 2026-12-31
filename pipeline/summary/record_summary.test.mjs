@@ -460,6 +460,29 @@ test("agents: ten agents on one map, each from 1 to games, and the release check
   assert.deepEqual(validatePublicSummary(summary, ["bind", "haven"]), []);
 });
 
+test("agents: wins differ by agent: jett was in the won game, raze in his place in the lost one; swapping the results swaps the wins", () => {
+  const won = agentRow(1, AGENT_FIVE_1, { started: "2031-08-20T10:00:00Z" }), lost = agentRow(2, AGENT_FIVE_2, { score: LOST, started: "2031-08-20T11:00:00Z" });
+  const bind = agentSummary([won, lost]).summary.them.maps.bind;
+  assert.equal(bind.rate, 50);
+  assert.equal(bind.composition, "tie");
+  assert.deepEqual(bind.agents, { jett: au(1, 1), omen: au(2, 1), raze: au(1, 0), sage: au(2, 1), sova: au(2, 1), viper: au(2, 1) });
+  const swapped = agentSummary([agentRow(1, AGENT_FIVE_1, { score: LOST, started: "2031-08-20T10:00:00Z" }), agentRow(2, AGENT_FIVE_2, { started: "2031-08-20T11:00:00Z" })]).summary.them.maps.bind;
+  assert.deepEqual(swapped.agents, { jett: au(1, 0), omen: au(2, 1), raze: au(1, 1), sage: au(2, 1), sova: au(2, 1), viper: au(2, 1) });
+  assert.deepEqual(validatePublicSummary(agentSummary([won, lost]).summary, ["bind", "haven"]), []);
+});
+
+test("agents: 101 games with 51 wins of the same five pass the writer and the release check", () => {
+  const rows = Array.from({ length: 101 }, (_, n) => {
+    const at = new Date(Date.UTC(2031, 5, 1) + n * 3600e3).toISOString();
+    return agentRow(n + 1, AGENT_FIVE_1, { started: at, ended: new Date(Date.UTC(2031, 5, 1) + (n + 1) * 3600e3).toISOString(), score: n < 51 ? [13, 3] : LOST });
+  });
+  const { summary } = agentSummary(rows);
+  assert.equal(summary.them.maps.bind.games, 101);
+  assert.equal(summary.them.maps.bind.rate, 50);
+  assert.deepEqual(summary.them.maps.bind.agents, Object.fromEntries(["jett", "omen", "sage", "sova", "viper"].map((a) => [a, au(101, 51)])));
+  assert.deepEqual(validatePublicSummary(summary, ["bind", "haven"]), []);
+});
+
 test("agents: wins are the opponent's own, agents that change between games get their own rate, a map with no win and one with only wins", () => {
   // Four games, two won. Jett played games 1 and 4 (won one), raze games 2 and 3 (won one); the rest played all four.
   const mixed = [agentRow(1, AGENT_FIVE_1, { started: "2031-08-20T10:00:00Z" }), agentRow(2, AGENT_FIVE_2, { score: LOST, started: "2031-08-20T11:00:00Z" }),

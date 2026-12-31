@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readRecordSummary } from "../src/path/summary.ts";
 import { adaptSummary, agentsOf } from "../src/path/summaryRecord.ts";
 import { agentLine, agentsRow } from "../src/path/agentsRow.ts";
+import { agentGames, validAgents } from "../src/path/coachComposition.ts";
 
 // Invented numbers and a made-up team name only.
 const ctx = { maps: [{ map: "ascent" }, { map: "bind" }, { map: "haven" }, { map: "pearl" }, { map: "split" }] };
@@ -44,9 +45,9 @@ test("agents: ten agents on one map keep their order, KAY/O is named like the si
 });
 
 test("agents: a tile reads 'N% · G G' with the percent apart from the games, 0% and 100% and one game included", () => {
-  assert.deepEqual(agentLine("fade", 6, 5), { agent: "fade", name: "Fade", pct: 83, played: 6, rate: "83%", games: " · 6 G", spoken: "won 5 of 6 games" });
-  assert.deepEqual(agentLine("neon", 1, 0), { agent: "neon", name: "Neon", pct: 0, played: 1, rate: "0%", games: " · 1 G", spoken: "won 0 of 1 game" });
-  assert.deepEqual(agentLine("raze", 1, 1), { agent: "raze", name: "Raze", pct: 100, played: 1, rate: "100%", games: " · 1 G", spoken: "won 1 of 1 game" });
+  assert.deepEqual(agentLine("fade", 6, 5), { agent: "fade", name: "Fade", rate: "83%", games: " · 6 G", spoken: "won 5 of 6 games" });
+  assert.deepEqual(agentLine("neon", 1, 0), { agent: "neon", name: "Neon", rate: "0%", games: " · 1 G", spoken: "won 0 of 1 game" });
+  assert.deepEqual(agentLine("raze", 1, 1), { agent: "raze", name: "Raze", rate: "100%", games: " · 1 G", spoken: "won 1 of 1 game" });
   assert.equal(agentLine("omen", 3, 0).rate, "0%");
   assert.equal(agentLine("omen", 3, 3).rate, "100%");
 });
@@ -59,7 +60,7 @@ test("agents: the percent rounds like the map card, halves up, and an agent in e
   // Every game of the map: the same percent as the rate in the file, for every rate this rounding gives.
   for (let games = 1; games <= 40; games++) for (let won = 0; won <= games; won++) {
     const rate = Math.floor((200 * won + games) / (2 * games));
-    assert.equal(agentLine("omen", games, won).pct, rate);
+    assert.equal(agentLine("omen", games, won).rate, rate + "%");
   }
   const row = agentsRow("Emberline", "ascent", agentsOf(summary.them, "ascent"));
   assert.ok(row.kind === "list" && row.items.every((i) => i.rate === "67%" && i.games === " · 3 G"));
@@ -95,4 +96,28 @@ test("agents: the list rows carry no hidden copy of themselves; the live text is
   const row = agentsRow("Emberline", "ascent", agentsOf(summary.them, "ascent"));
   assert.equal(Object.hasOwn(row, "say"), false);
   assert.deepEqual(row.kind === "list" && [row.title, row.sub], ["Emberline on Ascent", "Win rate with each agent"]);
+});
+
+test("agents: a result that is not true or false leaves no agents, like a missing five", () => {
+  const five = ["jett", "omen", "sage", "sova", "viper"] as const;
+  assert.deepEqual(agentGames([five], [true]), Object.fromEntries(five.map((a) => [a, { played: 1, won: 1 }])));
+  for (const bad of [undefined, null, 1, 0, "true", "false"]) assert.equal(agentGames([five, five], [true, bad as unknown as boolean]), null, String(bad));
+  assert.equal(agentGames([five, null], [true, false]), null);
+  assert.equal(agentGames([five], []), null);
+});
+
+test("agents: W comes from the agents themselves; a huge games value is refused at once and 101 games with 51 wins pass", () => {
+  const u = (played: number, won: number) => ({ played, won });
+  const five = (played: number, won: number) => ({ jett: u(played, won), omen: u(played, won), sage: u(played, won), sova: u(played, won), viper: u(played, won) });
+  // 101 games, 51 of them won: 51 / 101 rounds to 50 % and so does 50 / 101, so only the agents can say which W it is.
+  assert.equal(validAgents(five(101, 51), 101, ["jett", "omen", "sage", "sova", "viper"], 50), true);
+  assert.equal(validAgents(five(101, 50), 101, ["jett", "omen", "sage", "sova", "viper"], 50), true);
+  assert.equal(validAgents(five(101, 52), 101, ["jett", "omen", "sage", "sova", "viper"], 50), false, "52 wins would be 51 %");
+  const started = Date.now();
+  assert.equal(validAgents(five(3, 2), 1e20, ["jett", "omen", "sage", "sova", "viper"], 67), false);
+  assert.equal(validAgents(five(1e20, 1e20), 1e20, ["jett", "omen", "sage", "sova", "viper"], 100), false);
+  assert.equal(validAgents(five(3, 2), Infinity, ["jett", "omen", "sage", "sova", "viper"], 67), false);
+  assert.ok(Date.now() - started < 200, "no loop over the games");
+  // the sum of won must be a multiple of five
+  assert.equal(validAgents({ ...five(3, 2), jett: u(3, 1) }, 3, ["jett", "omen", "sage", "sova", "viper"], 67), false);
 });

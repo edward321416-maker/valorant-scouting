@@ -273,9 +273,9 @@ async function edgeCases(options) {
     await text(p, "No round data").first().waitFor();
     assert.equal(await p.getByText(/^Our scrims on /).count(), 0);
     await link(p, "Next: agents on Bind →").click();
-    await checkBack(text(p, "No single most used five"), text(p, "Bind record"));
+    await checkBack(text(p, "No single most used five · Win rate with each agent"), text(p, "Bind record"));
     await link(p, "Start Plan A veto →").click();
-    await checkBack(format, text(p, "No single most used five"));
+    await checkBack(format, text(p, "No single most used five · Win rate with each agent"));
     await bans(p);
     await confirmMap(p, "Pick", "Bind");
     await checkBack(side(p, "They start Attack"), link(p, "Review Plan A veto →"));
