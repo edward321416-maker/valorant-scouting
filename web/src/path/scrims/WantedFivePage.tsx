@@ -132,7 +132,6 @@ export function WantedFivePage({
         </div>
       </div>
 
-
       {error ? <div className="scrim-banner scrim-banner--error" role="alert">{error}</div> : null}
       {conflict ? (
         <div className="scrim-conflict" role="alert">
@@ -154,53 +153,53 @@ export function WantedFivePage({
       ) : null}
 
       <div className="scrim-wanted-layout">
-      <div className="scrim-wanted-editor">
-        <FivePicker
-          state={picker}
-          onSelectSlot={(slot) => setPicker((p) => selectFiveSlot(p, slot))}
-          onPickAgent={(agent) => {
-            const next = pickFiveAgent(picker, agent);
-            if (next.slots !== picker.slots) {
-              const replaced = picker.slots[picker.active];
-              if (replaced) {
-                const remaining = { ...players };
-                delete remaining[replaced];
-                setPlayers(remaining);
-                setStatus("planning");
+        <div className="scrim-wanted-editor">
+          <FivePicker
+            state={picker}
+            onSelectSlot={(slot) => setPicker((p) => selectFiveSlot(p, slot))}
+            onPickAgent={(agent) => {
+              const next = pickFiveAgent(picker, agent);
+              if (next.slots !== picker.slots) {
+                const replaced = picker.slots[picker.active];
+                if (replaced) {
+                  const remaining = { ...players };
+                  delete remaining[replaced];
+                  setPlayers(remaining);
+                  setStatus("planning");
+                }
+                setDirty(true);
               }
-              setDirty(true);
-            }
-            setError(null);
-            setPicker(next);
-          }}
-          assets={assets}
-          firstSlotRef={firstSlotRef}
-        />
+              setError(null);
+              setPicker(next);
+            }}
+            assets={assets}
+            firstSlotRef={firstSlotRef}
+          />
 
-        <RoleCounts slots={picker.slots} />
-        <div className="scrim-actions">
-          <button type="button" className="btn" onClick={handleSave}>Save</button>
-          <button type="button" className="btn btn--light" onClick={handleClear}>Clear</button>
-          <button type="button" className="why" onClick={onCancel}>Cancel</button>
+          <RoleCounts slots={picker.slots} />
+          <div className="scrim-actions">
+            <button type="button" className="btn" onClick={handleSave}>Save</button>
+            <button type="button" className="btn btn--light" onClick={handleClear}>Clear</button>
+            <button type="button" className="why" onClick={onCancel}>Cancel</button>
+          </div>
         </div>
-      </div>
-      <aside className="scrim-card scrim-wanted-more" aria-label={tier + " five details"}>
-        <fieldset className="scrim-fieldset">
-          <legend>Status</legend>
-          <div className="scrim-seg">{statuses.map((s) =>
-            <button key={s} type="button" aria-pressed={status === s} onClick={() => { setDirty(true); setStatus(s); }}>{LINEUP_STATUS[s]}</button>)}</div>
-        </fieldset>
-        <fieldset className="scrim-fieldset">
-          <legend>Who plays it</legend>
-          <ul className="scrim-players">{picker.slots.map((agent, i) => <li key={i}>
-            {agent ? <AgentFace agent={agent} assets={assets} size="map" /> : <span className="scrim-players__empty" aria-hidden="true">+</span>}
-            <label htmlFor={"scrim-player-" + i}>{agent ? agentName(agent) : "Slot " + (i + 1)}</label>
-            <input id={"scrim-player-" + i} type="text" maxLength={PLAYER_LIMIT} placeholder="Player" disabled={!agent}
-              value={agent ? players[agent] ?? "" : ""} onChange={(e) => { if (agent) { setDirty(true); setPlayers({ ...players, [agent]: e.target.value }); } }} />
-          </li>)}</ul>
-          <p className="quiet scrim-hint">Leave names blank if undecided.</p>
-        </fieldset>
-      </aside>
+        <aside className="scrim-card scrim-wanted-more" aria-label={tier + " five details"}>
+          <fieldset className="scrim-fieldset">
+            <legend>Status</legend>
+            <div className="scrim-seg">{statuses.map((s) =>
+              <button key={s} type="button" aria-pressed={status === s} onClick={() => { setDirty(true); setStatus(s); }}>{LINEUP_STATUS[s]}</button>)}</div>
+          </fieldset>
+          <fieldset className="scrim-fieldset">
+            <legend>Who plays it</legend>
+            <ul className="scrim-players">{picker.slots.map((agent, i) => <li key={i}>
+              {agent ? <AgentFace agent={agent} assets={assets} size="map" /> : <span className="scrim-players__empty" aria-hidden="true">+</span>}
+              <label htmlFor={"scrim-player-" + i}>{agent ? agentName(agent) : "Slot " + (i + 1)}</label>
+              <input id={"scrim-player-" + i} type="text" maxLength={PLAYER_LIMIT} placeholder="Player" disabled={!agent}
+                value={agent ? players[agent] ?? "" : ""} onChange={(e) => { if (agent) { setDirty(true); setPlayers({ ...players, [agent]: e.target.value }); } }} />
+            </li>)}</ul>
+            <p className="quiet scrim-hint">Leave names blank if undecided.</p>
+          </fieldset>
+        </aside>
       </div>
     </Frame>
   );
