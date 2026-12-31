@@ -13,7 +13,7 @@
 // case; two names that differ only in case make the file unreadable (no guess which one is meant).
 import { canonical, validComposition, type Composition } from "./coachComposition.ts";
 import { LoadError } from "../prep/loadState.ts";
-import { roundsFit } from "./roundRules.ts";
+import { MAX_GAMES, roundsFit } from "./roundRules.ts";
 
 /** Provisional fixture name; `<key>/` + this is the only file the summary path asks for. */
 export const SUMMARY_FILE = "match_record_summary.json";
@@ -54,7 +54,6 @@ export interface SummaryFor {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const only = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
-const MAX_GAMES = 500;
 
 const roundCount = (v: unknown): v is SideRoundCount =>
   isObj(v) && only(v, ["played", "won"]) && typeof v.played === "number" && typeof v.won === "number" &&

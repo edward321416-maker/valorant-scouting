@@ -2,7 +2,7 @@
 // Binds staged match_prep.json context (series_id, cutoff_utc, teams, sorted map pool, prep_sha256) and summary SHA-256
 // WITHOUT adding any public identifier to match_record_summary.json.
 import { validComposition } from "../../web/src/path/coachComposition.ts";
-import { roundsFit } from "../../web/src/path/roundRules.ts";
+import { MAX_GAMES, roundsFit } from "../../web/src/path/roundRules.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -79,12 +79,14 @@ export function validatePublicSummary(raw, poolMaps) {
       }
       const { games, rate } = cell;
       if (extra && !validComposition(cell.composition, games)) errors.push(`${sideName}.${k}: invalid composition`);
-      if (withRounds) for (const err of roundsErrors(cell.rounds, games, rate)) errors.push(`${sideName}.${k}: ${err}`);
-      if (!Number.isInteger(games) || games < 0 || games > 500) errors.push(`${sideName}.${k}: invalid games`);
+      // Counts are bounded first; the rounds are compared with games and rate only once both are in range.
+      if (!Number.isInteger(games) || games < 0 || games > MAX_GAMES) errors.push(`${sideName}.${k}: invalid games`);
       else if (games === 0 && rate !== null) errors.push(`${sideName}.${k}: zero games must have null rate`);
       else if (games > 0 && (!Number.isInteger(rate) || rate < 0 || rate > 100 || Math.round((Math.round((rate * games) / 100) * 100) / games) !== rate)) {
         errors.push(`${sideName}.${k}: impossible rate ${rate} for ${games} games`);
       }
+      const gamesInRange = Number.isInteger(games) && games >= 0 && games <= MAX_GAMES;
+      if (withRounds && gamesInRange) for (const err of roundsErrors(cell.rounds, games, rate)) errors.push(`${sideName}.${k}: ${err}`);
     }
   }
   return errors;
