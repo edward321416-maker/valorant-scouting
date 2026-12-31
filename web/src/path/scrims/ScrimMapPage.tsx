@@ -24,6 +24,7 @@ export function ScrimMapPage({
   banner,
   showAll,
   onShowAll,
+  returning,
   onStartOwn,
   onUndo,
   assets,
@@ -39,6 +40,7 @@ export function ScrimMapPage({
   banner: ScrimBanner | null;
   showAll: boolean;
   onShowAll: () => void;
+  returning?: boolean;
   onStartOwn?: () => void;
   onUndo?: (undo: UndoScrim) => void;
   assets: PrepAssets | null;
@@ -57,7 +59,7 @@ export function ScrimMapPage({
       <Title>{mapHeadline(row)}</Title>
       {summary ? <p className="lead">{summary}</p> : null}
 
-      {!viewOnly && example && onStartOwn ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {!viewOnly && example && onStartOwn ? <ExampleNotice returning={returning} unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
 
       <div className="scrim-map-layout">

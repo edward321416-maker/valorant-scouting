@@ -214,7 +214,7 @@ export function ScrimFormPage({
         <div className="scrim-form__left">
           <div className="scrim-form__top">
             <Title>{heading}</Title>
-            {example && mode === "add" ? <p className="lead">{EXAMPLE_FORM_HINT}</p> : null}
+            {example && mode === "add" ? <p className="lead">{own.started ? "Saving returns to your own scrims." : EXAMPLE_FORM_HINT}</p> : null}
             {status ? (
               <div className={statusCls} role={status.kind === "error" ? "alert" : undefined}>
                 {status.text}

@@ -33,6 +33,8 @@ export function ScrimMaps({
   unavailableReason,
   unreadableNotice,
   banner,
+  onExample,
+  returning,
   onStartOwn,
   onUndo,
   onExport,
@@ -50,6 +52,8 @@ export function ScrimMaps({
   unavailableReason: string | null;
   unreadableNotice: string | null;
   banner: ScrimBanner | null;
+  onExample?: () => void;
+  returning?: boolean;
   onStartOwn?: () => void;
   onUndo?: (undo: UndoScrim) => void;
   onExport?: () => void;
@@ -105,7 +109,12 @@ export function ScrimMaps({
         ) : null}
       </div>
 
-      {!viewOnly && example && onStartOwn ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {!viewOnly && example && onStartOwn ? <ExampleNotice returning={returning} unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {!viewOnly && nothingWritten && onExample && <div className="scrim-notice">
+        <span>Nothing written yet.</span>
+        <button type="button" className="link" onClick={onExample}>See the example again</button>
+        <span className="quiet">Only a view. Your own scrims stay unchanged.</span>
+      </div>}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
       {!viewOnly ? (
         <input ref={fileRef} type="file" accept=".json,application/json" className="sr" tabIndex={-1} onChange={onFileChosen} aria-label="Choose a scrim backup file" />
@@ -261,6 +270,8 @@ export function ScrimMaps({
                   Load a file
                 </button>
               ) : null}
+              {!viewOnly && !example && onExample &&
+                <button type="button" className="why" onClick={onExample}>See the example</button>}
             </div>
           </div>
         </>

@@ -111,12 +111,18 @@ export function ScrimsScreen({
 
   const editSession = place.view === "edit" && openedEditRef.current?.id === place.id ? openedEditRef.current.scrim : null;
 
+  // A preference change from another tab must not unmount a draft already being edited.
+  const fiveSession = useRef<string | null>(null);
+  if (place.view !== "five") fiveSession.current = null;
+  else if (!display.example) fiveSession.current = entryId;
+  const readOnlyExample = display.example && !editSession && fiveSession.current !== entryId;
+
   const settled = useMemo(
     () => settleScrimPlace(place, {
-      example: display.example,
+      example: readOnlyExample,
       hasScrim: (id) => Boolean(editSession && editSession.id === id) || own.scrims.some((s) => s.id === id),
     }),
-    [place, display.example, own.scrims, editSession],
+    [place, readOnlyExample, own.scrims, editSession],
   );
 
   const isTransient = settled.place.view === "add" || settled.place.view === "edit" || settled.place.view === "five";
@@ -206,16 +212,17 @@ export function ScrimsScreen({
     return res.ok ? (res.value.choices?.[map] ?? null) : null;
   }, [store]);
 
-  const handleStartOwn = useCallback(() => {
-    const res = store.startEmpty();
+  const switchSource = (example: boolean) => {
+    const res = example ? store.show("example") : own.started ? store.show("ours") : store.startEmpty();
     if (!res.saved) {
       setBanner({ kind: "error", text: res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "start") });
       return;
     }
     setBanner(null);
     reload();
-    navigate(hrefOf({ scrims: { view: "maps" } }));
-  }, [store, reload]);
+    if (place.view !== "maps") navigate(hrefOf({ scrims: { view: "maps" } }));
+  };
+  const handleStartOwn = () => switchSource(false);
 
   const handleUndo = useCallback((undo: UndoScrim) => {
     const res = store.undoDelete(undo);
@@ -352,6 +359,7 @@ export function ScrimsScreen({
         banner={banner}
         showAll={showAll}
         onShowAll={() => setShowAll(true)}
+        returning={own.started}
         onStartOwn={handleStartOwn}
         onUndo={handleUndo}
         assets={assets}
@@ -368,6 +376,7 @@ export function ScrimsScreen({
         banner={banner}
         showAll={showAll}
         onShowAll={() => setShowAll(true)}
+        returning={own.started}
         onStartOwn={handleStartOwn}
         onUndo={handleUndo}
         assets={assets}
@@ -379,10 +388,12 @@ export function ScrimsScreen({
       <ScrimMaps
         book={display.book}
         example={display.example}
+        onExample={() => switchSource(true)}
         linkCopied={linkCopied}
         unavailableReason={unavailableReason}
         unreadableNotice={unreadableNotice}
         banner={banner}
+        returning={own.started}
         onStartOwn={handleStartOwn}
         onUndo={handleUndo}
         onExport={handleExport}

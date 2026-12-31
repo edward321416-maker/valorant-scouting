@@ -51,21 +51,23 @@ export function AgentFace({
 }
 
 export function ExampleNotice({
+  returning,
   unavailableReason,
   onStartOwn,
 }: {
   unavailableReason: string | null;
+  returning?: boolean;
   onStartOwn: () => void;
 }) {
   return (
     <div className="scrim-notice">
+      <span>Example scrims.</span>
       {unavailableReason ? (
         <span>{unavailableReason}</span>
       ) : (
         <>
-          <span>Example scrims.</span>
           <button type="button" className="link" onClick={onStartOwn}>
-            Start with your own.
+            {returning ? "Back to your own." : "Start with your own."}
           </button>
         </>
       )}
