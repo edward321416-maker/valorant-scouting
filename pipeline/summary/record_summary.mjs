@@ -2,7 +2,7 @@
 // Pure module: transforms verified series/game/roster inputs into strict public `{ schema_version: 1, kind: "match_record_summary", us: { maps }, them: { maps } }`
 // plus a separate PRIVATE reconciliation object (never written to public output).
 
-import { canonical, frequentFive } from "../../web/src/path/coachComposition.ts";
+import { agentGames, canonical, frequentFive } from "../../web/src/path/coachComposition.ts";
 import { roundsFit } from "../../web/src/path/roundRules.ts";
 import { addSideRounds, gameRoundsProblem, sameSideRounds } from "./side_rounds.mjs";
 
@@ -159,6 +159,11 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
     // Why each of those counted games has no side information (problem names from side_rounds.mjs, plus
     // duplicate_disagreement); `map_check_failed` counts maps whose summed rounds failed the shared round rules.
     rounds_missing_reasons: {},
+    // Opponent agents (private): counted maps whose public cell has `agents`, and counted maps left without them because at
+    // least one of their counted games has no clear five (not exactly five different agents). Neither changes games and rate.
+    agents_maps: 0,
+    agents_missing_maps: 0,
+    agents_missing_games: 0,
     has_verified_lineup: false,
     reconciled: false,
   };
@@ -336,6 +341,17 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
         }
         const composition = frequentFive(stat.samples);
         if (composition) maps[map].composition = composition;
+        if (includeComposition) {
+          // Agents of exactly the games behind `games` and `rate`; never a partial count.
+          recon.agents_missing_games += stat.samples.filter((s) => !s).length;
+          const agents = agentGames(stat.samples);
+          if (agents) {
+            maps[map].agents = agents;
+            recon.agents_maps++;
+          } else {
+            recon.agents_missing_maps++;
+          }
+        }
       } else if ((unknownByMap.get(map) ?? 0) === 0) {
         maps[map] = { games: 0, rate: null };
       }

@@ -153,7 +153,7 @@ test("N1 (Q7) end-to-end builder: games.csv with invalid g10 then valid replay g
     }));
 
     const res = await buildSummaryForView({ viewDir, matchPrepPath: prepPath });
-    assert.deepEqual(res.summary.them.maps.bind, { games: 1, rate: 100, composition: ["jett", "omen", "sage", "sova", "viper"] });
+    assert.deepEqual(res.summary.them.maps.bind, { games: 1, rate: 100, composition: ["jett", "omen", "sage", "sova", "viper"], agents: { jett: 1, omen: 1, sage: 1, sova: 1, viper: 1 } });
     assert.deepEqual(res.summary.them.maps.ascent, { games: 0, rate: null });
     assert.equal(res.reconciliation.them.excluded_invalid_or_unfinished, 1);
     assert.equal(res.reconciliation.them.excluded_duplicate_game, 0);
@@ -367,7 +367,7 @@ test("composition uses only counted maps, collapses order, exposes no frequencie
   const expected = ["jett", "omen", "sage", "sova", "viper"];
   for (const order of [cells, [...cells].reverse()]) {
     const result = summary(order);
-    assert.deepEqual(result.summary.them.maps.bind, { games: 3, rate: 0, composition: expected });
+    assert.deepEqual(result.summary.them.maps.bind, { games: 3, rate: 0, composition: expected, agents: { jett: 2, omen: 3, raze: 1, sage: 3, sova: 3, viper: 3 } });
     assert.deepEqual(result.summary.us.maps.bind, { games: 3, rate: 0 });
     assert.deepEqual(result.summary.them.maps.haven, { games: 0, rate: null });
     assert.equal(result.reconciliation.them.counted_games, 3);
@@ -376,7 +376,7 @@ test("composition uses only counted maps, collapses order, exposes no frequencie
     assert.deepEqual(validatePublicSummary(result.summary, ["bind", "haven"]), []);
   }
   for (const pair of [cells.slice(0, 2), cells.slice(0, 2).reverse()]) {
-    assert.deepEqual(summary(pair).summary.them.maps.bind, { games: 2, rate: 0, composition: "tie" });
+    assert.deepEqual(summary(pair).summary.them.maps.bind, { games: 2, rate: 0, composition: "tie", agents: { jett: 1, omen: 2, raze: 1, sage: 2, sova: 2, viper: 2 } });
   }
   for (const missing of [undefined, [...a.slice(1), "Sage"], ["bad", ...a.slice(1)]]) {
     assert.deepEqual(summary([row(1, a), row(2, missing)]).summary.them.maps.bind, { games: 2, rate: 0 });
@@ -387,4 +387,96 @@ test("composition uses only counted maps, collapses order, exposes no frequencie
     sample.them.maps.bind.composition = bad;
     assert.ok(validatePublicSummary(sample, ["bind", "haven"]).length);
   }
+});
+
+// ---- opponent agents per map (invented data only)
+
+const AGENT_FIVE_1 = ["Jett", "Sage", "sova", " omen ", "Viper"];
+const AGENT_FIVE_2 = ["Raze", "Sage", "sova", "omen", "Viper"];
+const agentRow = (id, agents, { map = "bind", five = FIVE_A, started = "2031-08-20T12:00:00Z", ended = "2031-08-20T18:00:00Z" } = {}) => ({
+  series_id: "s" + id, ended_at: ended,
+  games: [{ game_number: 1, map, started_at: started, score: [13, 3], five, agents }],
+});
+const agentSummary = (themSeries, poolMaps = ["bind", "haven"]) => computeRecordSummary({
+  usSeries: themSeries, themSeries, cutoffUtc: CUTOFF, targetSeriesId: "target", poolMaps,
+});
+
+test("agents: games per agent over exactly the counted games, keys alphabetical, nothing else", () => {
+  const cells = [agentRow(1, AGENT_FIVE_1), agentRow(2, AGENT_FIVE_2), agentRow(3, [...AGENT_FIVE_1].reverse()),
+    // not counted: other five, after the cutoff, the target series, before the lineup date is irrelevant
+    agentRow(4, ["Neon", "Fade", "Gekko", "Yoru", "Iso"], { five: FIVE_B, started: "2031-08-19T12:00:00Z" }),
+    { ...agentRow(5, ["Neon", "Fade", "Gekko", "Yoru", "Iso"]), ended_at: CUTOFF }, { ...agentRow(6, ["Neon", "Fade", "Gekko", "Yoru", "Iso"]), series_id: "target" }];
+  for (const order of [cells, [...cells].reverse()]) {
+    const result = agentSummary(order);
+    const bind = result.summary.them.maps.bind;
+    assert.deepEqual(bind.agents, { jett: 2, omen: 3, raze: 1, sage: 3, sova: 3, viper: 3 });
+    assert.deepEqual(Object.keys(bind.agents), ["jett", "omen", "raze", "sage", "sova", "viper"]);
+    assert.equal(Object.values(bind.agents).reduce((a, b) => a + b, 0), 5 * bind.games);
+    assert.deepEqual(Object.keys(bind), ["games", "rate", "composition", "agents"].filter((k) => Object.hasOwn(bind, k)));
+    assert.equal(result.summary.us.maps.bind.agents, undefined);
+    assert.equal(result.summary.them.maps.haven.agents, undefined);
+    assert.deepEqual(result.summary.them.maps.haven, { games: 0, rate: null });
+    assert.equal(result.reconciliation.them.agents_maps, 1);
+    assert.equal(result.reconciliation.them.agents_missing_maps, 0);
+    assert.equal(result.reconciliation.them.agents_missing_games, 0);
+    assert.equal(result.reconciliation.reconciled, true);
+    assert.deepEqual(validatePublicSummary(result.summary, ["bind", "haven"]), []);
+  }
+});
+
+test("agents: one game with no clear five leaves the whole map without agents and is counted privately", () => {
+  for (const bad of [undefined, [...AGENT_FIVE_1.slice(1), "Sage"], ["bad", ...AGENT_FIVE_1.slice(1)], AGENT_FIVE_1.slice(1)]) {
+    const result = agentSummary([agentRow(1, AGENT_FIVE_1), agentRow(2, bad)]);
+    assert.deepEqual(result.summary.them.maps.bind, { games: 2, rate: 100 });
+    assert.equal(result.reconciliation.them.agents_maps, 0);
+    assert.equal(result.reconciliation.them.agents_missing_maps, 1);
+    assert.equal(result.reconciliation.them.agents_missing_games, 1);
+    assert.equal(result.reconciliation.reconciled, true);
+  }
+});
+
+test("agents: duplicate rows of one game that disagree leave the map without agents; identical ones count once", () => {
+  const same = agentSummary([agentRow(1, AGENT_FIVE_1), agentRow(1, AGENT_FIVE_1)]);
+  assert.equal(same.summary.them.maps.bind.games, 1);
+  assert.deepEqual(same.summary.them.maps.bind.agents, { jett: 1, omen: 1, sage: 1, sova: 1, viper: 1 });
+  const differ = agentSummary([agentRow(1, AGENT_FIVE_1), agentRow(1, AGENT_FIVE_2)]);
+  assert.equal(differ.summary.them.maps.bind.games, 1);
+  assert.equal(differ.summary.them.maps.bind.agents, undefined);
+  assert.equal(differ.reconciliation.them.agents_missing_maps, 1);
+});
+
+test("agents: ten agents on one map, each from 1 to games, and the release check accepts exactly that", () => {
+  const ten = [["jett", "sage", "sova", "omen", "viper"], ["raze", "fade", "sova", "omen", "viper"]];
+  const rows = [0, 1, 0, 1, 0, 1].map((i, n) => agentRow(n + 1, ten[i], { started: `2031-08-20T1${n}:00:00Z` }));
+  const { summary } = agentSummary(rows);
+  assert.deepEqual(summary.them.maps.bind.agents, { fade: 3, jett: 3, omen: 6, raze: 3, sage: 3, sova: 6, viper: 6 });
+  assert.deepEqual(validatePublicSummary(summary, ["bind", "haven"]), []);
+});
+
+test("agents: the release check refuses every impossible value (each rule has its own case)", () => {
+  const good = () => agentSummary([agentRow(1, AGENT_FIVE_1), agentRow(2, AGENT_FIVE_2), agentRow(3, AGENT_FIVE_1)]).summary;
+  const errors = (edit) => { const s = good(); edit(s); return validatePublicSummary(s, ["bind", "haven"]); };
+  assert.deepEqual(errors(() => {}), []);
+  const refused = {
+    "fraction": (s) => { s.them.maps.bind.agents.jett = 1.5; },
+    "zero": (s) => { s.them.maps.bind.agents.raze = 0; },
+    "more than games": (s) => { s.them.maps.bind.agents.omen = 4; s.them.maps.bind.agents.raze = 0; },
+    "string count": (s) => { s.them.maps.bind.agents.jett = "2"; },
+    "one agent above games, total still right": (s) => { Object.assign(s.them.maps.bind.agents, { jett: 4, viper: 2, sage: 2 }); },
+    "fractions, total still right": (s) => { Object.assign(s.them.maps.bind.agents, { jett: 1.5, raze: 1.5 }); },
+    "wrong sum": (s) => { s.them.maps.bind.agents.jett = 1; },
+    "unknown agent": (s) => { delete s.them.maps.bind.agents.raze; s.them.maps.bind.agents.nobody = 1; },
+    "fewer than five": (s) => { s.them.maps.bind.agents = { omen: 3, sage: 3, sova: 3, viper: 3 }; },
+    "composition agent missing": (s) => { delete s.them.maps.bind.agents.jett; s.them.maps.bind.agents.raze = 3; },
+    "not in alphabetical order": (s) => { const a = s.them.maps.bind.agents; s.them.maps.bind.agents = Object.fromEntries(Object.entries(a).reverse()); },
+    "array": (s) => { s.them.maps.bind.agents = Object.entries(s.them.maps.bind.agents); },
+    "on a map without games": (s) => { s.them.maps.haven.agents = s.them.maps.bind.agents; },
+    "on our side": (s) => { s.us.maps.bind.agents = s.them.maps.bind.agents; },
+    "extra key beside agents": (s) => { s.them.maps.bind.extra = 1; },
+  };
+  for (const [name, edit] of Object.entries(refused)) assert.ok(errors(edit).length, `${name} must be refused`);
+  // composition may be a tie: then only the sum and the bounds apply
+  const tie = agentSummary([agentRow(1, AGENT_FIVE_1), agentRow(2, AGENT_FIVE_2)]).summary;
+  assert.equal(tie.them.maps.bind.composition, "tie");
+  assert.deepEqual(validatePublicSummary(tie, ["bind", "haven"]), []);
 });

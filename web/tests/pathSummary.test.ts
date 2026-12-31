@@ -451,3 +451,43 @@ test("the reader refuses two 13-0 games with 14 attack and 12 defense rounds", (
   assert.throws(() => read(two(14)), LoadError);
   for (const a of [2, 13, 24]) assert.ok(read(two(a)));
 });
+
+// ---- opponent agents per map (optional, opponent only). Invented numbers.
+
+const A5 = { jett: 3, omen: 3, sage: 3, sova: 3, viper: 3 };
+const withAgents = (agents: unknown, games = 3, extra: Record<string, unknown> = {}) =>
+  good({ them: { maps: { bind: { games, rate: 67, composition: ["jett", "omen", "sage", "sova", "viper"], ...extra, agents } } } });
+
+test("agents are read next to games, rate and composition; a summary without agents still opens", () => {
+  assert.deepEqual(summaryOn(read(withAgents(A5)).them, "bind").agents, A5);
+  assert.equal(summaryOn(read(good()).them, "ascent").agents, undefined);
+  const ten = { fade: 1, jett: 2, omen: 3, raze: 1, sage: 3, sova: 3, viper: 2 };
+  assert.deepEqual(summaryOn(read(withAgents(ten, 3, { composition: "tie" })).them, "bind").agents, ten);
+  const tenAgents = { fade: 1, jett: 1, omen: 3, raze: 1, sage: 3, sova: 3, viper: 3 };
+  assert.deepEqual(summaryOn(read(withAgents(tenAgents, 3, { composition: "tie" })).them, "bind").agents, tenAgents);
+});
+
+const throwsLoad = (f: () => unknown) => { try { f(); return false; } catch (e) { return e instanceof LoadError; } };
+const badAgents: [string, unknown, number?, Record<string, unknown>?][] = [
+  ["a fraction", { ...A5, jett: 2.5 }],
+  ["zero games for an agent", { ...A5, jett: 0, raze: 3 }],
+  ["more than games", { ...A5, jett: 4, raze: 0 }],
+  ["a string", { ...A5, jett: "3" }],
+  ["a sum other than 5 x games", { ...A5, viper: 2 }],
+  ["an unknown agent", { jett: 3, omen: 3, sage: 3, sova: 3, nobody: 3 }],
+  ["fewer than five agents", { jett: 3, omen: 3, sage: 3, sova: 3 }, 3, { composition: "tie" }],
+  ["a composition agent missing", { jett: 3, omen: 3, sage: 3, sova: 3, raze: 3 }],
+  ["an array", Object.entries(A5)],
+  ["null", null],
+  ["one agent above games, total still right", { jett: 4, omen: 3, sage: 3, sova: 3, viper: 2 }],
+  ["an unknown agent, total still right", { jett: 3, omen: 3, sage: 3, sova: 3, nobody: 3 }, 3, { composition: "tie" }],
+  ["fractions, total still right", { jett: 2.5, omen: 3, raze: 1.5, sage: 3, sova: 3, viper: 2 }, 3, { composition: "tie" }],
+  ["games zero", A5, 0],
+];
+test("agents that are impossible make the file unreadable", () => {
+  for (const [name, value, games = 3, extra = {}] of badAgents) {
+    const raw = games === 0 ? good({ them: { maps: { bind: { games: 0, rate: null, agents: value } } } }) : withAgents(value, games, extra);
+    assert.ok(throwsLoad(() => read(raw)), name);
+  }
+  assert.ok(throwsLoad(() => read(good({ us: { maps: { bind: { games: 3, rate: 67, agents: A5 } } } }))), "on our side");
+});

@@ -31,3 +31,32 @@ export function frequentFive(samples: readonly (Five | null)[]): Composition | n
   if (!first) return null;
   return first.count === second?.count ? "tie" : first.names;
 }
+
+/** How many games each agent was used on one map, keys in alphabetical order. */
+export type AgentGames = Record<string, number>;
+
+/** Counts agents over the counted games of one map; null when any game has no clear five (never a partial count). */
+export function agentGames(samples: readonly (Five | null)[]): AgentGames | null {
+  if (!samples.length) return null;
+  const counts = new Map<string, number>();
+  for (const names of samples) {
+    if (!names) return null;
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return Object.fromEntries([...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/** `agents` of a map cell with `games` games: catalog agents only, whole counts from 1 to `games`, at least five agents, a total
+ *  of exactly 5 x games, and every agent of a composition list present. One copy for the writer, the release check and the reader. */
+export function validAgents(value: unknown, games: number, composition?: unknown): value is AgentGames {
+  if (!Number.isInteger(games) || games <= 0 || typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  if (entries.length < 5) return false;
+  let total = 0;
+  for (const [name, n] of entries) {
+    if (!allowed.has(name) || typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > games) return false;
+    total += n;
+  }
+  if (total !== 5 * games) return false;
+  return !Array.isArray(composition) || composition.every((name) => Object.hasOwn(value, name));
+}
