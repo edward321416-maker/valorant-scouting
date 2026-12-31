@@ -976,6 +976,10 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-roles { display: flex; flex-wrap: wrap; gap: .3em 1em; color: var(--soft); font-size: .94em; }
 .scrim-roles b { color: var(--ink); }
 @media (min-width: 1001px) {
+  .scrim-roles { align-items: center; gap: .3em 1.3em; font-size: clamp(15px, 1.1vw, 17px); }
+  .scrim-roles b { font-size: 1.15em; }
+}
+@media (min-width: 1001px) {
   .scrim-wanted-layout { grid-template-columns: minmax(0, 48em) minmax(26em, 1fr); }
 }
 .scrim-wanted-editor { max-width: 48em; display: flex; flex-direction: column; gap: 0.85em; }

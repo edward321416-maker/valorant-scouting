@@ -1,8 +1,7 @@
-import { SCRIM_AGENTS } from "./scrims/agents.ts";
+import { roles, SCRIM_AGENTS } from "./scrims/agents.ts";
 import type { ScrimAgent } from "./scrims/model.ts";
 import type { Slots } from "./coachPlan.ts";
 
-export const roles = ["Duelist", "Initiator", "Controller", "Sentinel"] as const;
 const order = new Map(SCRIM_AGENTS.map(a => [a.key, roles.indexOf(a.role)]));
 
 export function roleOrder(slots: Slots) {

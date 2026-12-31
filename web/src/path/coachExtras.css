@@ -57,8 +57,6 @@
     & .cc-agents :is(button, .cc-static) { display: grid; justify-items: center; width: 100%; padding: 9px 0; gap: 4px }
     & .cc-static { border: 1px solid var(--cc-border); border-radius: 6px; font-weight: 600 }
     & .cc-agents :is(img, span) { height: 54px; width: 54px }
-    & .counts { display: flex; align-items: center; gap: 1.3em; color: var(--soft) }
-    & .counts b { color: var(--ink); font-size: 1.15em }
     & .cc-status { min-height: 1.5em }
     :root[data-look="black"] & .cc-status strong { outline: 1px solid var(--cc-border) }
     & .cc-status strong { padding: 2px 9px; border-radius: 4px; color: white; background: var(--plan); margin-right: 7px }
