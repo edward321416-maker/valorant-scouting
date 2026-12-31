@@ -1,0 +1,19 @@
+/* Match preparation on desktop. Keep the original narrow-screen rules. */
+@media (min-width: 1001px) {
+  .cc {
+    & .cc-toolbar { min-height: 3.75em; gap: .55em; flex-wrap: wrap }
+    & .cc-heading { min-height: 5em }
+    & .cc-toolbar label { font-weight: 600 }
+    & .cc-toolbar select { margin-left: 4px; max-width: 12em }
+    & .cc-toolbar small { display: block; font-size: .84em }
+    & .cc-sets { gap: 10px; margin-top: 12px }
+    & .cc-sets[data-sets="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+    & .cc-sets > * { padding: 0 10px; gap: 7px; min-height: 48px }
+    & .cc-sets span { font-size: 14px }
+    & .cc-sets b { font-size: 16px }
+    & .cc-sets[data-sets="5"] span:last-child { font-size: 13px }
+    & .cc-deck .cc-rate { padding-block: .46em }
+    & .cc-deck .cc-art { height: 9vh }
+    & .cc-stats { padding: .33em }
+  }
+}

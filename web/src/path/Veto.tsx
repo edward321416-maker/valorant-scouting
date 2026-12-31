@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { navigate, stayAt } from "../prep/nav";
-import { advance, copyToOther, fresh, playable, simulate, type Book, type Move, type Plan } from "./coachPlan";
+import { advance, copyToOther, configure, formatOf, reset, undo, type Format, playable, simulate, type Book, type Move, type Plan } from "./coachPlan";
 import { Cards, SetStrip, Turns } from "./CoachCards";
 import { CoachBrief, CoachPrep } from "./CoachPrep";
 import type { MatchEntry } from "../matchLink";
@@ -16,6 +16,10 @@ import { adviceOf, titleOf } from "./veto.ts";
 import { MapRate } from "./MapRate";
 import { momentOf } from "./eligible";
 import { useCoachDraft } from "./useCoachDraft";
+
+import "./coachExtras.css";
+
+const formats = { bo3: "Bo3", bo5: "Bo5", "upper-bo5": "Upper-bracket Bo5" };
 
 function RecordPanel({ record, map, team, us }: { record: ScreenRecord; map: string; team: string; us: string }) {
   const rows = record.meetings(map);
@@ -109,9 +113,28 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
   const side = view.sets[view.waiting];
   const other = book.active === "A" ? "B" : "A";
   const label = "Plan " + book.active;
-  const title = view.done ? "Veto complete" : side ?
-    (side.chooser === "us" ? "Our" : "Their") + " starting side on " + mapName(side.map!) :
-    (turn.team === "us" ? "Our" : "Their") + " " + turn.action.toLowerCase();
+  const format = formatOf(plan);
+  const locked = !!plan.moves.length;
+  const team = { us, them };
+  const chooser = (turn?.team === "us" ? them : us);
+  const title = view.done ? "Veto complete" : side ? "Starting side on " + mapName(side.map!) :
+    (turn.team === "us" ? "Our " : "Their ") + (turn.action === "Pick" ? "pick · Set " + (view.current - 1) :
+      view.current < 2 && !(plan.upper && view.current === 1) ? "first ban" : "second ban");
+  const description = view.done ? "Starting sides below are ours." :
+    turn.action === "Pick" ? team[turn.team] + " picks the map. " + chooser + " chooses the side." :
+    plan.upper ? team[plan.upper] + " bans twice. " + team[plan.first] + " picks first as Team A." :
+    team[turn.team] + " bans a map. Select a map, then confirm.";
+  const settings = (patch: Partial<Pick<Plan, "format" | "upper" | "first">>) => {
+    select(null);
+    save(configure(book, patch));
+  };
+  const teamSelect = (field: "first" | "upper") =>
+    <label>{field === "first" ? "Team A" : "Upper bracket"}
+      <select value={plan[field]} disabled={locked || !!panel} aria-describedby={locked ? "locked" : undefined}
+        onChange={e => settings({ [field]: e.target.value })}>
+        <option value="us">{us}</option><option value="them">{them}</option>
+      </select>
+    </label>;
 
   return <Frame title={them + (panel ? " · " + mapName(panel) : "") + " · Opponent Scout"} kind="veto" entry={entryId}>
     <div className="cc" data-panel={!!panel} data-page={step}>
@@ -133,34 +156,35 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
           if (window.confirm(`Replace Plan ${other} with a copy of ${label}, including agents and calls? This cannot be undone.`))
             switchPlan(copyToOther(book));
         }}>Copy to Plan {other}</button>
-        <span>Bo3 simulation · Provisional order</span>
-        {inVeto && <>
-          <select aria-label="Opening team" disabled={!!plan.moves.length || !!panel} value={plan.first}
-            onChange={(e) => { select(null); change({ ...plan, first: e.target.value === "them" ? "them" : "us" }); }}>
-            <option value="us">We go first (A)</option>
-            <option value="them">They go first (B)</option>
+        <span>Riot veto order{locked && inVeto && <small id="locked">Reset the plan to change the format</small>}</span>
+        {inVeto ? <>
+          <select aria-label="Format" disabled={locked || !!panel} value={format}
+            aria-describedby={locked ? "locked" : undefined}
+            onChange={e => settings({ format: e.target.value as Format })}>
+            {Object.entries(formats).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
           </select>
+          {plan.upper && teamSelect("upper")}
+          {teamSelect("first")}
           <button disabled={!plan.moves.length || !!panel} onClick={() => {
             select(null);
             focusTurn.current = true;
-            change({ ...plan, moves: plan.moves.slice(0, -1), set: 0 });
+            change(undo(plan));
           }}>Undo</button>
           <button disabled={!!panel} onClick={() => {
             if (window.confirm("Clear " + label + " on this browser, including saved agents and calls? The other plan stays intact.")) {
               select(null);
               focusTurn.current = true;
-              change(fresh());
+              change(reset(plan));
             }
           }}>Reset plan</button>
-        </>}
+        </> : <b>{formats[format]}</b>}
       </div>}
       {inVeto && !panel && <Turns view={view} />}
       {(scouting || inVeto) && <div className="cc-heading">
         <div aria-live="polite">
           <Title>{scouting ? them : title}</Title>
           <p>{scouting ? titleOf(prep, them) : panel ? "Inspecting only. Close stats to resume." :
-            view.done ? "Starting sides below are ours." : side ? (view.waiting === 2 ? "Team A chooses the decider side." : "The other team picked this map.") :
-            "Select a map, then confirm. Stats only opens the record."}</p>
+            description}</p>
           {scouting && advice && (advice.pick.length || advice.ban.length) ? <p className="cc-advice">
             {advice.text} <Go className="why" href={hrefOf({ match: entry.series, open: panel, show: "why" })}>Why we say this</Go>
           </p> : null}

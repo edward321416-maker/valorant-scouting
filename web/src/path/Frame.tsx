@@ -68,6 +68,7 @@ export function Frame({
       )}
       <main className={`screen screen--${kind}`}>{children}</main>
       <footer className="legal">
+        <p>Veto order checked against VCT Pacific SEA Opens 2027 §10.10, Challengers SEA 2026 §10.10, VCT NA Open 2026 rules 45–48 and Esports World Cup 2026 §5.5.1.</p>
         <p>{NOTICE}</p>
         <button type="button" popoverTarget="about">
           Data and notices
