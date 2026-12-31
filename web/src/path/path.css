@@ -846,6 +846,11 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-list tbody td { padding: 0.32em 0.55em; border-top: 1px solid var(--hair); vertical-align: middle; font-size: 0.94em; }
 .scrim-list tbody tr:first-child td { border-top: 0; }
 .scrim-list tbody td:first-child { padding-left: 0; }
+.scrim-list tbody .scrim-list__extra td { border-top: 0; padding: 0 0 .5em; font-size: .9em; }
+.scrim-details { display: flex; gap: 1em; align-items: baseline; }
+.scrim-details .link { flex: none; }
+.scrim-memo { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; padding-left: .7em; border-left: 3px solid var(--cc-border); }
+.scrim-memo[data-expanded="false"] { max-height: 2lh; overflow: hidden; }
 .scrim-list__date { white-space: nowrap; color: var(--soft); }
 .scrim-list__opp { font-weight: 600; color: var(--ink); max-width: 14em; overflow-wrap: anywhere; }
 .scrim-list__map { white-space: nowrap; }
