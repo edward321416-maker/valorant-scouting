@@ -39,7 +39,7 @@ export function FacesRow({ team, slots, assets, players, open }: Faces & {
 
 /** The agents an opponent used on a map when no single five is the most used: the same tiles as a five, with "3 of 3" under each name. */
 export function AgentCounts({ games, agents, assets }: { games: number; agents: readonly { agent: string; games: number }[]; assets: PrepAssets | null }) {
-  return <ul className="cc-agents cc-agents--counts" aria-label={"Agents used, in how many of " + games + (games === 1 ? " game" : " games")}>
+  return <ul className="cc-agents cc-agents--counts" data-many={agents.length > 5} aria-label={"Agents used, in how many of " + games + (games === 1 ? " game" : " games")}>
     {agents.map(({ agent, games: n }) => <li key={agent}>
       <div className="cc-static"><Portrait agent={agent as ScrimAgent} assets={assets} />{agentName(agent)}</div>
       <strong>{n} of {games}</strong>

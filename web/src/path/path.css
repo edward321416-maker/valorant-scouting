@@ -1409,3 +1409,9 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .cc-agents--counts > li { display: grid; gap: 5px; text-align: center; }
 .cc-agents--counts .cc-static { display: grid; place-items: center; gap: .45em; padding: .75em .2em; border: 1px solid var(--cc-border); border-radius: 6px; font-weight: 600; }
 .cc-agents--counts strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* More than five agents: two or more rows, so the tiles are compact and the page keeps its height. */
+.cc-agents--counts[data-many="true"] { margin: .4em 0; gap: .3em; }
+.cc-agents--counts[data-many="true"] > li { gap: 3px; }
+.cc-agents--counts[data-many="true"] .cc-static { padding: .25em .2em; gap: .12em; }
+.cc-agents--counts[data-many="true"] :is(span,img) { height: 2rem; width: 2rem; font-size: 1em; }
+.cc-agents--counts[data-many="true"] strong { font-size: .92em; line-height: 1.2; }

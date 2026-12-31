@@ -29,6 +29,7 @@ async function context({ blocked = false, missing = false, roundProbe = false, n
   }
   if (noAgents) for (const cell of Object.values(summary.them.maps)) delete cell.agents;
   if (roundProbe) for (const map of ["bind", "lotus", "corrode"]) {
+    delete summary.them.maps[map].agents; // the probe changes the games, and the counts would no longer add up
     Object.assign(summary.them.maps[map], { games: 2, rate: 50, rounds: {
       attack: { won: 8, played: 20 }, defense: { won: 14, played: 24 },
     } });
