@@ -127,9 +127,11 @@ function readRounds(value: unknown, field: "attack" | "defense", ours: number, t
 export function validVideo(value: unknown): value is string {
   if (typeof value !== "string" || value.length > VIDEO_LIMIT ||
       !/^https?:\/\/[^/?#\\]/i.test(value) || /[\s\\\p{Cc}]/u.test(value)) return false;
+  // URL normalizes empty credentials away, including the misleading :@ form.
+  if (/^https?:\/\/[^/?#]*@/i.test(value)) return false;
   try {
     const url = new URL(value);
-    return !!url.hostname && (url.protocol === "http:" || url.protocol === "https:");
+    return !url.username && !url.password && !!url.hostname && (url.protocol === "http:" || url.protocol === "https:");
   } catch {
     return false;
   }

@@ -11,7 +11,7 @@ import { storeKey } from "../src/prep/store.ts";
 import { EXAMPLE_SCRIMS, scrimsForDisplay } from "../src/path/scrims/example.ts";
 import { FILE_FORMAT, FILE_VERSION, MAX_IMPORT_BYTES, makeScrimFile, parseScrimFile, type ReadResult } from "../src/path/scrims/file.ts";
 import { browserScrimStore, createScrimStore, SCRIM_STORE_PREFIX, SCRIM_STORE_VERSION, watchScrims, type SaveResult } from "../src/path/scrims/store.ts";
-import type { Five, Scrim, ScrimInput } from "../src/path/scrims/model.ts";
+import { validVideo, type Five, type Scrim, type ScrimInput } from "../src/path/scrims/model.ts";
 
 const five: Five = ["omen", "cypher", "sova", "breach", "neon"];
 const other: Five = ["omen", "cypher", "sova", "breach", "jett"];
@@ -462,6 +462,9 @@ test("watch scrim changes once per burst, browser clear and history return, and 
 test("private scrim fields survive edits and backups, never the view-only payload", async () => {
   const env = setup(), a = env.tab(), b = env.tab();
   const row = success(a.addScrim({ ...base, memo: "<plain>\ntext", video: "https://example.test/watch" }));
+  const reloaded = readable(env.tab().load()).scrims[0];
+  assert.equal(reloaded.memo, "<plain>\ntext");
+  assert.equal(reloaded.video, "https://example.test/watch");
   const form = buildScrimInput(scrimFormFromScrim(row), new Date(time));
   assert.ok(form.ok);
   const input = form.value;
@@ -507,7 +510,8 @@ test("legacy imports, strict private fields and failed edits leave saved choices
   success(store.importFile(backup([record("old")], { haven: { five, changedAt: time } }, [], 1)));
   assert.deepEqual(wantedLineup(readable(store.load()), "haven", "Main"), { five });
   const original = new Map(env.data);
-  for (const video of ["javascript:alert(1)", "data:text/plain,a", "ftp://example.test", "/watch", "//foo", "https:/foo",
+  for (const video of ["https://user:pass@evil.test/", "https://:@evil.test/", "https://example.test@evil.test",
+    "https://evil.test%2F@good.test/", "https://@example.test", "javascript:alert(1)", "data:text/plain,a", "ftp://example.test", "/watch", "//foo", "https:/foo",
     "https://", "http:foo", "https://x/" + "a".repeat(2040), 3]) {
     assert.equal(store.addScrim({ ...base, video }).saved, false);
     assert.equal(store.importFile(backup([record("old", later, { video: String(video) })])).saved, false);
@@ -559,4 +563,88 @@ test("two tabs can return to examples without resetting, mixing or writing pract
   assert.equal(readable(a.exportFile()).text, before);
   env.blocked(true);
   assert.deepEqual(a.show("example"), { saved: false, reason: "unavailable" });
+});
+
+test("only extended rows and backups need version two, including imports and returning to plain data", () => {
+  const env = setup(), store = env.tab();
+  const version = (key: string) => JSON.parse(env.data.get(key)!).version;
+  const file = () => readable(store.exportFile()).text;
+  success(store.startEmpty());
+  const plain = success(store.addScrim(base));
+  const main = key("wanted", "haven");
+  success(store.setWantedFive("haven", five));
+  assert.equal(version(key("started")), 1);
+  assert.equal(version(key("scrim", plain.id)), 1);
+  assert.equal(version(main), 1);
+  assert.equal(JSON.parse(file()).version, 1);
+  for (const patch of [{ memo: "test" }, { video: "HTTPS://example.test/watch@2" }]) {
+    const added = success(store.addScrim({ ...base, ...patch }));
+    assert.equal(version(key("scrim", added.id)), 2);
+    assert.equal(JSON.parse(file()).version, 2);
+    success(store.deleteScrim(added.id));
+    assert.equal(version(key("deleted", added.id)), 1);
+    assert.equal(JSON.parse(file()).version, 1);
+  }
+  for (const patch of [{ status: "ready" } as const, { players: { omen: "A" } }]) {
+    success(store.setLineup("haven", "Main", { five, ...patch }, readable(store.load()).choices!.haven!.changedAt));
+    assert.equal(version(main), 2);
+    assert.equal(JSON.parse(file()).version, 2);
+  }
+  success(store.setWantedFive("haven", null));
+  assert.equal(version(main), 1);
+  success(store.setLineup("haven", "Sub", { five }, readable(store.load()).choices!.haven!.changedAt));
+  assert.equal(version(main), 2);
+  assert.equal(JSON.parse(file()).version, 2);
+  const copy = setup();
+  success(copy.tab().importFile(file()));
+  assert.deepEqual(readable(copy.tab().load()), readable(store.load()));
+  assert.equal(JSON.parse(copy.data.get(main)!).version, 2);
+  assert.equal(JSON.parse(copy.data.get(key("scrim", plain.id))!).version, 1);
+});
+
+test("trimming is form only and uppercase HTTPS works", () => {
+  const url = "HTTPS://example.test/@account?v=watch";
+  const pasted = "  " + url + "\n";
+  assert.equal(validVideo(pasted), false);
+  assert.ok(validVideo(url));
+  const form = buildScrimInput({ ...scrimFormFromScrim(record("one")), video: pasted }, new Date(time));
+  assert.ok(form.ok);
+  assert.equal(form.value.video, url);
+});
+
+test("changing the wanted agents clears inherited readiness, reordering keeps it", () => {
+  const store = setup().tab();
+  const current = () => readable(store.load()).choices!.haven!;
+  success(store.setLineup("haven", "Main", { five, status: "ready" }, null));
+  success(store.setWantedFive("haven", [...five].reverse()));
+  assert.equal(current().status, "ready");
+  success(store.setWantedFive("haven", other));
+  assert.equal(current().status, undefined);
+  success(store.setLineup("haven", "Main", { five, status: "testing" }, current().changedAt));
+  assert.equal(current().status, "testing");
+});
+
+test("every own write exits examples, and failure changing the source rolls back the data", () => {
+  const env = setup(), store = env.tab();
+  function write<T>(action: () => SaveResult<T>) {
+    success(store.show("example"));
+    const result = success(action());
+    assert.equal(scrimsForDisplay(readable(env.tab().load())).example, false);
+    return result;
+  }
+  write(() => store.startEmpty());
+  write(() => store.startEmpty());
+  const row = write(() => store.addScrim(base));
+  write(() => store.updateScrim(row.id, { ...base, memo: "note" }, row.changedAt));
+  const undo = write(() => store.deleteScrim(row.id));
+  write(() => store.undoDelete(undo));
+  write(() => store.setWantedFive("haven", five));
+  write(() => store.setLineup("bind", "Sub", { five }, null));
+  write(() => store.importFile(backup([record("new")])));
+  write(() => store.importFile(backup()));
+  success(store.show("example"));
+  const before = new Map(env.data);
+  env.fail(2);
+  assert.deepEqual(store.addScrim(base), { saved: false, reason: "storage" });
+  assert.deepEqual(env.data, before);
 });

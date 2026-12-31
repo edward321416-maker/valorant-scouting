@@ -276,9 +276,10 @@ export function buildScrimInput(state: ScrimFormState, now = new Date()): FormBu
   const firstField = FORM_FIELD_ORDER.find((field) => problems[field] !== undefined);
   if (firstField) return { ok: false, problems, firstField };
 
+  const video = state.video?.trim();
   const checked = validateScrimInput({
     ...(state.memo && { memo: state.memo }),
-    ...(state.video && { video: state.video }),
+    ...(video && { video }),
     date,
     opponent,
     map: state.map,

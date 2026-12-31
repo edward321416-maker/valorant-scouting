@@ -3,7 +3,7 @@ import { EXAMPLE_SCRIMS } from "../src/path/scrims/example.ts";
 import { SCRIM_MAPS } from "../src/path/scrims/model.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { advance, configure, copyToOther, editNotes, formatOf, fresh, noteKey, simulate, startBook, undo, type Plan } from "../src/path/coachPlan.ts";
+import { advance, configure, copyToOther, editNotes, formatOf, fresh, noteKey, reset, simulate, startBook, undo, type Plan } from "../src/path/coachPlan.ts";
 import { createDraft, fixtureKey } from "../src/path/coachDraft.ts";
 import { SCRIM_AGENTS, countRoles } from "../src/path/scrims/agents.ts";
 
@@ -49,6 +49,7 @@ test("all veto orders, independent upper and first, locked settings and persiste
         Main: SCRIM_AGENTS.slice(set, set + 5).map(a => a.key), attack: "go" + set, defense: "hold" + set,
       });
     }
+    assert.deepEqual(reset(plan), book.A);
     const locked = { ...book, A: plan };
     assert.equal(configure(locked, { first: b, format: "bo3", upper: b }), locked);
     assert.equal(configure({ ...locked, active: "B" }, { format: "bo3" }).A, plan);
@@ -108,6 +109,15 @@ test("literal v1, old and new writers under one lock, invalid versions and field
 });
 
 test("the saved role catalog covers every selection, including unknown agents", () => {
+  const expected = {
+    astra: "Controller", breach: "Initiator", brimstone: "Controller", chamber: "Sentinel", clove: "Controller",
+    cypher: "Sentinel", deadlock: "Sentinel", fade: "Initiator", gekko: "Initiator", harbor: "Controller",
+    hush: "Duelist", iso: "Duelist", jett: "Duelist", "kay/o": "Initiator", killjoy: "Sentinel",
+    miks: "Controller", neon: "Duelist", omen: "Controller", phoenix: "Duelist", raze: "Duelist",
+    reyna: "Duelist", sage: "Sentinel", skye: "Initiator", sova: "Initiator", tejo: "Initiator",
+    veto: "Sentinel", viper: "Controller", vyse: "Sentinel", waylay: "Duelist", yoru: "Duelist",
+  };
+  assert.deepEqual(Object.fromEntries(SCRIM_AGENTS.map(a => [a.key, a.role])), expected);
   const keys = SCRIM_AGENTS.map(a => a.key);
   const counts = countRoles([...keys, null, "", "unlisted"]);
   assert.equal(counts.unknown, 1);
@@ -147,4 +157,26 @@ test("sample records reconcile with all 46 games, flags persist independently pe
   const cleared = editNotes(changed, pool, "haven", { Sub: [null, null, null, null, null] });
   assert.equal(cleared.notes[key].example, undefined);
   assert.equal(applyPractice(p, pool, practiceLineup(own, "bind", "Main")!), p);
+});
+
+test("both literal v1 Bo3 plans restore all set fives, calls and selection through a save", () => {
+  const storage = memory(), key = fixtureKey(fixture);
+  function plan(first: string) {
+    const moves = [{ map: "ascent" }, { map: "bind" }, { map: "haven" }, { side: "Defense" },
+      { map: "lotus" }, { side: "Attack" }, { map: "pearl" }, { map: "icebox" }, { side: "Attack" }];
+    const notes = Object.fromEntries(["haven", "lotus", "split"].map((map, i) => [i + ":" + map, {
+      Main: ["omen", "sage", "neon", "sova", "fade"], Sub: ["jett", "sova", "viper", "sage", "omen"],
+      opponent: ["astra", "neon", "breach", "sage", "sova"], tier: i === 1 ? "Sub" : "Main",
+      attack: first + map, defense: map + first,
+    }]));
+    return { first, moves, notes, set: 2 };
+  }
+  const book = { active: "B", A: plan("us"), B: plan("them") };
+  storage.setItem(key, JSON.stringify({ version: 1, fixture: key, book }));
+  const tab = createDraft(fixture, storage);
+  assert.deepEqual(tab.snapshot().book, book);
+  const edited = editNotes(tab.snapshot().book.B, pool, "split", { defense: "hold" });
+  tab.save({ ...tab.snapshot().book, B: edited });
+  book.B.notes["2:split"].defense = "hold";
+  assert.deepEqual(JSON.parse(storage.getItem(key)!), { version: 1, fixture: key, book });
 });

@@ -5,7 +5,12 @@ import {
 } from "./model.ts";
 
 export const FILE_FORMAT = "our-scrims";
-export const FILE_VERSION = 1;
+export const FILE_VERSION = 2;
+
+// Old readers can still open every row or file that fits the original schema.
+export function needsV2(value: unknown): boolean {
+  return isObj(value) && ["memo", "video", "status", "players", "sub"].some(key => Object.hasOwn(value, key));
+}
 export const MAX_IMPORT_BYTES = 2_000_000;
 export const DAY_MS = 86_400_000;
 
@@ -109,7 +114,7 @@ export function parseScrimFile(text: string): ReadResult<ScrimBackup, FileProble
   }
   if (!isObj(value) || value.format !== FILE_FORMAT) return { ok: false, reason: "format" };
   if (typeof value.version === "number" && value.version > FILE_VERSION) return { ok: false, reason: "newer" };
-  if (value.version !== FILE_VERSION || !hasOnly(value, ["format", "version", "scrims", "wanted", "deleted"])) {
+  if ((value.version !== 1 && value.version !== FILE_VERSION) || !hasOnly(value, ["format", "version", "scrims", "wanted", "deleted"])) {
     return { ok: false, reason: "broken" };
   }
   const book = readBook(value.scrims, value.wanted, value.deleted);
@@ -119,11 +124,12 @@ export function parseScrimFile(text: string): ReadResult<ScrimBackup, FileProble
 export function makeScrimFile(book: ScrimBackup, date: Date): ReadResult<{ name: string; text: string }, "broken"> {
   const checked = readBook(book.scrims, book.wanted, book.deleted);
   if (!checked) return { ok: false, reason: "broken" };
+  const version = checked.scrims.some(needsV2) || Object.values(checked.wanted).some(needsV2) ? FILE_VERSION : 1;
   return {
     ok: true,
     value: {
       name: FILE_FORMAT + "-" + localDay(date) + ".json",
-      text: JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, ...checked }),
+      text: JSON.stringify({ format: FILE_FORMAT, version, ...checked }),
     },
   };
 }

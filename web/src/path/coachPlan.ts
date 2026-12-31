@@ -59,6 +59,7 @@ export function configure(book: Book, patch: Partial<Pick<Plan, "first" | "forma
   return next;
 }
 
+export const reset = (plan: Plan): Plan => ({ ...plan, moves: [], notes: {}, set: 0 });
 export const undo = (plan: Plan): Plan => ({ ...plan, moves: plan.moves.slice(0, -1), set: 0 });
 
 export interface SetChoice {

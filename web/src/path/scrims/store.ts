@@ -1,7 +1,7 @@
 import { browserStorage, isObj, type StorageLike } from "../../prep/store.ts";
 import { sameWantedFive } from "./counts.ts";
 import {
-  DAY_MS, hasOnly, makeScrimFile, parseScrimFile, readDeletion, readJson, readScrim, readWanted,
+  DAY_MS, hasOnly, makeScrimFile, needsV2, parseScrimFile, readDeletion, readJson, readScrim, readWanted,
   type FileProblem, type ReadProblem, type ReadResult, type ScrimBackup,
 } from "./file.ts";
 import {
@@ -10,7 +10,7 @@ import {
 } from "./model.ts";
 
 export const SCRIM_STORE_PREFIX = "c9path.our-scrims:";
-export const SCRIM_STORE_VERSION = 1;
+export const SCRIM_STORE_VERSION = 2;
 const scrimKey = (id: string) => SCRIM_STORE_PREFIX + "scrim:" + id;
 const deletionKey = (id: string) => SCRIM_STORE_PREFIX + "deleted:" + id;
 const wantedKey = (map: ScrimMap) => SCRIM_STORE_PREFIX + "wanted:" + map;
@@ -77,7 +77,7 @@ function decode(key: string, raw: string): Stored {
   const row = readJson(raw);
   if (!isObj(row)) return broken;
   if (typeof row.version === "number" && row.version > SCRIM_STORE_VERSION) return { ok: false, reason: "newer" };
-  if (row.version !== SCRIM_STORE_VERSION || !hasOnly(row, ["version", "value"])) return broken;
+  if ((row.version !== 1 && row.version !== SCRIM_STORE_VERSION) || !hasOnly(row, ["version", "value"])) return broken;
   const [kind, suffix] = key.slice(SCRIM_STORE_PREFIX.length).split(":", 2);
   switch (kind) {
     case "scrim": {
@@ -99,7 +99,7 @@ function decode(key: string, raw: string): Stored {
   }
 }
 
-const encode = (value: unknown) => JSON.stringify({ version: SCRIM_STORE_VERSION, value });
+const encode = (value: unknown) => JSON.stringify({ version: needsV2(value) ? SCRIM_STORE_VERSION : 1, value });
 const later = (first: string, second: string) => Date.parse(first) > Date.parse(second);
 const deletionWins = (deletion: Deletion, scrim: Scrim) => !later(scrim.changedAt, deletion.deletedAt);
 
@@ -172,7 +172,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
   function show(source: ScrimSource): SaveResult<null> {
     if (!storage) return failed("unavailable");
     try {
-      return commit([{ key: SOURCE_KEY, before: storage.getItem(SOURCE_KEY), after: source }], null);
+      return apply([{ key: SOURCE_KEY, before: storage.getItem(SOURCE_KEY), after: source }], null);
     } catch {
       return failed("unavailable");
     }
@@ -196,6 +196,18 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
   }
 
   function commit<T>(edits: readonly Edit[], value: T): SaveResult<T> {
+    if (!storage) return failed("unavailable");
+    try {
+      // Without a preference, any own record already selects ours via started.
+      const before = storage.getItem(SOURCE_KEY);
+      const select = before === "example" ? [{ key: SOURCE_KEY, before, after: "ours" }] : [];
+      return apply([...edits, ...select], value);
+    } catch {
+      return failed("unavailable");
+    }
+  }
+
+  function apply<T>(edits: readonly Edit[], value: T): SaveResult<T> {
     const target = storage;
     if (!target) return failed("unavailable");
     // Write each new winner before removing its old counterpart. If interrupted,
@@ -338,6 +350,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
       ? Object.fromEntries(Object.entries(players).filter(([key]) => next.some(agent => agent === key)))
       : players;
     const updated = next ? { ...details, five: next, ...(filtered !== undefined && { players: filtered }) } : null;
+    if (updated && lineup === undefined && !sameWantedFive(storedFive, next)) delete updated.status;
     const choice = readWanted({
       ...(tier === "Main" ? updated ?? { five: null } : main),
       sub: tier === "Sub" ? updated ?? undefined : sub,
@@ -350,7 +363,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
   function startEmpty(): SaveResult<null> {
     const current = snapshot();
     if (!current.ok) return failed(current.reason);
-    if (current.value.started) return saved(null);
+    if (current.value.started) return commit([], null);
     const rows = readKeys([STARTED_KEY]);
     if (!rows.ok) return failed(rows.reason);
     return commit([change(STARTED_KEY, rows.value, encode(true))], null);
@@ -415,7 +428,7 @@ export function createScrimStore({ storage, now = () => new Date(), newId = fres
     }
     if (puts.length === 0) {
       const started = startEmpty();
-      if (!started.saved) return started;
+      return started.saved ? saved(counts) : started;
     }
     return commit([...puts, ...removes], counts);
   }
