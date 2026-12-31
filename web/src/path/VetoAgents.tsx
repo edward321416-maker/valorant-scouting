@@ -1,17 +1,55 @@
+import { useLayoutEffect, useRef } from "react";
 import type { PrepAssets } from "../prep/assets";
 import { Portrait } from "./CoachAgents";
 import type { ScrimAgent } from "./scrims/model";
 import type { AgentsRow } from "./agentsRow";
 
-/** One line under the veto cards: the opponent's agents on the selected map. Always the same box, so nothing moves. */
-export function VetoAgents({ row, opponent, assets }: { row: AgentsRow; opponent: string; assets: PrepAssets | null }) {
-  return <section className="cc-vagents" aria-label={opponent + " agents on the selected map"} data-kind={row.kind}>
+// Sizes in px at the 15 px text of a 1366 px screen; the box is in em, so they scale with the text around it.
+const EM = 15;
+const GAP_FROM = (n: number) => (n <= 6 ? 40 : 18);
+const GAP_MIN = 8;
+const PIC = 34;
+const PIC_MIN = 28;
+
+/** The approved sizes whenever the agents fit; otherwise the space between agents shrinks first (to 8 px), then the portraits (to 28 px). */
+function fit(list: HTMLElement) {
+  const n = list.children.length;
+  const set = (gap: number, pic: number) => {
+    list.style.setProperty("--gap", gap / EM + "em");
+    list.style.setProperty("--pic", pic / EM + "em");
+    return list.scrollWidth <= list.clientWidth + 0.5;
+  };
+  for (let gap = GAP_FROM(n); gap >= GAP_MIN; gap -= 2) if (set(gap, PIC)) return;
+  for (let pic = PIC - 1; pic >= PIC_MIN; pic -= 1) if (set(GAP_MIN, pic)) return;
+}
+
+/** One line under the veto cards: the opponent's agents on the selected map. Always the same box, so nothing moves.
+ *  `titles` are the labels of every map of the match: the label column is as wide as the longest, so the list never shifts. */
+export function VetoAgents({ row, opponent, assets, titles }: { row: AgentsRow; opponent: string; assets: PrepAssets | null; titles: readonly string[] }) {
+  const section = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = section.current?.querySelector<HTMLElement>(".cc-vagents__list");
+    if (!list) return;
+    const run = () => fit(list);
+    run();
+    const observer = new ResizeObserver(run);
+    observer.observe(list);
+    void document.fonts?.ready.then(run);
+    return () => observer.disconnect();
+  }, [row]);
+  return <section ref={section} className="cc-vagents" aria-label={opponent + " agents on the selected map"} data-kind={row.kind}>
     {row.kind === "list" ? <>
-      <div className="cc-vagents__who"><b>{row.title}</b><span>{row.sub}</span></div>
-      <ul className="cc-vagents__list" data-count={row.items.length}>{row.items.map((item) => <li key={item.agent}>
-        <Portrait agent={item.agent as ScrimAgent} assets={assets} />
-        <span><b>{item.name}</b><span>{item.count}</span></span>
-      </li>)}</ul>
+      <div className="cc-vagents__who">
+        <div><b>{row.title}</b><span>{row.sub}</span></div>
+        {titles.map((t) => <b key={t} className="cc-vagents__ghost" aria-hidden="true">{t}</b>)}
+      </div>
+      <ul className="cc-vagents__list" data-count={row.items.length}>{row.items.map((item) => {
+        const [n, rest] = item.count.split(" of ");
+        return <li key={item.agent}>
+          <Portrait agent={item.agent as ScrimAgent} assets={assets} />
+          <span><b>{item.name}</b><span><b>{n}</b> of {rest}</span></span>
+        </li>;
+      })}</ul>
     </> : <p>{row.text}</p>}
     <p className="sr" role="status" aria-atomic="true">{row.say}</p>
   </section>;

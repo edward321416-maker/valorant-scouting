@@ -190,7 +190,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
       {(scouting || inVeto) && <Cards prep={prep} record={record} pending={pending} assets={assets} selected={inVeto ? selected : null}
         view={inVeto ? view : null} open={panel} select={select} href={(m) => link(inVeto ? "veto" : undefined, m)} />}
       {inVeto && !view.done && !panel && !side && record && record.opponentAgents(selected ?? pool[0]) !== null &&
-        <VetoAgents row={agentsRow(them, selected, selected ? record.opponentAgents(selected) : null)} opponent={them} assets={assets} />}
+        <VetoAgents row={agentsRow(them, selected, selected ? record.opponentAgents(selected) : null)} opponent={them} assets={assets} titles={pool.map((m) => them + " on " + mapName(m))} />}
       {panel && <section className="vpanel" key={panel} id="vpanel" data-scroll="" aria-label={them + " on " + mapName(panel)}>
         <RecordPanel record={record} map={panel} names={team} next={hrefOf({ match: entry.series, map: panel })} />
         {record ? <Meetings record={record} map={panel} team={them} /> : retryAs("panel")}

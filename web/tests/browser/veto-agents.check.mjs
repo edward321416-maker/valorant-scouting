@@ -15,7 +15,7 @@ async function lineCheck(p) {
   const m = await p.evaluate(() => {
     const section = document.querySelector(".cc-vagents");
     const tops = new Set([...section.querySelectorAll(".cc-vagents__list > li")].map(li => Math.round(li.getBoundingClientRect().top)));
-    const cut = [...section.querySelectorAll("li b, .cc-vagents__who b")].filter(b => b.scrollWidth > b.clientWidth).length;
+    const cut = [...section.querySelectorAll("li > span > b, .cc-vagents__who > div > b")].filter(b => b.scrollWidth > b.clientWidth).length;
     const lis = [...section.querySelectorAll(".cc-vagents__list > li")].map(li => li.getBoundingClientRect());
     const rect = section.getBoundingClientRect();
     return { lines: tops.size, cut, overflowX: section.scrollWidth - section.clientWidth, overflowY: section.scrollHeight - section.clientHeight,
@@ -41,6 +41,7 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       assert.equal(none.page, height);
       if (look === "white" && width === 1366) await shot("20-veto-agents-none");
       // A map with ten agents, then with one game, then without games, then with five agents: nothing moves.
+      const xs = [];
       const cases = [
         ["Lotus", "Emberline on Lotus", "Agents in 6 games", 10, "Omen6 of 6"],
         ["Sunset", "Emberline on Sunset", "Agents in 1 game", 5, "Breach1 of 1"],
@@ -54,17 +55,20 @@ export async function checkVetoAgents({ context, url, capture }, look) {
         assert.equal(now.row.top, none.row.top);
         assert.equal(now.row.height, none.row.height);
         assert.equal(now.page, none.page);
-        assert.equal(await row(p).locator(".cc-vagents__who b").innerText(), title);
-        assert.equal(await row(p).locator(".cc-vagents__who span").innerText(), sub);
+        assert.equal(await row(p).locator(".cc-vagents__who > div > b").innerText(), title);
+        assert.equal(await row(p).locator(".cc-vagents__who > div > span").innerText(), sub);
         assert.equal(await row(p).locator("ul").getAttribute("data-count"), String(count));
         assert.equal((await row(p).locator("li").first().innerText()).replace(/\s+/g, ""), first.replace(/\s+/g, ""));
         assert.equal(await row(p).locator("ul > li").count(), count);
         await lineCheck(p);
+        const x = await p.evaluate(() => Math.round(document.querySelector(".cc-vagents__list img, .cc-vagents__list li > span[aria-hidden]").getBoundingClientRect().left));
+        xs.push(x);
+        assert.equal(new Set(xs).size, 1, "the list starts at the same x for every map: " + xs);
         if (width === 1366 && (map === "Lotus" || map === "Sunset" || map === "Haven")) await shot("21-veto-agents-" + map.toLowerCase());
       }
       // The agents are named in the order: most games first, then by name.
       await button(p, "Select Lotus").click();
-      const names = await row(p).locator("li b").allInnerTexts();
+      const names = await row(p).locator("li > span > b").allInnerTexts();
       assert.deepEqual(names, ["Omen", "Raze", "Fade", "Viper", "Killjoy", "Jett", "Neon", "Sage", "Sova", "Yoru"]);
       // The change is announced once, in one live region of the box.
       assert.equal(await row(p).getByRole("status").count(), 1);
@@ -137,5 +141,34 @@ export async function checkAgentsPage({ context, url, capture }, look) {
     assert.equal(await section.locator(".cc-agents:not(.cc-agents--counts)").count(), 0);
     assert.ok(!(await section.locator("h2").innerText()).includes("Most used five"));
     await capture(p, "25-agents-page-tie", look);
+  } finally { await c.close(); }
+}
+
+// Ten agents with the ten longest names on a long team name, at 1366x768: the approved sizes if they fit, else less space first,
+// then smaller portraits; one line, no name cut, text size never changes.
+export async function checkCrowded({ context, url }) {
+  const c = await context({ stress: true, team: "Leviatán Esports" });
+  const p = await c.newPage();
+  try {
+    await p.setViewportSize({ width: 1366, height: 768 });
+    await p.goto(url + "&coach=veto");
+    await p.getByLabel("Format", { exact: true }).waitFor();
+    await button(p, "Select Lotus").click();
+    const m = await p.evaluate(() => {
+      const list = document.querySelector(".cc-vagents__list");
+      const pic = list.querySelector("img, li > span[aria-hidden]").getBoundingClientRect();
+      const names = [...list.querySelectorAll("li > span > b")];
+      return { gap: parseFloat(getComputedStyle(list).columnGap), pic: pic.width, fit: list.scrollWidth <= list.clientWidth,
+        font: names.map(n => getComputedStyle(n).fontSize)[0], count: names.length, page: document.documentElement.scrollHeight,
+        title: document.querySelector(".cc-vagents__who > div > b").innerText };
+    });
+    console.log("crowded", JSON.stringify(m));
+    assert.equal(m.title, "Leviatán on Lotus");
+    assert.equal(m.count, 10);
+    assert.ok(m.fit, "fits on one line");
+    assert.ok(m.gap >= 8 - .1 && m.gap < 18, "the space shrank first: " + m.gap);
+    assert.ok(m.pic >= 28 - .1 && m.pic <= 34 + .1);
+    assert.equal(m.page, 768);
+    await lineCheck(p);
   } finally { await c.close(); }
 }
