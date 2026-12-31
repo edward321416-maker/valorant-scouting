@@ -65,11 +65,9 @@ export function ExampleNotice({
       {unavailableReason ? (
         <span>{unavailableReason}</span>
       ) : (
-        <>
-          <button type="button" className="link" onClick={onStartOwn}>
-            {returning ? "Back to your own." : "Start with your own."}
-          </button>
-        </>
+        <button type="button" className="link" onClick={onStartOwn}>
+          {returning ? "Back to your own." : "Start with your own."}
+        </button>
       )}
     </div>
   );
@@ -232,12 +230,12 @@ export function ScrimListTable({
                   </td>
                 ) : null}
               </tr>
-              {editable && (memo || video) && <tr className="scrim-list__extra">
-                <td colSpan={showMap ? 8 : 7}>
+              {(memo || video) && <tr className="scrim-list__extra">
+                <td colSpan={6 + Number(showMap) + Number(editable)}>
                   <div className="scrim-details">
                     {memo && <ScrimMemo text={memo} />}
-                    {video && <a className="link" href={video} target="_blank" rel="noopener noreferrer">
-                      Watch video<span aria-hidden="true"> ↗</span><span className="sr"> (opens a new tab)</span>
+                    {video && <a className="link scrim-video" href={video} target="_blank" rel="noopener noreferrer">
+                      Watch video · <bdi>{new URL(video).host}</bdi><span aria-hidden="true"> ↗</span><span className="sr"> (opens a new tab)</span>
                     </a>}
                   </div>
                 </td>

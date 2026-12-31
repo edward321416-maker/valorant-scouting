@@ -181,20 +181,24 @@ export function ScrimsScreen({
   const handleCopyLink = useCallback(async () => {
     const seq = ++copySeqRef.current;
     const made = localDay(new Date());
-    const res = await verifiedScrimLink(display.book, made);
+    const prefix = window.location.origin + window.location.pathname;
+    const res = await verifiedScrimLink(display.book, made, DISCORD_LIMIT - prefix.length);
     if (copySeqRef.current !== seq) return;
     if (!res.ok) {
       setLinkCopied(false);
       setBanner({ kind: "error", text: res.error });
       return;
     }
-    const url = `${window.location.origin}${window.location.pathname}${res.hash}`;
-    const extra = url.length > DISCORD_LIMIT ? longLink(url.length) : null;
+    const url = prefix + res.hash;
+    const missing = res.omitted ? "Memos and videos of " + res.omitted + " older " +
+      (res.omitted === 1 ? "scrim" : "scrims") + " are left out" +
+      (url.length > DISCORD_LIMIT ? "." : " so it fits in one message.") : "";
+    const extra = [missing, url.length > DISCORD_LIMIT ? longLink(url.length) : ""].filter(Boolean).join(" ") || null;
     try {
       await navigator.clipboard.writeText(url);
       if (copySeqRef.current !== seq) return;
       setLinkCopied(true);
-      setBanner({ kind: "copied", text: LINK_COPIED_BANNER, extra });
+      setBanner({ kind: "copied", text: missing ? "Link copied." : LINK_COPIED_BANNER, extra });
     } catch {
       if (copySeqRef.current !== seq) return;
       setLinkCopied(false);

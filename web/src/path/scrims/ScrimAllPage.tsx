@@ -65,6 +65,7 @@ export function ScrimAllPage({
       </div>
 
       {!viewOnly && example && onStartOwn ? <ExampleNotice returning={returning} unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {viewOnly && banner && <p className="scrim-notice">{banner.text}</p>}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
 
       <section className="scrim-card" aria-label="All scrims by date">

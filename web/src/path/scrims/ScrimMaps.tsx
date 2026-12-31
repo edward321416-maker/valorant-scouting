@@ -98,9 +98,12 @@ export function ScrimMaps({
         {!viewOnly ? (
           <div className="scrim-head__actions">
             {showCopyButton ? (
-              <button type="button" className="btn btn--light" onClick={onCopyLink}>
-                {linkCopied ? "Link copied" : "Copy view-only link"}
-              </button>
+              <>
+                <span className="scrim-share-note" id="scrim-share-note">Anyone with this link can see results, memos, videos and player names.</span>
+                <button type="button" className="btn btn--light" aria-describedby="scrim-share-note" onClick={onCopyLink}>
+                  {linkCopied ? "Link copied" : "Copy view-only link"}
+                </button>
+              </>
             ) : null}
             <Go className="btn" href={linkTo({ view: "add", map: null })}>
               Add a scrim
@@ -115,6 +118,7 @@ export function ScrimMaps({
         <button type="button" className="link" onClick={onExample}>See the example again</button>
         <span className="quiet">Only a view. Your own scrims stay unchanged.</span>
       </div>}
+      {viewOnly && banner && <p className="scrim-notice">{banner.text}</p>}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
       {!viewOnly ? (
         <input ref={fileRef} type="file" accept=".json,application/json" className="sr" tabIndex={-1} onChange={onFileChosen} aria-label="Choose a scrim backup file" />

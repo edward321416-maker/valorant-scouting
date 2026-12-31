@@ -772,9 +772,13 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.2em; }
 .scrim-head__main { min-width: 0; }
 .scrim-head__actions { flex: none; display: flex; align-items: center; gap: 0.7em; }
+.scrim-share-note { max-width: 22em; color: var(--soft); font-size: .88em; }
 @media (min-width: 1001px) {
   .scrim-field #scrim-video { font-size: min(1em, 15px); padding-inline: .48em; }
+  .scrim-wanted-grid li > span:not(.scrim-face) { font-size: min(1em, 13px); }
 }
+.scrim-wanted-grid bdi { max-width: 100%; overflow-wrap: anywhere; color: var(--soft); }
+.scrim-details .scrim-video { flex: 0 1 auto; overflow-wrap: anywhere; min-width: min(15em, 40%); }
 .scrim-head__actions .btn { font-size: 1em; padding: 0.62em 1.2em; }
 
 .scrim-notice, .scrim-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45em 0.75em; padding: 0.48em 0.9em; border-radius: 0.4em; background: var(--card); color: var(--ink); border-left: 0.25em solid var(--here); font-size: 0.94em; }
@@ -856,6 +860,10 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-side__pic { width: 100%; aspect-ratio: 16 / 9; border-radius: 0.45em; overflow: hidden; background: var(--plate); }
 .scrim-side__pic .map__pic { width: 100%; height: 100%; border-radius: 0; }
 .scrim-side__pic img { width: 100%; height: 100%; object-fit: cover; }
+@media (min-width: 1001px) {
+  .scrim-side:has(.scrim-wanted-grid + .scrim-side__stats + p) { gap: .38em; }
+  .scrim-side:has(.scrim-wanted-grid + .scrim-side__stats + p) .scrim-side__pic { max-height: 19vh; }
+}
 .scrim-side__rule { height: 0.18em; background: var(--here); border-radius: 0.1em; }
 .scrim-side__head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8em; }
 .scrim-side__head h2 { font-size: 1.05em; font-weight: 700; }
@@ -876,7 +884,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-list tbody td:first-child { padding-left: 0; }
 .scrim-list tbody .scrim-list__extra td { border-top: 0; padding: 0 0 .5em; font-size: .9em; }
 .scrim-details { display: flex; gap: 1em; align-items: baseline; }
-.scrim-details .link { flex: none; }
+.scrim-details button { flex: none; }
 .scrim-memo { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; padding-left: .7em; border-left: 3px solid var(--cc-border); }
 .scrim-memo[data-expanded="false"] { max-height: 2lh; overflow: hidden; }
 .scrim-list__date { white-space: nowrap; color: var(--soft); }
@@ -988,6 +996,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .bar__all { flex-basis: auto; }
   .screen--scrims .title { font-size: 1.9em; }
   .scrim-head { flex-direction: column; align-items: stretch; gap: 0.7em; }
+  .scrim-head__actions:has(.scrim-share-note) { flex-wrap: wrap; }
   .scrim-head__actions .btn { width: 100%; justify-content: center; }
   .scrim-card { padding: 0.55em 0.85em; }
   .scrim-maps thead { display: none; }

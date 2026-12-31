@@ -6,12 +6,22 @@ import { agentName, mapName } from "../names";
 import { Crumb, Go, Steps, Title } from "../parts";
 import { hrefOf } from "../route";
 import { countMaps, wantedLineup } from "./counts";
-import type { ScrimBook, ScrimMap } from "./model";
+import type { Lineup, ScrimBook, ScrimMap } from "./model";
 import type { ScrimPlace } from "./route";
 import type { UndoScrim } from "./store";
 import { scrimListRows } from "./view";
 import { LINEUP_STATUS, mapHeadline, mapSummaryLine, NO_WANTED_FIVE_LABEL, recordLabel, recordText } from "./words";
 import { AgentFace, BannerBar, ExampleNotice, ScrimListTable, type ScrimBanner } from "./ScrimParts";
+
+function LineupFaces({ lineup, assets }: { lineup: Lineup; assets: PrepAssets | null }) {
+  return <ul className="scrim-wanted-grid">
+    {lineup.five.map(agent => <li key={agent}>
+      <AgentFace agent={agent} assets={assets} size="side" />
+      <span>{agentName(agent)}</span>
+      {lineup.players?.[agent] && <bdi>{lineup.players[agent]}</bdi>}
+    </li>)}
+  </ul>;
+}
 
 export function ScrimMapPage({
   map,
@@ -60,6 +70,7 @@ export function ScrimMapPage({
       {summary ? <p className="lead">{summary}</p> : null}
 
       {!viewOnly && example && onStartOwn ? <ExampleNotice returning={returning} unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {viewOnly && banner && <p className="scrim-notice">{banner.text}</p>}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
 
       <div className="scrim-map-layout">
@@ -76,22 +87,12 @@ export function ScrimMapPage({
               </Go>
             ) : null}
           </div>
-          {!viewOnly && (main || sub) && <p className="quiet">
-            {example && "Example · "}
-            {main && <>Main · {LINEUP_STATUS[main.status ?? "planning"]}</>}
-            {main && sub && <br />}
-            {sub && <>Sub · {LINEUP_STATUS[sub.status ?? "planning"]}</>}
-          </p>}
-          {row.wanted ? (
+          {main ? (
             <>
-              <ul className="scrim-wanted-grid">
-                {row.wanted.map((agent) => (
-                  <li key={agent}>
-                    <AgentFace agent={agent} assets={assets} size="side" />
-                    <span>{agentName(agent)}</span>
-                  </li>
-                ))}
-              </ul>
+              {(main.status || main.players || sub) && <p className="quiet">
+                {example && "Example · "}Main{main.status && " · " + LINEUP_STATUS[main.status]}
+              </p>}
+              <LineupFaces lineup={main} assets={assets} />
               <div className="scrim-side__stats">
                 <div className="scrim-stat">
                   <strong aria-label={row.withWantedFive && row.withWantedFive.games > 0 ? recordLabel(row.withWantedFive) : "None"}>
@@ -110,6 +111,10 @@ export function ScrimMapPage({
           ) : (
             <p className="quiet">{sub ? "No Main five chosen" : NO_WANTED_FIVE_LABEL}</p>
           )}
+          {sub && <>
+            <p className="quiet">{example && "Example · "}Sub{sub.status && " · " + LINEUP_STATUS[sub.status]}</p>
+            <LineupFaces lineup={sub} assets={assets} />
+          </>}
         </aside>
 
         <section className="scrim-card scrim-map-list" aria-label={`Scrims on ${title}`}>
