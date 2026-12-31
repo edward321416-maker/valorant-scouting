@@ -84,6 +84,13 @@ async function scenes({ context, url, capture, calls }, look) {
     await button(p, "our slot 5 Cypher").press("Enter");
     await button(p, "Neon").press("Enter");
     await shot("09-agent-picker");
+    const saved = await draft(p);
+    await button(p, "Cancel").click();
+    await button(p, "our slot 5 Cypher").waitFor();
+    await text(p, "Example five & scrims").waitFor();
+    assert.deepEqual(await draft(p), saved);
+    await button(p, "our slot 5 Cypher").press("Enter");
+    await button(p, "Neon").press("Enter");
     await button(p, "Use Neon").press("Enter");
     await button(p, "our slot 5 Neon").waitFor();
     await p.waitForFunction(() => document.activeElement.dataset.slot === "our-5");
@@ -125,6 +132,7 @@ async function scenes({ context, url, capture, calls }, look) {
 }
 export async function checkPrep(options) {
   const mode = options.mode;
+  if (!mode || mode === "joint") await joined(options);
   if (!mode || mode === "edge" || mode === "history") await edgeCases(options);
   for (const look of ["white", "black"]) if (!mode || mode === look) await scenes(options, look);
 }
@@ -297,4 +305,122 @@ async function edgeCases(options) {
     assert.equal(await text(p, "Defense 2").count(), 1);
     await capture(p, "probe-legacy", "white");
   } finally { await c.close(); }
+}
+
+async function assertSides(p, ours) {
+  const we = ["Cloud9 attack 71% · 34 rounds", "Cloud9 defense 39% · 33 rounds"];
+  const they = ["Emberline attack 40% · 20 rounds", "Emberline defense 58% · 24 rounds"];
+  for (const [i, start] of ["Attack", "Defense"].entries()) {
+    const heading = (ours ? "We" : "They") + " start " + start;
+    const choice = side(p, heading);
+    await choice.waitFor();
+    const lines = await choice.locator(":scope > *").evaluateAll(nodes =>
+      nodes.map(n => n.innerText.replace(/\s+/g, " ").trim()));
+    assert.deepEqual(lines, [heading + " →", (ours ? we : they)[i], (ours ? they : we)[1 - i]]);
+  }
+}
+
+async function joined({ context, url }) {
+  const c = await context({ roundProbe: true });
+  const p = await c.newPage();
+  const scrims = url.split("?")[0] + "?scrims=";
+  const stored = () => p.evaluate(() => Object.entries(localStorage)
+    .filter(([key]) => /^(coach-plan:|c9path\.)/.test(key)).sort());
+  try {
+    await start(p, url);
+    await bans(p);
+    await confirmMap(p, "Pick", "Bind");
+    await assertSides(p, false);
+    await side(p, "They start Attack").click();
+    await confirmMap(p, "Pick", "Lotus");
+    await assertSides(p, true);
+    await side(p, "We start Defense").click();
+    await confirmMap(p, "Ban", "Haven");
+    await confirmMap(p, "Ban", "Ascent");
+    await assertSides(p, true);
+    await side(p, "We start Attack").click();
+    await link(p, "Prepare sets →").click();
+    await button(p, "Load example five").waitFor();
+    const before = await stored();
+    await button(p, "Load example five").click();
+    await button(p, "Clear five").waitFor();
+    const own = entries => entries.filter(([k]) => k.startsWith("c9path."));
+    assert.deepEqual(own(await stored()), own(before));
+    await button(p, "Clear five").click();
+    await seed(p, "lotus", 7, 5);
+    await p.goto(scrims);
+    await button(p, "See the example").click();
+    await button(p, "Back to your own.").waitFor();
+    await p.goto(url + "&coach=prep");
+    await link(p, "Add a scrim on Bind").click();
+    assert.equal(await button(p, "Bind").getAttribute("aria-pressed"), "true");
+    await p.goBack();
+    await text(p, "None of our scrims are on Bind yet").waitFor();
+    await link(p, "Scout").click();
+    await link(p, "Lotus stats").click();
+    await link(p, "Our scrims on Lotus: 5W-2L").waitFor();
+    assert.deepEqual(await p.getByRole("table").getByRole("row").evaluateAll(rows =>
+      rows.map(row => [...row.cells].map(cell => cell.innerText))), [
+      ["Team", "Map wins", "Attack rounds won", "Defense rounds won"],
+      ["Emberline", "50% · 2 games", "40% · 20 rounds", "58% · 24 rounds"],
+      ["Cloud9", "67% · 3 games", "71% · 34 rounds", "39% · 33 rounds"],
+    ]);
+    await link(p, "Our scrims on Lotus: 5W-2L").click();
+    await p.getByRole("complementary", { name: "The five we want on Lotus" }).waitFor();
+    assert.equal(await p.locator(".scrim-list__score").count(), 7);
+    await p.goBack();
+    await link(p, "Our scrims on Lotus: 5W-2L").waitFor();
+    await link(p, "Bind stats").click();
+    await link(p, "Next: agents on Bind →").click();
+    await link(p, "Open Bind scrims →").click();
+    await p.getByRole("complementary", { name: "The five we want on Bind" }).waitFor();
+    await p.goBack();
+    await link(p, "Edit wanted five").click();
+    await p.waitForURL("**?scrims=five&map=bind");
+    for (const agent of ["Raze", "Fade", "Brimstone", "Viper", "Cypher"]) await button(p, agent).click();
+    await button(p, "Match ready").click();
+    await p.locator("#scrim-player-4").fill("Test assignment");
+    await button(p, "Save").click();
+    await text(p, "Main · Match ready").waitFor();
+    await p.goBack();
+    await link(p, "Continue Plan A veto →").waitFor();
+    await p.goto(url + "&coach=prep");
+    await seedResults(p);
+    await p.goto(scrims);
+    await button(p, "See the example").click();
+    await button(p, "Back to your own.").waitFor();
+    await p.goto(url + "&coach=prep");
+    await button(p, "Load our five").click();
+    await text(p, "Match ready").waitFor();
+    await text(p, "Test assignment").waitFor();
+    await p.getByText(/1W–1L · 2 scrims/).waitFor();
+    await button(p, "our slot 1 Raze").click();
+    await button(p, "Jett").click();
+    await button(p, "Use Jett").click();
+    await button(p, "Read our scrims").waitFor();
+    assert.equal(await text(p, "Test assignment").count(), 0);
+    assert.equal(await text(p, "Match ready").count(), 0);
+    await p.goto(scrims);
+    await button(p, "Back to your own.").click();
+    await p.evaluate(() => { navigator.clipboard.writeText = async value => { window.snapshot = value; }; });
+    await button(p, "Copy view-only link").click();
+    await p.waitForFunction(() => window.snapshot);
+    const local = await stored();
+    const hash = await p.evaluate(() => new URL(window.snapshot).hash);
+    await p.goto(scrims + "map&map=bind" + hash);
+    await text(p, "View only").waitFor();
+    await text(p, "Review this").waitFor();
+    assert.deepEqual(await stored(), local);
+  } finally { await c.close(); }
+}
+
+async function seedResults(p) {
+  await p.evaluate(five => {
+    for (const win of [true, false]) {
+      const value = { id: "result-" + win, date: "2026-12-27", changedAt: "2026-12-27T00:00:00.000Z",
+        opponent: "Test team", map: "bind", ours: win ? 13 : 9, theirs: win ? 9 : 13, five,
+        ...(win && { memo: "Review this", video: "https://example.test/watch" }) };
+      localStorage.setItem("c9path.our-scrims:scrim:" + value.id, JSON.stringify({ version: win ? 2 : 1, value }));
+    }
+  }, ourFive);
 }
