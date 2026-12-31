@@ -1,5 +1,6 @@
 // Shared by the isolated producer and the two readers. Only canonical catalog keys
 // or an explicit tie cross the summary boundary. Missing evidence never breaks a rate.
+import { percentOf } from "./roundRules.ts";
 import { SCRIM_AGENTS } from "./scrims/agents.ts";
 import type { Five } from "./scrims/model.ts";
 
@@ -32,31 +33,54 @@ export function frequentFive(samples: readonly (Five | null)[]): Composition | n
   return first.count === second?.count ? "tie" : first.names;
 }
 
-/** How many games each agent was used on one map, keys in alphabetical order. */
-export type AgentGames = Record<string, number>;
+/** How often each agent was used on one map and in how many of those games the team won, keys in alphabetical order. */
+export type AgentGames = Record<string, { played: number; won: number }>;
 
-/** Counts agents over the counted games of one map; null when any game has no clear five (never a partial count). */
-export function agentGames(samples: readonly (Five | null)[]): AgentGames | null {
-  if (!samples.length) return null;
-  const counts = new Map<string, number>();
-  for (const names of samples) {
+/** Counts agents over the counted games of one map, `results[i]` being whether game i was won; null when any game has no clear five
+ *  (never a partial count). */
+export function agentGames(samples: readonly (Five | null)[], results: readonly boolean[]): AgentGames | null {
+  if (!samples.length || samples.length !== results.length) return null;
+  const counts = new Map<string, { played: number; won: number }>();
+  for (const [i, names] of samples.entries()) {
     if (!names) return null;
-    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+    for (const name of names) {
+      const c = counts.get(name) ?? { played: 0, won: 0 };
+      c.played++;
+      if (results[i]) c.won++;
+      counts.set(name, c);
+    }
   }
   return Object.fromEntries([...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-/** `agents` of a map cell with `games` games: catalog agents only, whole counts from 1 to `games`, at least five agents (six for a tie), a total
- *  of exactly 5 x games, and every agent of a composition list present. One copy for the writer, the release check and the reader. */
-export function validAgents(value: unknown, games: number, composition?: unknown): value is AgentGames {
+/** The whole number of games won that gives `rate` out of `games` (the map rate formula), or null when none does. */
+export function winsOf(rate: unknown, games: number): number | null {
+  if (typeof rate !== "number" || !Number.isInteger(games) || games <= 0) return null;
+  for (let won = 0; won <= games; won++) if (percentOf(won, games) === rate) return won;
+  return null;
+}
+
+/** `agents` of a map cell with `games` games and `rate`: catalog agents only, exactly `{ played, won }` each, whole counts with 1 <= played <= games and
+ *  0 <= won <= played, no agent with more wins than the map has (won <= W) or more losses than the map has (played - won <= games - W), at least five
+ *  agents (six for a tie), a total of exactly 5 x games played and 5 x W won, and every agent of a composition list present. One copy for the writer,
+ *  the release check and the reader. */
+export function validAgents(value: unknown, games: number, composition: unknown, rate: unknown): value is AgentGames {
   if (!Number.isInteger(games) || games <= 0 || typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const wins = winsOf(rate, games);
+  if (wins === null) return false;
   const entries = Object.entries(value);
   if (entries.length < (composition === "tie" ? 6 : 5)) return false; // two different fives have at least six agents between them
-  let total = 0;
-  for (const [name, n] of entries) {
-    if (!allowed.has(name) || typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > games) return false;
-    total += n;
+  let played = 0, won = 0;
+  for (const [name, use] of entries) {
+    if (!allowed.has(name) || typeof use !== "object" || use === null || Array.isArray(use)) return false;
+    const keys = Object.keys(use);
+    if (keys.length !== 2 || !keys.includes("played") || !keys.includes("won")) return false;
+    const { played: p, won: w } = use as { played: unknown; won: unknown };
+    if (typeof p !== "number" || typeof w !== "number" || !Number.isInteger(p) || !Number.isInteger(w)) return false;
+    if (p < 1 || p > games || w < 0 || w > p || w > wins || p - w > games - wins) return false;
+    played += p;
+    won += w;
   }
-  if (total !== 5 * games) return false;
+  if (played !== 5 * games || won !== 5 * wins) return false;
   return !Array.isArray(composition) || composition.every((name) => Object.hasOwn(value, name));
 }

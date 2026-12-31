@@ -284,7 +284,7 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
   const lineupKey = !lineupAmbiguous && eligibleGames.length > 0 ? eligibleGames[0].five_key : null;
   recon.has_verified_lineup = lineupKey !== null;
 
-  const byMap = new Map(); // map -> { games, won, samples, rounds, ids }
+  const byMap = new Map(); // map -> { games, won, samples, results, rounds, ids }
   for (const g of eligibleGames) {
     if (lineupKey === null || g.five_key !== lineupKey) {
       recon.excluded_other_roster++;
@@ -299,9 +299,9 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
       recon.excluded_conflicting_valid++;
       continue;
     }
-    const cur = byMap.get(g.map) ?? { games: 0, won: 0, samples: [], rounds: [], ids: [] };
+    const cur = byMap.get(g.map) ?? { games: 0, won: 0, samples: [], results: [], rounds: [], ids: [] };
     cur.ids.push({ series_id: g.series_id, game_number: g.game_number, game_id: g.game_id });
-    if (includeComposition) cur.samples.push(g.composition);
+    if (includeComposition) { cur.samples.push(g.composition); cur.results.push(g.won); }
     cur.rounds.push(g.rounds);
     if (g.rounds === null) {
       recon.rounds_missing_games++;
@@ -342,9 +342,9 @@ export function computeSideSummary({ series, cutoffUtc, targetSeriesId, poolMaps
         const composition = frequentFive(stat.samples);
         if (composition) maps[map].composition = composition;
         if (includeComposition) {
-          // Agents of exactly the games behind `games` and `rate`; never a partial count.
+          // Agents (games played and won) of exactly the games behind `games` and `rate`; never a partial count.
           recon.agents_missing_games += stat.samples.filter((s) => !s).length;
-          const agents = agentGames(stat.samples);
+          const agents = agentGames(stat.samples, stat.results);
           if (agents) {
             maps[map].agents = agents;
             recon.agents_maps++;

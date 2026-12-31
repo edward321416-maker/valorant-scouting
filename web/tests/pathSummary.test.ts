@@ -454,40 +454,67 @@ test("the reader refuses two 13-0 games with 14 attack and 12 defense rounds", (
 
 // ---- opponent agents per map (optional, opponent only). Invented numbers.
 
-const A5 = { jett: 3, omen: 3, sage: 3, sova: 3, viper: 3 };
-const withAgents = (agents: unknown, games = 3, extra: Record<string, unknown> = {}) =>
-  good({ them: { maps: { bind: { games, rate: 67, composition: ["jett", "omen", "sage", "sova", "viper"], ...extra, agents } } } });
+const u = (played: number, won: number) => ({ played, won });
+// Three games, two won (67%): five agents in every game won as often as the map did.
+const A5 = { jett: u(3, 2), omen: u(3, 2), sage: u(3, 2), sova: u(3, 2), viper: u(3, 2) };
+// Seven agents, 15 uses and 10 wins between them.
+const A7 = { fade: u(1, 1), jett: u(2, 1), omen: u(3, 2), raze: u(1, 1), sage: u(3, 2), sova: u(3, 2), viper: u(2, 1) };
+const A7b = { fade: u(1, 1), jett: u(1, 1), omen: u(3, 2), raze: u(1, 0), sage: u(3, 2), sova: u(3, 2), viper: u(3, 2) };
+const withAgents = (agents: unknown, games = 3, extra: Record<string, unknown> = {}, rate = 67) =>
+  good({ them: { maps: { bind: { games, rate, composition: ["jett", "omen", "sage", "sova", "viper"], ...extra, agents } } } });
 
 test("agents are read next to games, rate and composition; a summary without agents still opens", () => {
   assert.deepEqual(summaryOn(read(withAgents(A5)).them, "bind").agents, A5);
   assert.equal(summaryOn(read(good()).them, "ascent").agents, undefined);
-  const ten = { fade: 1, jett: 2, omen: 3, raze: 1, sage: 3, sova: 3, viper: 2 };
-  assert.deepEqual(summaryOn(read(withAgents(ten, 3, { composition: "tie" })).them, "bind").agents, ten);
-  const tenAgents = { fade: 1, jett: 1, omen: 3, raze: 1, sage: 3, sova: 3, viper: 3 };
-  assert.deepEqual(summaryOn(read(withAgents(tenAgents, 3, { composition: "tie" })).them, "bind").agents, tenAgents);
+  assert.deepEqual(summaryOn(read(withAgents(A7, 3, { composition: "tie" })).them, "bind").agents, A7);
+  assert.deepEqual(summaryOn(read(withAgents(A7b, 3, { composition: "tie" })).them, "bind").agents, A7b);
+  // A map with no win and a map with only wins: every agent has won nothing / everything it played.
+  const none = { fade: u(1, 0), jett: u(1, 0), omen: u(3, 0), raze: u(1, 0), sage: u(3, 0), sova: u(3, 0), viper: u(3, 0) };
+  assert.deepEqual(summaryOn(read(withAgents(none, 3, { composition: "tie" }, 0)).them, "bind").agents, none);
+  const all = { fade: u(1, 1), jett: u(1, 1), omen: u(3, 3), raze: u(1, 1), sage: u(3, 3), sova: u(3, 3), viper: u(3, 3) };
+  assert.deepEqual(summaryOn(read(withAgents(all, 3, { composition: "tie" }, 100)).them, "bind").agents, all);
 });
 
 const throwsLoad = (f: () => unknown) => { try { f(); return false; } catch (e) { return e instanceof LoadError; } };
-const badAgents: [string, unknown, number?, Record<string, unknown>?][] = [
-  ["a fraction", { ...A5, jett: 2.5 }],
-  ["zero games for an agent", { ...A5, jett: 0, raze: 3 }],
-  ["more than games", { ...A5, jett: 4, raze: 0 }],
-  ["a string", { ...A5, jett: "3" }],
-  ["a sum other than 5 x games", { ...A5, viper: 2 }],
-  ["an unknown agent", { jett: 3, omen: 3, sage: 3, sova: 3, nobody: 3 }],
-  ["fewer than five agents", { jett: 3, omen: 3, sage: 3, sova: 3 }, 3, { composition: "tie" }],
-  ["a tie with only five agents", A5, 3, { composition: "tie" }],
-  ["a composition agent missing", { jett: 3, omen: 3, sage: 3, sova: 3, raze: 3 }],
+const tie = { composition: "tie" };
+// Four games, one won (25%): W = 1. Six agents, 20 uses and 5 wins.
+const W1 = { a: "breach", b: "fade", c: "jett", d: "omen", e: "sage", f: "sova" };
+const four = (d: [number, number], e: [number, number], f: [number, number]) =>
+  ({ [W1.a]: u(4, 1), [W1.b]: u(4, 1), [W1.c]: u(4, 1), [W1.d]: u(...d), [W1.e]: u(...e), [W1.f]: u(...f) });
+const badAgents: [string, unknown, number?, Record<string, unknown>?, number?][] = [
+  ["the old form: a plain count per agent", { jett: 3, omen: 3, sage: 3, sova: 3, viper: 3 }],
+  ["a fraction in played", { ...A5, jett: u(2.5, 2) }],
+  ["a fraction in won", { ...A5, jett: u(3, 1.5) }],
+  ["fractions in played, the total still right", { ...A7, fade: u(1.5, 1), jett: u(1.5, 1) }, 3, tie],
+  ["fractions in won, the total still right", { ...A7, fade: u(1, 0.5), jett: u(2, 1.5) }, 3, tie],
+  ["an unknown agent, everything else right", { ...A7, fade: undefined, nobody: u(1, 1) }, 3, tie],
+  ["zero games played", { ...A5, jett: u(0, 0), raze: u(3, 2) }],
+  ["more played than games", { ...A5, jett: u(4, 2), raze: u(2, 2) }],
+  ["played as a string", { ...A5, jett: { played: "3", won: 2 } }],
+  ["won as a string", { ...A5, jett: { played: 3, won: "2" } }],
+  ["more won than played", { ...A7, fade: u(1, 2), raze: u(1, 0) }, 3, tie],
+  ["a negative won, everything else adds up", { ...Object.fromEntries([["breach", u(4, 1)], ["fade", u(4, 1)], ["jett", u(4, 1)], ["omen", u(4, 1)], ["raze", u(1, -1)], ["sage", u(2, 1)], ["sova", u(1, 1)]]) }, 4, tie, 25],
+  ["a negative won", { ...A7, fade: u(1, -1), raze: u(1, 2) }, 3, tie],
+  ["a third key", { ...A5, jett: { played: 3, won: 2, lost: 1 } }],
+  ["a missing key", { ...A5, jett: { played: 3 } }],
+  ["an array instead of the pair", { ...A5, jett: [3, 2] }],
+  ["null instead of the pair", { ...A5, jett: null }],
+  ["more wins than the map has (won > W), the rest still adds up", four([3, 2], [3, 0], [2, 0]), 4, tie, 25],
+  ["more losses than the map has (played - won > games - W), the rest still adds up", { breach: u(4, 3), fade: u(4, 3), jett: u(4, 3), omen: u(3, 1), sage: u(3, 3), sova: u(2, 2) }, 4, tie, 75],
+  ["played adds up to the wrong total", { ...A7, omen: u(2, 2) }, 3, tie],
+  ["won adds up to the wrong total", { ...A7, fade: u(1, 0) }, 3, tie],
+  ["an unknown agent", { jett: u(3, 2), omen: u(3, 2), sage: u(3, 2), sova: u(3, 2), nobody: u(3, 2) }],
+  ["fewer than five agents", { jett: u(3, 2), omen: u(3, 2), sage: u(3, 2), sova: u(3, 2) }, 3, tie],
+  ["a tie with only five agents", A5, 3, tie],
+  ["a composition agent missing", { jett: u(3, 2), omen: u(3, 2), sage: u(3, 2), sova: u(3, 2), raze: u(3, 2) }],
   ["an array", Object.entries(A5)],
   ["null", null],
-  ["one agent above games, total still right", { jett: 4, omen: 3, sage: 3, sova: 3, viper: 2 }],
-  ["an unknown agent, total still right", { jett: 3, omen: 3, sage: 3, sova: 3, nobody: 3 }, 3, { composition: "tie" }],
-  ["fractions, total still right", { jett: 2.5, omen: 3, raze: 1.5, sage: 3, sova: 3, viper: 2 }, 3, { composition: "tie" }],
   ["games zero", A5, 0],
+  ["a rate no number of wins gives", A7, 3, tie, 50],
 ];
 test("agents that are impossible make the file unreadable", () => {
-  for (const [name, value, games = 3, extra = {}] of badAgents) {
-    const raw = games === 0 ? good({ them: { maps: { bind: { games: 0, rate: null, agents: value } } } }) : withAgents(value, games, extra);
+  for (const [name, value, games = 3, extra = {}, rate = 67] of badAgents) {
+    const raw = games === 0 ? good({ them: { maps: { bind: { games: 0, rate: null, agents: value } } } }) : withAgents(value, games, extra, rate);
     assert.ok(throwsLoad(() => read(raw)), name);
   }
   assert.ok(throwsLoad(() => read(good({ us: { maps: { bind: { games: 3, rate: 67, agents: A5 } } } }))), "on our side");

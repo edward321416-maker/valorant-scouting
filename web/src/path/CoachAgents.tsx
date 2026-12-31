@@ -5,6 +5,9 @@ import { roles, SCRIM_AGENTS } from "./scrims/agents";
 import { agentName, mapName } from "./names";
 import { RoleCounts } from "./scrims/RoleCounts";
 import { Title } from "./parts";
+import { gamesWord } from "./agentsRow";
+import { percentOf } from "./roundRules";
+import type { AgentUse } from "./screenRecord";
 import { pickAgent } from "./coachPicker";
 import type { Slots } from "./coachPlan";
 
@@ -37,12 +40,13 @@ export function FacesRow({ team, slots, assets, players, open }: Faces & {
   </>;
 }
 
-/** The agents an opponent used on a map when no single five is the most used: the same tiles as a five, with "3 of 3" under each name. */
-export function AgentCounts({ games, agents, assets }: { games: number; agents: readonly { agent: string; games: number }[]; assets: PrepAssets | null }) {
-  return <ul className="cc-agents cc-agents--counts" data-many={agents.length > 5} aria-label={"Agents used, in how many of " + games + (games === 1 ? " game" : " games")}>
-    {agents.map(({ agent, games: n }) => <li key={agent}>
+/** The agents an opponent used on a map when no single five is the most used: the same tiles as a five, with the win rate and the games ("0% · 3 games") under each name. */
+export function AgentCounts({ agents, assets }: { agents: readonly AgentUse[]; assets: PrepAssets | null }) {
+  return <ul className="cc-agents cc-agents--counts" data-many={agents.length > 5} aria-label="Win rate with each agent">
+    {agents.map(({ agent, played, won }) => <li key={agent}>
       <div className="cc-static"><Portrait agent={agent as ScrimAgent} assets={assets} />{agentName(agent)}</div>
-      <strong>{n} of {games}</strong>
+      <strong aria-hidden="true">{percentOf(won, played)}% · {gamesWord(played)}</strong>
+      <small className="sr">won {won} of {gamesWord(played)}</small>
     </li>)}
   </ul>;
 }

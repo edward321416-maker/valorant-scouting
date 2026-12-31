@@ -53,10 +53,11 @@ export interface ScreenSide {
   sideRounds(map: string): SideRoundsShare | null;
 }
 
-/** One agent the opponent used on a map and in how many of the counted games. */
+/** One agent the opponent used on a map: in how many of the counted games, and how many of those they won. */
 export interface AgentUse {
   agent: string;
-  games: number;
+  played: number;
+  won: number;
 }
 
 /** What the public summary says about the opponent's agents on one map. */

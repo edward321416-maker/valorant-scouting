@@ -54,8 +54,8 @@ export function agentsOf(them: RecordSummary["them"], map: string): OpponentAgen
   const cell = summaryOn(them, map);
   if (cell.known && cell.games === 0) return { state: "none" };
   if (!cell.known || !cell.agents) return { state: "unavailable" };
-  const agents = Object.entries(cell.agents).map(([agent, games]) => ({ agent, games }))
-    .sort((a, b) => b.games - a.games || (a.agent < b.agent ? -1 : a.agent > b.agent ? 1 : 0));
+  const agents = Object.entries(cell.agents).map(([agent, { played, won }]) => ({ agent, played, won }))
+    .sort((a, b) => b.played - a.played || (a.agent < b.agent ? -1 : a.agent > b.agent ? 1 : 0));
   return { state: "list", games: cell.games, agents };
 }
 

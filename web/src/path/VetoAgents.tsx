@@ -32,7 +32,7 @@ function fit(section: HTMLElement, list: HTMLElement) {
 export function VetoAgents({ row, opponent, assets, titles }: { row: AgentsRow; opponent: string; assets: PrepAssets | null; titles: readonly string[] }) {
   const section = useRef<HTMLElement>(null);
   // What is measured: the agents and their counts. A new row object with the same agents does not restart the effect.
-  const measured = row.kind === "list" ? row.items.map((i) => i.agent + " " + i.name + " " + i.count).join("|") : "";
+  const measured = row.kind === "list" ? row.items.map((i) => i.agent + " " + i.name + " " + i.rate + i.games).join("|") : "";
   useLayoutEffect(() => {
     const box = section.current;
     const list = box?.querySelector<HTMLElement>(".cc-vagents__list");
@@ -57,10 +57,9 @@ export function VetoAgents({ row, opponent, assets, titles }: { row: AgentsRow; 
       {titles.map((t) => <b key={t} className="cc-vagents__ghost" aria-hidden="true">{t}</b>)}
     </div>
     {row.kind === "list" && <ul className="cc-vagents__list" aria-labelledby={titleId} data-count={row.items.length}>{row.items.map((item) => {
-      const [n, rest] = item.count.split(" of ");
       return <li key={item.agent}>
         <Portrait agent={item.agent as ScrimAgent} assets={assets} />
-        <span><b>{item.name}</b><span><b>{n}</b> of {rest}</span></span>
+        <span><b><span aria-hidden="true">{item.name}</span><span className="sr">{item.name}, {item.spoken}</span></b><span aria-hidden="true"><b>{item.rate}</b>{item.games}</span></span>
       </li>;
     })}</ul>}
   </section>;

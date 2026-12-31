@@ -2,29 +2,33 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readRecordSummary } from "../src/path/summary.ts";
 import { adaptSummary, agentsOf } from "../src/path/summaryRecord.ts";
-import { agentsRow } from "../src/path/agentsRow.ts";
+import { agentLine, agentsRow } from "../src/path/agentsRow.ts";
 
 // Invented numbers and a made-up team name only.
 const ctx = { maps: [{ map: "ascent" }, { map: "bind" }, { map: "haven" }, { map: "pearl" }, { map: "split" }] };
-const ten = { astra: 2, breach: 2, fade: 2, "kay/o": 3, omen: 5, raze: 2, sage: 2, sova: 3, viper: 2, yoru: 2 };
+const u = (played: number, won: number) => ({ played, won });
+const five = (played: number, won: number) => ({ jett: u(played, won), omen: u(played, won), sage: u(played, won), sova: u(played, won), viper: u(played, won) });
+// Five games, two won (40%): ten agents, 25 uses and 10 wins between them.
+const ten = { astra: u(2, 1), breach: u(2, 1), fade: u(2, 1), "kay/o": u(3, 1), omen: u(5, 2), raze: u(2, 1), sage: u(2, 0), sova: u(3, 2), viper: u(2, 0), yoru: u(2, 1) };
 const raw = (them: Record<string, unknown>) => ({
   schema_version: 1, kind: "match_record_summary",
   us: { maps: { ascent: { games: 2, rate: 50 } } },
   them: { maps: them },
 });
 const summary = readRecordSummary(raw({
-  ascent: { games: 3, rate: 67, composition: ["jett", "omen", "sage", "sova", "viper"], agents: { sova: 3, omen: 3, jett: 3, sage: 3, viper: 3 } },
-  bind: { games: 3, rate: 33, composition: "tie", agents: { jett: 3, omen: 1, raze: 2, sage: 3, sova: 3, viper: 1, fade: 1, neon: 1 } },
+  ascent: { games: 3, rate: 67, composition: ["jett", "omen", "sage", "sova", "viper"], agents: five(3, 2) },
+  // One game won of three; the agents differ in how they did: jett, sage and sova were in every game, fade won the one game it played.
+  bind: { games: 3, rate: 33, composition: "tie", agents: { fade: u(1, 1), jett: u(3, 1), neon: u(1, 0), omen: u(1, 0), raze: u(2, 1), sage: u(3, 1), sova: u(3, 1), viper: u(1, 0) } },
   haven: { games: 0, rate: null },
   pearl: { games: 5, rate: 40, composition: "tie", agents: ten },
   split: { games: 1, rate: 100 },
 }), "slot-1", ctx);
 
-test("agents: most games first, then by name; every value is the count of games", () => {
+test("agents: most games first, then by name; every value is games played and games won", () => {
   const bind = agentsOf(summary.them, "bind");
   assert.deepEqual(bind, { state: "list", games: 3, agents: [
-    { agent: "jett", games: 3 }, { agent: "sage", games: 3 }, { agent: "sova", games: 3 },
-    { agent: "raze", games: 2 }, { agent: "fade", games: 1 }, { agent: "neon", games: 1 }, { agent: "omen", games: 1 }, { agent: "viper", games: 1 },
+    { agent: "jett", played: 3, won: 1 }, { agent: "sage", played: 3, won: 1 }, { agent: "sova", played: 3, won: 1 },
+    { agent: "raze", played: 2, won: 1 }, { agent: "fade", played: 1, won: 1 }, { agent: "neon", played: 1, won: 0 }, { agent: "omen", played: 1, won: 0 }, { agent: "viper", played: 1, won: 0 },
   ] });
 });
 
@@ -35,15 +39,38 @@ test("agents: ten agents on one map keep their order, KAY/O is named like the si
   assert.equal(row.kind, "list");
   if (row.kind !== "list") return;
   assert.deepEqual(row.items.map((i) => i.name), ["Omen", "KAY/O", "Sova", "Astra", "Breach", "Fade", "Raze", "Sage", "Viper", "Yoru"]);
-  assert.deepEqual(row.items.slice(0, 3).map((i) => i.count), ["5 of 5", "3 of 5", "3 of 5"]);
+  // Omen was in every game: its percent is the map's own 40%.
+  assert.deepEqual(row.items.slice(0, 3).map((i) => i.rate + i.games), ["40% · 5 G", "33% · 3 G", "67% · 3 G"]);
 });
 
-test("agents: one game says '1 game', several say 'N games'; the title names the team and the map", () => {
-  const one = readRecordSummary(raw({ bind: { games: 1, rate: 0, composition: ["jett", "omen", "sage", "sova", "viper"], agents: { jett: 1, omen: 1, sage: 1, sova: 1, viper: 1 } } }), "k", ctx);
-  const row = agentsRow("Emberline", "bind", agentsOf(one.them, "bind"));
-  assert.deepEqual(row.kind === "list" && [row.title, row.sub, row.items[0].count], ["Emberline on Bind", "Agents in 1 game", "1 of 1"]);
+test("agents: a tile reads 'N% · G G' with the percent apart from the games, 0% and 100% and one game included", () => {
+  assert.deepEqual(agentLine("fade", 6, 5), { agent: "fade", name: "Fade", pct: 83, played: 6, rate: "83%", games: " · 6 G", spoken: "won 5 of 6 games" });
+  assert.deepEqual(agentLine("neon", 1, 0), { agent: "neon", name: "Neon", pct: 0, played: 1, rate: "0%", games: " · 1 G", spoken: "won 0 of 1 game" });
+  assert.deepEqual(agentLine("raze", 1, 1), { agent: "raze", name: "Raze", pct: 100, played: 1, rate: "100%", games: " · 1 G", spoken: "won 1 of 1 game" });
+  assert.equal(agentLine("omen", 3, 0).rate, "0%");
+  assert.equal(agentLine("omen", 3, 3).rate, "100%");
+});
+
+test("agents: the percent rounds like the map card, halves up, and an agent in every game shows the card's percent", () => {
+  assert.equal(agentLine("omen", 8, 5).rate, "63%"); // 62.5
+  assert.equal(agentLine("omen", 3, 1).rate, "33%");
+  assert.equal(agentLine("omen", 3, 2).rate, "67%");
+  assert.equal(agentLine("omen", 8, 1).rate, "13%"); // 12.5
+  // Every game of the map: the same percent as the rate in the file, for every rate this rounding gives.
+  for (let games = 1; games <= 40; games++) for (let won = 0; won <= games; won++) {
+    const rate = Math.floor((200 * won + games) / (2 * games));
+    assert.equal(agentLine("omen", games, won).pct, rate);
+  }
+  const row = agentsRow("Emberline", "ascent", agentsOf(summary.them, "ascent"));
+  assert.ok(row.kind === "list" && row.items.every((i) => i.rate === "67%" && i.games === " · 3 G"));
+});
+
+test("agents: the second line of the row says 'Win rate with each agent'; the title names the team and the map", () => {
   const many = agentsRow("Emberline", "ascent", agentsOf(summary.them, "ascent"));
-  assert.deepEqual(many.kind === "list" && [many.title, many.sub, many.items[0].count], ["Emberline on Ascent", "Agents in 3 games", "3 of 3"]);
+  assert.deepEqual(many.kind === "list" && [many.title, many.sub, many.items[0].spoken], ["Emberline on Ascent", "Win rate with each agent", "won 2 of 3 games"]);
+  const one = readRecordSummary(raw({ bind: { games: 1, rate: 0, composition: ["jett", "omen", "sage", "sova", "viper"], agents: five(1, 0) } }), "k", ctx);
+  const row = agentsRow("Emberline", "bind", agentsOf(one.them, "bind"));
+  assert.deepEqual(row.kind === "list" && [row.title, row.sub, row.items[0].rate, row.items[0].games, row.items[0].spoken], ["Emberline on Bind", "Win rate with each agent", "0%", " · 1 G", "won 0 of 1 game"]);
 });
 
 test("agents: no map selected, no games, and no agents for a map with games each have their own sentence", () => {
@@ -67,5 +94,5 @@ test("agents: a map the file does not list is 'unavailable', and a summary with 
 test("agents: the list rows carry no hidden copy of themselves; the live text is the title and the line below it", () => {
   const row = agentsRow("Emberline", "ascent", agentsOf(summary.them, "ascent"));
   assert.equal(Object.hasOwn(row, "say"), false);
-  assert.deepEqual(row.kind === "list" && [row.title, row.sub], ["Emberline on Ascent", "Agents in 3 games"]);
+  assert.deepEqual(row.kind === "list" && [row.title, row.sub], ["Emberline on Ascent", "Win rate with each agent"]);
 });

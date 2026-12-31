@@ -26,13 +26,13 @@ export const calls = {
 
 // Each side has games, wins, bans, picks, attack won/played, defense won/played.
 const maps = {
-  ascent: [[4, 3, 1, 2, 21, 43, 26, 44], [3, 1, 3, 0, 14, 34, 17, 34], ["jett", "sova", "kay/o", "omen", "killjoy"], { jett: 4, sova: 4, "kay/o": 3, omen: 4, killjoy: 2, raze: 1, fade: 1, sage: 1 }],
-  bind: [[3, 1, 4, 0, 12, 32, 16, 32], [4, 3, 0, 3, 27, 45, 23, 44], ["raze", "skye", "brimstone", "viper", "cypher"], { brimstone: 3, cypher: 3, raze: 3, skye: 3, viper: 3 }],
-  corrode: [[2, 1, 3, 0, 11, 24, 12, 23], [2, 1, 3, 0, 8, 20, 11, 21], ["neon", "sova", "omen", "viper", "vyse"], { neon: 2, omen: 2, sova: 2, viper: 2, vyse: 2 }],
-  haven: [[5, 3, 0, 2, 31, 56, 26, 56], [7, 4, 0, 4, 37, 78, 42, 78], ["jett", "breach", "sova", "omen", "killjoy"], { breach: 5, jett: 5, killjoy: 5, omen: 5, sova: 5 }],
+  ascent: [[4, 3, 1, 2, 21, 43, 26, 44], [3, 1, 3, 0, 14, 34, 17, 34], ["jett", "sova", "kay/o", "omen", "killjoy"], { jett: [4, 3], sova: [4, 3], "kay/o": [3, 2], omen: [4, 3], killjoy: [2, 2], raze: [1, 1], fade: [1, 1], sage: [1, 0] }],
+  bind: [[3, 1, 4, 0, 12, 32, 16, 32], [4, 3, 0, 3, 27, 45, 23, 44], ["raze", "skye", "brimstone", "viper", "cypher"], { brimstone: [3, 1], cypher: [3, 1], raze: [3, 1], skye: [3, 1], viper: [3, 1] }],
+  corrode: [[2, 1, 3, 0, 11, 24, 12, 23], [2, 1, 3, 0, 8, 20, 11, 21], ["neon", "sova", "omen", "viper", "vyse"], { neon: [2, 1], omen: [2, 1], sova: [2, 1], viper: [2, 1], vyse: [2, 1] }],
+  haven: [[5, 3, 0, 2, 31, 56, 26, 56], [7, 4, 0, 4, 37, 78, 42, 78], ["jett", "breach", "sova", "omen", "killjoy"], { breach: [5, 3], jett: [5, 3], killjoy: [5, 3], omen: [5, 3], sova: [5, 3] }],
   icebox: [[0, 0, 5, 0], [4, 2, 1, 1, 20, 45, 24, 45], null],
-  lotus: [[6, 4, 0, 4, 35, 64, 32, 63], [5, 2, 3, 0, 22, 55, 27, 54], ["raze", "fade", "omen", "viper", "killjoy"], { fade: 5, jett: 2, killjoy: 3, neon: 1, omen: 6, raze: 6, sage: 1, sova: 1, viper: 4, yoru: 1 }],
-  sunset: [[1, 0, 3, 0, 4, 12, 3, 8], [0, 0, 6, 0], ["raze", "breach", "gekko", "omen", "cypher"], { breach: 1, cypher: 1, gekko: 1, omen: 1, raze: 1 }],
+  lotus: [[6, 4, 0, 4, 35, 64, 32, 63], [5, 2, 3, 0, 22, 55, 27, 54], ["raze", "fade", "omen", "viper", "killjoy"], { fade: [5, 3], jett: [2, 1], killjoy: [3, 2], neon: [1, 0], omen: [6, 4], raze: [6, 4], sage: [1, 1], sova: [1, 1], viper: [4, 3], yoru: [1, 1] }],
+  sunset: [[1, 0, 3, 0, 4, 12, 3, 8], [0, 0, 6, 0], ["raze", "breach", "gekko", "omen", "cypher"], { breach: [1, 0], cypher: [1, 0], gekko: [1, 0], omen: [1, 0], raze: [1, 0] }],
 };
 
 export function coachScene() {
@@ -51,7 +51,7 @@ export function coachScene() {
       const cell = { games, rate: games ? Math.round(wins * 100 / games) : null };
       if (games) cell.rounds = { attack: { won: aw, played: ap }, defense: { won: dw, played: dp } };
       if (team === "them" && composition) cell.composition = composition;
-      if (team === "them" && games && agents) cell.agents = agents;
+      if (team === "them" && games && agents) cell.agents = Object.fromEntries(Object.entries(agents).map(([a, [played, won]]) => [a, { played, won }]));
       summary[team].maps[map] = cell;
     }
     return row;

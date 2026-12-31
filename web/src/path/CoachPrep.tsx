@@ -45,9 +45,9 @@ export function OpponentCard({ opponent, assets, map, record, pending, notes = b
     </div>
     <p>Official map wins · {rate ? rate.pct + "% · " + rate.games + (rate.games === 1 ? " game" : " games") :
       record?.them.missing(map) ?? (pending ? "Loading…" : "Unavailable")}</p>
-    {!auto && !notes.opponent && <p>{label}{open && !pending ? ". Choose agents manually." : ""}</p>}
+    {!auto && !notes.opponent && <p>{label}{used?.state === "list" ? " · Win rate with each agent" : ""}{open && !pending ? ". Choose agents manually." : ""}</p>}
     {(open || auto) && <FacesRow team="their" slots={slots} assets={assets} open={open} />}
-    {used?.state === "list" && <AgentCounts games={used.games} agents={used.agents} assets={assets} />}
+    {used?.state === "list" && <AgentCounts agents={used.agents} assets={assets} />}
     <p className="footnote">{open ? "Changing agents keeps the official map record." : "From official games on " + mapName(map) + "."}</p>
   </section>;
 }

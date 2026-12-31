@@ -27,15 +27,15 @@ async function context({ blocked = false, missing = false, roundProbe = false, n
     delete summary.them.maps.bind.rounds;
     // A real tie: two games, two different fives that share four agents (six agents in all).
     Object.assign(summary.them.maps.bind, { games: 2, rate: 50, composition: "tie",
-      agents: { brimstone: 2, cypher: 2, jett: 1, raze: 2, skye: 1, viper: 2 } });
+      agents: { brimstone: { played: 2, won: 1 }, cypher: { played: 2, won: 1 }, jett: { played: 1, won: 1 }, raze: { played: 2, won: 1 }, skye: { played: 1, won: 0 }, viper: { played: 2, won: 1 } } });
   }
   if (stress) { // ten agents with the ten longest names on a long team name
     summary.them.maps.lotus.composition = "tie";
-    summary.them.maps.lotus.agents = Object.fromEntries(["breach", "brimstone", "chamber", "cypher", "deadlock", "harbor", "killjoy", "phoenix", "reyna", "waylay"].map(a => [a, 3]));
+    summary.them.maps.lotus.agents = Object.fromEntries(["breach", "brimstone", "chamber", "cypher", "deadlock", "harbor", "killjoy", "phoenix", "reyna", "waylay"].map(a => [a, { played: 3, won: 2 }]));
   }
   if (fifteen) { // fifteen agents in six games (a tie of three different fives)
     summary.them.maps.lotus.composition = "tie";
-    summary.them.maps.lotus.agents = Object.fromEntries(["breach", "brimstone", "chamber", "cypher", "deadlock", "fade", "harbor", "jett", "killjoy", "omen", "phoenix", "reyna", "sova", "viper", "waylay"].map(a => [a, 2]));
+    summary.them.maps.lotus.agents = Object.fromEntries(["breach", "brimstone", "chamber", "cypher", "deadlock", "fade", "harbor", "jett", "killjoy", "omen", "phoenix", "reyna", "sova", "viper", "waylay"].map((a, i) => [a, { played: 2, won: i % 3 === 0 ? 2 : 1 }])); // 5 agents won both games, 10 won one: 20 wins in all
   }
   if (partial) for (const map of ["sunset", "haven"]) delete summary.them.maps[map].agents; // games, but no agents for these maps
   if (noAgents) for (const cell of Object.values(summary.them.maps)) delete cell.agents;

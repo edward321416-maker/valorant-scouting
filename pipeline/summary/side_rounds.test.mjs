@@ -239,7 +239,7 @@ test("composition stays after rounds for the opponent, so removing rounds gives 
   });
   assert.deepEqual(Object.keys(summary.them.maps.bind), ["games", "rate", "rounds", "composition", "agents"]);
   const { rounds, agents, ...old } = summary.them.maps.bind;
-  assert.deepEqual(agents, { jett: 2, omen: 2, sage: 2, sova: 2, viper: 2 });
+  assert.deepEqual(agents, Object.fromEntries(["jett", "omen", "sage", "sova", "viper"].map((a) => [a, { played: 2, won: 2 }])));
   assert.deepEqual(rounds, { attack: { played: 24, won: 16 }, defense: { played: 16, won: 10 } });
   assert.deepEqual(old, { games: 2, rate: 100, composition: ["jett", "omen", "sage", "sova", "viper"] });
   assert.deepEqual(validatePublicSummary(summary, ["bind"]), []);
@@ -285,9 +285,9 @@ test("builder reads rounds from the series feed: normal and overtime games, none
       rate: 100,
       rounds: { attack: { played: 25, won: 14 }, defense: { played: 21, won: 13 } },
       composition: ["jett", "omen", "sage", "sova", "viper"],
-      agents: { jett: 2, omen: 2, sage: 2, sova: 2, viper: 2 },
+      agents: Object.fromEntries(["jett", "omen", "sage", "sova", "viper"].map((a) => [a, { played: 2, won: 2 }])),
     });
-    assert.deepEqual(res.summary.them.maps.lotus, { games: 1, rate: 100, composition: ["jett", "omen", "sage", "sova", "viper"], agents: { jett: 1, omen: 1, sage: 1, sova: 1, viper: 1 } });
+    assert.deepEqual(res.summary.them.maps.lotus, { games: 1, rate: 100, composition: ["jett", "omen", "sage", "sova", "viper"], agents: Object.fromEntries(["jett", "omen", "sage", "sova", "viper"].map((a) => [a, { played: 1, won: 1 }])) });
     assert.deepEqual(res.summary.them.maps.ascent, { games: 0, rate: null });
     assert.equal(res.reconciliation.them.excluded_end_at_or_after_cutoff, 1);
     assert.equal(res.reconciliation.them.rounds_missing_maps, 1);

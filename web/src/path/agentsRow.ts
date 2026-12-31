@@ -1,12 +1,27 @@
 // What the row under the veto cards says. Pure: the screen only draws it.
 import { agentName, mapName } from "./names.ts";
+import { percentOf } from "./roundRules.ts";
 import type { OpponentAgents } from "./screenRecord.ts";
 
 export interface AgentLine {
   agent: string;
   name: string;
-  /** "3 of 3": games with this agent of the games counted on the map. */
-  count: string;
+  /** Whole percent of the games with this agent that were won, the map card's rounding. */
+  pct: number;
+  /** Games with this agent. */
+  played: number;
+  /** "83%": shown in the text colour. */
+  rate: string;
+  /** " · 6 G": shown in the muted colour. */
+  games: string;
+  /** What a screen reader hears after the name: "won 5 of 6 games". */
+  spoken: string;
+}
+
+/** "83% · 6 G" cut in the two parts the row draws, and the words for a screen reader. */
+export function agentLine(agent: string, played: number, won: number): AgentLine {
+  const pct = percentOf(won, played);
+  return { agent, name: agentName(agent), pct, played, rate: `${pct}%`, games: ` · ${played} G`, spoken: `won ${won} of ${gamesWord(played)}` };
 }
 
 export type AgentsRow =
@@ -30,7 +45,7 @@ export function agentsRow(opponent: string, map: string | null, use: OpponentAge
     return { kind: "message", text, hidden: `${opponent} on ${mapName(map)}. ` };
   }
   const title = `${opponent} on ${mapName(map)}`;
-  const sub = `Agents in ${gamesWord(use.games)}`;
-  const items = use.agents.map(({ agent, games }) => ({ agent, name: agentName(agent), count: `${games} of ${use.games}` }));
+  const sub = "Win rate with each agent";
+  const items = use.agents.map(({ agent, played, won }) => agentLine(agent, played, won));
   return { kind: "list", title, sub, items };
 }

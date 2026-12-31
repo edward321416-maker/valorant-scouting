@@ -99,7 +99,7 @@ test("real public build, serialized prep binding, two complete fixtures, separat
   assert.equal(existsSync(join(site, "private")), false);
   assert.equal(existsSync(join(work, "candidate")), false);
   assert.deepEqual(JSON.parse(readFileSync(join(site, "prep-data", sid, "match_record_summary.json"))).them.maps.bind,
-    { games: 1, rate: 100, composition: ["jett", "omen", "sage", "sova", "viper"], agents: { jett: 1, omen: 1, sage: 1, sova: 1, viper: 1 } });
+    { games: 1, rate: 100, composition: ["jett", "omen", "sage", "sova", "viper"], agents: Object.fromEntries(["jett", "omen", "sage", "sova", "viper"].map((a) => [a, { played: 1, won: 1 }])) });
   await assert.rejects(finalize({ work, matches, views, legacyPrepDir }));
   console.log("Synthetic stage:", root);
 });
