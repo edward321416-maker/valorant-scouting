@@ -8,7 +8,8 @@ import type { PrepAssets } from "../prep/assets";
 import type { MatchPrep } from "../prep/model";
 import { Frame } from "./Frame";
 import { mapName, shortTeam } from "./names";
-import { Crumb, Go, Retry, Title, Way } from "./parts";
+import { MatchHeader } from "./MatchHeader";
+import { Go, Retry, Title, Way } from "./parts";
 import { useScreenRecord } from "./recordAdapter";
 import { hrefOf, type Place, type AfterView } from "./route";
 import type { ScreenRecord } from "./screenRecord";
@@ -132,17 +133,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
 
   return <Frame title={them + (panel ? " · " + mapName(panel) : "") + " · Opponent Scout"} kind="veto" entry={entryId}>
     <div className="cc" data-panel={!!panel} data-page={step}>
-      <div className="cc-top">
-        <Crumb items={[["Opponents", hrefOf({})], [us + " vs " + them, null]]} />
-        <nav aria-label="Match prep">
-          <Go href={link()} aria-current={scouting ? "page" : undefined}>Scout</Go>
-          {([["veto", "Map veto"], ["prep", "Set prep"], ["brief", "Brief"]] as const).map(([to, name]) =>
-            ready && (to === "veto" || view.done) ?
-              <Go key={to} href={link(to)} aria-current={step === to ? "page" : undefined}>{name}</Go> :
-              <span key={to} aria-disabled="true">{name}</span>)}
-        </nav>
-        <span role="status">{status}</span>
-      </div>
+      <MatchHeader us={us} them={them} series={entry.series} step={step} ready={ready} done={view.done} status={status} />
       {!scouting && <div className="cc-toolbar">
         {(["A", "B"] as const).map((active) =>
           <button key={active} aria-pressed={book.active === active} onClick={() => switchPlan({ ...book, active })}>Plan {active}</button>)}
