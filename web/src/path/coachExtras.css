@@ -17,3 +17,27 @@
     & .cc-stats { padding: .33em }
   }
 }
+
+@media (min-width: 1001px) {
+  .cc {
+    & .choices { display: grid; grid-template-columns: 1fr 1.16fr 1.16fr; gap: 14px; align-items: center; margin: 13px 0 }
+    & .choices .title { font-size: 1.9em; letter-spacing: -.04em; margin: 0 }
+    & .choices p { color: var(--soft); font-size: 14px }
+    & .choices button { text-align: left; display: grid; gap: 2px; padding: 9px 16px; font-weight: 400; background: var(--card); border-color: var(--cc-green) }
+    & .choices button > span { display: flex; justify-content: space-between }
+    & .choices strong { color: var(--cc-green); font-size: 1.18em }
+    & .cc-outline { font-weight: 600; color: var(--ink); background: var(--page); border: 1px solid var(--cc-border); border-radius: 6px; padding: .55em .85em }
+    & .cc-outline:hover { color: var(--cc-green); border-color: currentColor }
+    & .cc-record { display: grid; grid-template-columns: auto 1fr auto; gap: 2em; align-items: center }
+    & .cc-record p { color: var(--soft) }
+    & .cc-record table { width: 100%; border-collapse: collapse; text-align: left }
+    & .cc-record :is(td, th) { padding: 10px }
+    & .cc-record tr { border-bottom: 1px solid var(--cc-border) }
+    & .cc-record tbody tr:last-child { border: none }
+    & .cc-record .link { display: inline-block; margin-left: 10px; color: var(--cc-green) }
+    & .vpanel { margin-top: 16px; flex: 0 1 auto; padding: 12px 20px }
+    &[data-panel="true"] .cc-deck:not(:has(li:nth-child(8))) .cc-art { display: block }
+    &[data-panel="true"] .cc-rate { padding-block: .38em }
+    & .vline { margin: .45em 0 0 }
+  }
+}

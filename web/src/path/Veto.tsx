@@ -13,7 +13,7 @@ import { useScreenRecord } from "./recordAdapter";
 import { hrefOf, type Place, type AfterView } from "./route";
 import type { ScreenRecord } from "./screenRecord";
 import { adviceOf, titleOf } from "./veto.ts";
-import { MapRate } from "./MapRate";
+import { RecordPanel, SideChoice } from "./CoachStats";
 import { momentOf } from "./eligible";
 import { useCoachDraft } from "./useCoachDraft";
 
@@ -21,18 +21,10 @@ import "./coachExtras.css";
 
 const formats = { bo3: "Bo3", bo5: "Bo5", "upper-bo5": "Upper-bracket Bo5" };
 
-function RecordPanel({ record, map, team, us }: { record: ScreenRecord; map: string; team: string; us: string }) {
+function Meetings({ record, map, team }: { record: ScreenRecord; map: string; team: string }) {
   const rows = record.meetings(map);
   return (
-    <div className={rows === null ? "vpanel__body vpanel__body--summary" : "vpanel__body"}>
-      <div className="vpanel__head">
-        <h2 className="vpanel__title" tabIndex={-1} data-retry-target="panel">{mapName(map)} record</h2>
-        <p className="win-label">{record.mode === "summary" ? "Map win rate · Public summary" : "Map win rate · Last confirmed five for each team"}</p>
-        <div className="win-pair">
-          <MapRate team={us} side={record.us} map={map} />
-          <MapRate team={team} side={record.them} map={map} />
-        </div>
-      </div>
+    <div>
       {rows !== null ? (
         <div>
           <h3>{team} · Recent {mapName(map)} games</h3>
@@ -180,22 +172,20 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
         </> : <b>{formats[format]}</b>}
       </div>}
       {inVeto && !panel && <Turns view={view} />}
-      {(scouting || inVeto) && <div className="cc-heading">
+      {inVeto && side && !panel && <SideChoice set={side} map={side.map!} record={record} names={team}
+        choose={start => move({ side: start })} />}
+      {(scouting || (inVeto && (!side || panel))) && <div className="cc-heading">
         <div aria-live="polite">
           <Title>{scouting ? them : title}</Title>
-          <p>{scouting ? titleOf(prep, them) : panel ? "Inspecting only. Close stats to resume." :
-            description}</p>
           {scouting && advice && (advice.pick.length || advice.ban.length) ? <p className="cc-advice">
             {advice.text} <Go className="why" href={hrefOf({ match: entry.series, open: panel, show: "why" })}>Why we say this</Go>
-          </p> : null}
+          </p> : <p>{scouting ? titleOf(prep, them) : panel ? "Inspecting only. Close stats to resume." : description}</p>}
         </div>
         {scouting ? ready ?
           <Go className="cc-action" href={link("veto")}>{plan.moves.length ? "Review" : "Start"} {label} veto →</Go>
           : <strong>Simulation needs a confirmed seven-map pool.</strong>
           : panel ? <Go className="link" href={link("veto")} stay="replace">Close record</Go>
           : view.done ? <Go className="cc-action" href={link("prep")}>Prepare sets →</Go>
-          : side ? <div className="cc-row">{(["Attack", "Defense"] as const).map((s) =>
-            <button key={s} onClick={() => move({ side: s })}>{side.chooser === "us" ? "We" : "They"} start {s}</button>)}</div>
           : <button className="cc-action" disabled={!selected} onClick={() => selected && move({ map: selected })}>
             {turn.action} {selected ? mapName(selected) : "a map"} →</button>}
       </div>}
@@ -203,6 +193,21 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
         opponent={them} change={change} brief={link("brief")} />}
       {step === "brief" && <CoachBrief plan={plan} view={view} record={record} pending={pending} assets={assets}
         opponent={them} label={label} back={link("prep")} />}
+      {(scouting || inVeto) && <Cards prep={prep} record={record} pending={pending} assets={assets} selected={inVeto ? selected : null}
+        view={inVeto ? view : null} open={panel} select={select} href={(m) => link(inVeto ? "veto" : undefined, m)} />}
+      {panel && <section className="vpanel" key={panel} id="vpanel" data-scroll="" aria-label={them + " on " + mapName(panel)}>
+        <RecordPanel record={record} map={panel} names={team} next={hrefOf({ match: entry.series, map: panel })} />
+        {record ? <Meetings record={record} map={panel} team={them} /> : retryAs("panel")}
+      </section>}
+      <p className="sr" role="status">{record && panel ? record.them.headline(panel, them) : announce}</p>
+      {inVeto && !panel && <SetStrip view={view} plan={plan} />}
+      {scouting && !panel && <div className="cc-links">
+        <span>Press a map to inspect its record</span>
+        {hasSheet && <Go className="link" href={hrefOf({ match: entry.series, view: "sheet" })}>Sheet for the players</Go>}
+        {after && <Go className="link" href={hrefOf({ match: entry.series, view: after })}>Did it come true?</Go>}
+      </div>}
+      {panel && firstHabit && <Way at={0} reach={[null, hrefOf({ match: entry.series, map: panel }),
+          hrefOf({ match: entry.series, map: panel, habit: firstHabit })]} />}
       {(scouting || inVeto || !record) && <div className="vline">
         <div className="vline__for">
           {record ? <>
@@ -212,24 +217,6 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
           </> : panel && prep.pool.status !== "known" ? null : retryAs("line")}
         </div>
         {(scouting || inVeto) && <span>{prep.pool.status === "known" ? "Picks & bans / observed vetoes this stage" : "Season maps · Pool unknown"}</span>}
-      </div>}
-      {(scouting || inVeto) && <Cards prep={prep} record={record} pending={pending} assets={assets} selected={inVeto ? selected : null}
-        view={inVeto ? view : null} open={panel} select={select} href={(m) => link(inVeto ? "veto" : undefined, m)} />}
-      {panel && <section className="vpanel" key={panel} id="vpanel" data-scroll="" aria-label={them + " on " + mapName(panel)}>
-        {record ? <RecordPanel record={record} map={panel} team={them} us={us} /> : retryAs("panel")}
-      </section>}
-      <p className="sr" role="status">{record && panel ? record.them.headline(panel, them) : announce}</p>
-      {inVeto && !panel && <SetStrip view={view} plan={plan} />}
-      {scouting && !panel && <div className="cc-links">
-        <span>Press a map to inspect its record</span>
-        {hasSheet && <Go className="link" href={hrefOf({ match: entry.series, view: "sheet" })}>Sheet for the players</Go>}
-        {after && <Go className="link" href={hrefOf({ match: entry.series, view: after })}>Did it come true?</Go>}
-      </div>}
-      {panel && <div className="cc-links">
-        <Go className="link" href={hrefOf({})}>‹ Opponents</Go>
-        <Way at={0} reach={[null, hrefOf({ match: entry.series, map: panel }),
-          firstHabit ? hrefOf({ match: entry.series, map: panel, habit: firstHabit }) : null]} />
-        <Go className="link" href={hrefOf({ match: entry.series, map: panel })}>Next: agents on {mapName(panel)} ›</Go>
       </div>}
     </div>
   </Frame>;
