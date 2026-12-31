@@ -15,11 +15,19 @@
 //   bad_score          the score is not two whole, non-negative numbers
 //   over_round_limit   more than MAX_ROUNDS_PER_GAME rounds
 //   short_game         the winner has fewer than ROUNDS_TO_WIN rounds (a forfeit or shortened game)
-//   round_gap          the rounds are not exactly 1 to the total score, each once
-//   incomplete_round   the last attempt of a round has no winner
+//   round_gap          the round numbers are not exactly 1 to the highest, each once
 //   conflicting_winner two different winners within one attempt of a round
 //   bad_side_entry     the team is not exactly once in the round's side list, or its side is not exactly "attacker"/"defender"
-//   score_mismatch     rounds won do not equal the team's score
+//   incomplete_round   a round without a winner is not followed by any complete round
+//   replay_side_change a round without a winner is followed by a complete round on the other side (so it is not its replay)
+//   round_count        the complete rounds are not as many as the total score
+//   score_mismatch     complete rounds won do not equal the team's score
+//   half_order         the complete rounds in order are not 12 on one side, then up to 12 on the other, then overtime pairs
+//                      (25-26, 27-28, ...) of one attack and one defense round each
+//
+// A round without a winner under its own number is accepted only as an unfinished attempt that the feed replayed under the
+// next number: every number from 1 to the highest is present, the next complete round is on the same side, and the complete
+// rounds alone match the score. It is never counted.
 import { MAX_ROUNDS_PER_GAME, ROUNDS_TO_WIN } from "../../web/src/path/roundRules.ts";
 
 export const ROUND_NEEDLES = ['"type":"game-started-round"', '"type":"round-ended-freezetime"', '"type":"team-won-round"'];
@@ -74,21 +82,47 @@ export function gameSideRounds(gameRounds, teamId, score) {
   if (total > MAX_ROUNDS_PER_GAME) return fail("over_round_limit");
   if (Math.max(score[0], score[1]) < ROUNDS_TO_WIN) return fail("short_game");
   const numbers = new Set(gameRounds.map((r) => r?.n));
-  if (gameRounds.length !== total || numbers.size !== total) return fail("round_gap");
-  for (let n = 1; n <= total; n++) if (!numbers.has(n)) return fail("round_gap");
+  const highest = gameRounds.length;
+  if (numbers.size !== highest) return fail("round_gap");
+  for (let n = 1; n <= highest; n++) if (!numbers.has(n)) return fail("round_gap");
   const tid = String(teamId);
-  const out = { attack: { played: 0, won: 0 }, defense: { played: 0, won: 0 } };
-  for (const r of [...gameRounds].sort((a, b) => a.n - b.n)) {
-    if (!r.winners.length) return fail("incomplete_round");
-    if (r.winners.length > 1) return fail("conflicting_winner");
+  const ordered = [...gameRounds].sort((a, b) => a.n - b.n).map((r) => {
     const mine = Array.isArray(r.teams) ? r.teams.filter((t) => t?.id != null && String(t.id) === tid) : [];
     const side = mine.length === 1 && typeof mine[0].side === "string" ? SIDE.get(mine[0].side) : undefined;
-    if (!side) return fail("bad_side_entry");
-    out[side].played++;
-    if (r.winners[0] === tid) out[side].won++;
+    return { side, winners: r.winners };
+  });
+  for (const r of ordered) {
+    if (r.winners.length > 1) return fail("conflicting_winner");
+    if (!r.side) return fail("bad_side_entry");
+  }
+  for (let i = 0; i < ordered.length; i++) {
+    if (ordered[i].winners.length) continue;
+    const next = ordered.slice(i + 1).find((r) => r.winners.length);
+    if (!next) return fail("incomplete_round");
+    if (next.side !== ordered[i].side) return fail("replay_side_change");
+  }
+  const complete = ordered.filter((r) => r.winners.length);
+  if (complete.length !== total) return fail("round_count");
+  const out = { attack: { played: 0, won: 0 }, defense: { played: 0, won: 0 } };
+  for (const r of complete) {
+    out[r.side].played++;
+    if (r.winners[0] === tid) out[r.side].won++;
   }
   if (out.attack.won + out.defense.won !== score[0]) return fail("score_mismatch");
+  if (!halvesInOrder(complete.map((r) => r.side))) return fail("half_order");
   return { rounds: out, problem: null };
+}
+
+/** Regulation halves of 12 (the second may end early), then overtime pairs of one attack and one defense round. */
+export function halvesInOrder(sides) {
+  const first = sides[0];
+  for (let i = 0; i < sides.length; i++) {
+    if (i < 12 && sides[i] !== first) return false;
+    if (i >= 12 && i < 24 && sides[i] === first) return false;
+  }
+  // Overtime: rounds 25-26, 27-28, ...; a last round without its pair has nothing to compare with.
+  for (let i = 24; i + 1 < sides.length; i += 2) if (sides[i] === sides[i + 1]) return false;
+  return true;
 }
 
 /** The rounds of `gameSideRounds`, or null. */

@@ -109,8 +109,10 @@ test("the team must be exactly once in a round's side list, with exactly the tex
 });
 
 test("rounds must run from 1 to the total score without gaps, and each last attempt must be complete", () => {
-  // An extra freeze for round 21 without a winner.
-  assert.equal(problemOf((envs) => [...envs, freezeOf("g1", 21, [{ id: TEAM, side: "defender" }, { id: OPP, side: "attacker" }])]), "round_gap");
+  // An extra freeze for round 21 without a winner, after the last complete round.
+  assert.equal(problemOf((envs) => [...envs, freezeOf("g1", 21, [{ id: TEAM, side: "defender" }, { id: OPP, side: "attacker" }])]), "incomplete_round");
+  // A freeze for round 22 alone leaves 21 out.
+  assert.equal(problemOf((envs) => [...envs, freezeOf("g1", 22, [{ id: TEAM, side: "defender" }, { id: OPP, side: "attacker" }])]), "round_gap");
   // Round 1 renumbered to 21 (freeze and winner): 21 rounds counted as 20, but round 1 is missing.
   const renumber = (envs) => envs.map((e) => {
     const ev = e.events[0];
@@ -122,7 +124,7 @@ test("rounds must run from 1 to the total score without gaps, and each last atte
   // A round restarted at the end of the feed, its last attempt never finished.
   assert.equal(problemOf((envs) => [...envs, freezeOf("g1", 20, [{ id: TEAM, side: "defender" }, { id: OPP, side: "attacker" }])]), "incomplete_round");
   // A round missing from the feed, and a sequence number written as text.
-  assert.equal(gameSideRounds(roundsOf("g1", NORMAL.slice(0, 19)), TEAM, [13, 7]).problem, "round_gap");
+  assert.equal(gameSideRounds(roundsOf("g1", NORMAL.slice(0, 19)), TEAM, [13, 7]).problem, "round_count");
   assert.equal(problemOf(withTeams(1, [{ id: TEAM, side: "attacker" }])), null, "control");
   const textNumber = (envs) => envs.map((e) => (e.events[0].type === "round-ended-freezetime" && e.events[0].actor.state.sequenceNumber === 2
     ? { ...e, events: [{ ...e.events[0], actor: { state: { ...e.events[0].actor.state, sequenceNumber: "2" } } }] } : e));
@@ -145,7 +147,7 @@ test("missing side information gives no rounds for the game", () => {
   assert.equal(gameSideRounds(roundsOf("g1", NORMAL), TEAM, [7, 13]).problem, "score_mismatch", "us and them swapped");
   assert.equal(teamSideRounds(roundsOf("g1", NORMAL), "55", [13, 7]), null, "team not in the rounds");
   const noWinner = roundsOf("g1", NORMAL).map((r, i) => (i === 0 ? { ...r, winners: [] } : r));
-  assert.equal(gameSideRounds(noWinner, TEAM, [13, 7]).problem, "incomplete_round");
+  assert.equal(gameSideRounds(noWinner, TEAM, [13, 7]).problem, "round_count", "an unfinished round 1, replayed as round 2: one round short");
   assert.equal(addSideRounds([{ attack: { played: 1, won: 1 }, defense: { played: 1, won: 0 } }, null]), null);
   assert.equal(addSideRounds([]), null);
 });
@@ -392,4 +394,46 @@ test("the release check compares rounds with games and rate: 13 rounds won per m
   // The limit: 99 rounds per game.
   ok({ games: 1, rate: 100, rounds: { attack: { played: 50, won: 26 }, defense: { played: 49, won: 25 } } });
   bad({ games: 1, rate: 100, rounds: { attack: { played: 50, won: 26 }, defense: { played: 50, won: 25 } } });
+});
+
+// Invented shapes like the two the real feeds showed: a round that never finished, then the feed numbered its replay as the next
+// round. W/L are this team's results; null is the attempt without a winner.
+const sideRun = (side, results) => results.map((r) => [side, r === null ? null : r ? TEAM : OPP]);
+
+test("a replay under the next number is kept: the unfinished attempt is not counted", () => {
+  // 13-5: 12 on attack (8-4), an unfinished round 13 on defense, then 6 on defense (5-1).
+  const p = [...sideRun("attacker", [W, W, L, W, W, L, W, W, L, W, L, W]), ...sideRun("defender", [null, W, W, W, L, W, W])];
+  assert.deepEqual(gameSideRounds(roundsOf("g1", p), TEAM, [13, 5]), { rounds: { attack: { played: 12, won: 8 }, defense: { played: 6, won: 5 } }, problem: null });
+  // The same replay inside the first half.
+  const q = [...sideRun("attacker", [W, W, L, null, W, W, L, W, W, L, W, L, W]), ...sideRun("defender", [W, W, W, L, W, W])];
+  assert.deepEqual(gameSideRounds(roundsOf("g1", q), TEAM, [13, 5]).rounds, { attack: { played: 12, won: 8 }, defense: { played: 6, won: 5 } });
+});
+
+test("13 complete rounds before the side switch are dropped", () => {
+  // 13-4: rounds 1-11 attack, 12 unfinished on attack, 13 and 14 still on attack, then 4 on defense.
+  const p = [...sideRun("attacker", [W, W, L, W, W, W, W, L, L, W, W, null, W, W]), ...sideRun("defender", [W, W, W, L])];
+  assert.equal(gameSideRounds(roundsOf("g1", p), TEAM, [13, 4]).problem, "half_order");
+  // Without any unfinished round, a 13th attack round is dropped too.
+  const q = [...sideRun("attacker", [W, W, L, W, W, W, W, L, L, W, W, W, W]), ...sideRun("defender", [W, W, W, L])];
+  assert.equal(gameSideRounds(roundsOf("g1", q), TEAM, [13, 4]).problem, "half_order");
+});
+
+test("an unfinished round followed by a complete round on the other side is not its replay, and is dropped", () => {
+  const p = [...sideRun("attacker", [W, W, L, W, W, L, W, W, L, W, L, W, null]), ...sideRun("defender", [W, W, W, L, W, W])];
+  assert.equal(gameSideRounds(roundsOf("g1", p), TEAM, [13, 5]).problem, "replay_side_change");
+});
+
+test("overtime: each pair of rounds after 24 is one attack and one defense round", () => {
+  const regulation = plan("defender", [W, W, W, W, W, W, W, L, L, L, L, L, W, W, W, W, W, L, L, L, L, L, L, L]); // 12-12
+  const ot = (pairs) => [...regulation, ...pairs.flat().map(([side, w]) => [side, w ? TEAM : OPP])];
+  // 16-14 after three overtime pairs, in either order within a pair.
+  const good = ot([[["attacker", W], ["defender", L]], [["defender", W], ["attacker", L]], [["attacker", W], ["defender", W]]]);
+  assert.deepEqual(gameSideRounds(roundsOf("g1", good), TEAM, [16, 14]).rounds, { attack: { played: 15, won: 7 }, defense: { played: 15, won: 9 } });
+  const same = ot([[["attacker", W], ["attacker", W]]]);
+  assert.equal(gameSideRounds(roundsOf("g1", same), TEAM, [14, 12]).problem, "half_order");
+  const late = ot([[["attacker", W], ["defender", L]], [["defender", W], ["defender", W]]]);
+  assert.equal(gameSideRounds(roundsOf("g1", late), TEAM, [15, 13]).problem, "half_order");
+  // A second half that switches back early is dropped as well.
+  const back = [...plan("attacker", [W, W, L, W, W, L, W, W, L, W, L, W, W, W, L, W, L, W, L]), ["attacker", TEAM]];
+  assert.equal(gameSideRounds(roundsOf("g1", back), TEAM, [13, 7]).problem, "half_order");
 });
