@@ -1,4 +1,4 @@
-import { exampleFive, scrimsForDisplay } from "./scrims/example.ts";
+import { scrimsForDisplay } from "./scrims/example.ts";
 import { countRecord, sameFive, wantedLineup } from "./scrims/counts.ts";
 import { isScrimMap, validateFive, type OwnScrims, type Tier, type ScrimBook } from "./scrims/model.ts";
 import { editNotes, type Plan, type Slots } from "./coachPlan.ts";
@@ -16,7 +16,7 @@ export function practiceOn(book: ScrimBook, map: string, slots: Slots) {
 export function practiceLineup(own: OwnScrims, map: string, tier: Tier) {
   if (!isScrimMap(map)) return null;
   const { book, example } = scrimsForDisplay(own);
-  const five = example ? exampleFive(map, tier) : wantedLineup(book, map, tier)?.five;
+  const five = wantedLineup(book, map, tier)?.five;
   if (!five) return null;
   return { example, map, tier, five, record: practiceOn(book, map, five)! };
 }

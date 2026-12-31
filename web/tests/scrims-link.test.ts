@@ -220,10 +220,18 @@ test("300 scrims on one single day preserve their exact order under listScrims",
   assert.deepEqual(stripMeta(res.payload.book.scrims), stripMeta(book.scrims));
 });
 
-test("length budgets with a 69-character URL prefix: example <= 1,000 and 150 scrims <= 1,900", async () => {
-  const exHash = await encodeScrimLink(EXAMPLE_SCRIMS, "2026-12-29");
+test("69-character prefix: original 46 <= 1,000, expanded example and 150 scrims <= 1,900", async () => {
+  // Keep the original size benchmark independent of newly illustrated maps and Icebox Sub.
+  const { haven, lotus, split, bind, ascent, pearl } = EXAMPLE_SCRIMS.wanted;
+  const wanted = { haven, lotus, split, bind, ascent, pearl, icebox: null };
+  const scrims = EXAMPLE_SCRIMS.scrims.filter(s => s.map === "icebox" ? s.five.includes("sage") : Object.hasOwn(wanted, s.map));
+  assert.equal(scrims.length, 46);
+  const exHash = await encodeScrimLink({ scrims, wanted }, "2026-12-29");
   const exLen = URL_69.length + exHash.length;
   assert.ok(exLen <= 1000, `example length ${exLen} > 1000`);
+
+  const current = await encodeScrimLink(EXAMPLE_SCRIMS, "2026-12-29");
+  assert.ok(URL_69.length + current.length <= DISCORD_LIMIT);
 
   const s150Hash = await encodeScrimLink(makeSeason(150), "2026-12-29");
   const s150Len = URL_69.length + s150Hash.length;

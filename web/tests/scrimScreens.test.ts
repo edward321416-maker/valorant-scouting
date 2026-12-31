@@ -78,8 +78,8 @@ test("one-map headline and summary line cover played, unplayed wanted five, no w
   assert.equal(mapHeadline(rowOf(EXAMPLE_SCRIMS, "haven")), "On Haven, we won 5 of 6 with the five we want.");
   assert.equal(mapSummaryLine(rowOf(EXAMPLE_SCRIMS, "haven")), "7 won, 3 lost in 10 scrims on Haven.");
   assert.equal(mapHeadline(rowOf({ scrims: [makeScrim("a", { five: other })], wanted: { haven: five } }, "haven")), "On Haven, we have not played the five we want yet.");
-  assert.equal(mapHeadline(rowOf(EXAMPLE_SCRIMS, "icebox")), "On Icebox, we won 1 of 2.");
-  assert.equal(mapSummaryLine(rowOf(EXAMPLE_SCRIMS, "icebox")), "1 won, 1 lost in 2 scrims on Icebox.");
+  assert.equal(mapHeadline(rowOf(EXAMPLE_SCRIMS, "icebox")), "On Icebox, we won 1 of 2 with the five we want.");
+  assert.equal(mapSummaryLine(rowOf(EXAMPLE_SCRIMS, "icebox")), "2 won, 2 lost in 4 scrims on Icebox.");
   assert.equal(mapHeadline(rowOf({ scrims: [], wanted: { abyss: five } }, "abyss")), "No scrims on Abyss yet.");
   assert.equal(mapSummaryLine(rowOf({ scrims: [], wanted: { abyss: five } }, "abyss")), null);
   assert.equal(mapSummaryLine(rowOf({ scrims: series("haven", 7, 3, 1), wanted: {} }, "haven")), "7 won, 3 lost, 1 drawn in 11 scrims on Haven.");
@@ -134,13 +134,13 @@ test("every SaveProblem reason has the exact expected text", () => {
   assert.equal(reasonTextFor("changed-elsewhere", "update"), expected["changed-elsewhere"]);
 });
 
-test("example scrims partition into 7 lines totaling 46 scrims (none left out) and match expected counts", () => {
+test("example scrims partition into 11 lines totaling 64 scrims (none left out) and match expected counts", () => {
   const rows = countMaps(EXAMPLE_SCRIMS);
   const { lines, empty } = partitionMaps(rows);
   assert.equal(allMapsHeadline(rows), "We win most on Haven and Lotus.");
-  assert.deepEqual(lines.map((r) => r.map), ["haven", "lotus", "split", "bind", "ascent", "pearl", "icebox"]);
-  assert.deepEqual(empty, ["abyss", "breeze", "corrode", "fracture", "summit", "sunset"]);
-  assert.equal(lines.reduce((sum, r) => sum + r.games, 0), 46);
+  assert.deepEqual(lines.map((r) => r.map), ["haven", "lotus", "split", "bind", "abyss", "corrode", "icebox", "sunset", "ascent", "pearl", "fracture"]);
+  assert.deepEqual(empty, ["breeze", "summit"]);
+  assert.equal(lines.reduce((sum, r) => sum + r.games, 0), 64);
   for (const [map, exp] of Object.entries(expectedExampleCounts)) {
     const row = lines.find((r) => r.map === map);
     assert.ok(row, map);
@@ -174,10 +174,11 @@ test("scrim list rows ring only agents outside the five we want and list known o
   assert.deepEqual(dec9.agents.filter((a) => a.ringed).map((a) => a.agent), ["killjoy", "fade", "jett"]);
 
   const iceboxRows = scrimListRows(EXAMPLE_SCRIMS, { map: "icebox", now });
-  assert.ok(iceboxRows.every((r) => !r.differentFive && r.agents.every((a) => !a.ringed)));
+  assert.equal(iceboxRows.filter(r => r.differentFive).length, 2);
+  assert.ok(iceboxRows.every(r => r.differentFive === r.agents.some(a => a.ringed)));
 
   const allRows = scrimListRows(EXAMPLE_SCRIMS, { now });
-  assert.equal(allRows.length, 46);
+  assert.equal(allRows.length, 64);
   assert.equal(allRows[0].mapName, "Haven");
 
   const noSides = scrimListRows({ scrims: [makeScrim("draw", { ours: 12, theirs: 12, attack: null, defense: null })], wanted: {} }, { now })[0];
@@ -231,9 +232,11 @@ test("form handles defaults, map auto-fill without replacing manual picks, edit,
   const havenPicked = chooseFormMap(empty, "haven", EXAMPLE_SCRIMS);
   assert.deepEqual(toFive(havenPicked.five.slots), EXAMPLE_SCRIMS.wanted.haven);
   assert.equal(havenPicked.fiveTouched, false);
-  const iceboxPicked = chooseFormMap(havenPicked, "icebox", EXAMPLE_SCRIMS);
-  assert.deepEqual(toFive(iceboxPicked.five.slots), defaultFiveForMap("icebox", EXAMPLE_SCRIMS));
-  const abyssPicked = chooseFormMap(iceboxPicked, "abyss", EXAMPLE_SCRIMS);
+  const withHistory = { wanted: {}, scrims: EXAMPLE_SCRIMS.scrims.filter(s => s.map === "icebox") };
+  const iceboxPicked = chooseFormMap(havenPicked, "icebox", withHistory);
+  assert.equal(iceboxPicked.fiveSource, "last");
+  assert.deepEqual(toFive(iceboxPicked.five.slots), defaultFiveForMap("icebox", withHistory));
+  const abyssPicked = chooseFormMap(iceboxPicked, "abyss", withHistory);
   assert.equal(toFive(abyssPicked.five.slots), null);
 
   // Once the coach picks an agent by hand, choosing another map never replaces their five.

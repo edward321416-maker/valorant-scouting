@@ -325,12 +325,12 @@ async (page) => {
       require(await button(coach, copyName).count() === 1, "Coach cannot share wanted fives without scrims");
       const fivesUrl = await copyLink(coach);
       await upload(coach, fixtures.first);
-      await waitText(coach, ".lead", "46 scrims recorded in this browser", "Coach did not load all 46 scrims");
+      await waitText(coach, ".lead", "64 scrims recorded in this browser", "Coach did not load all 64 scrims");
       const coachMaps = await snapshot(coach);
       const urlA = await copyLink(coach, { repeat: true });
       const hashA = new URL(urlA).hash;
       const sent = await coach.evaluate(() =>
-        "Sent " + new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date()) + " · 46 scrims");
+        "Sent " + new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date()) + " · 64 scrims");
       await inspect(coach, look + "/coach copied");
       await link(coach, "Haven").click();
       await poll(coach, () => Boolean(document.querySelector(".scrim-map-layout")), null, "Coach Haven did not open");
@@ -406,7 +406,7 @@ async (page) => {
       await receiverAt(maps, coachMaps, "maps after Forward");
       await link(reader, "All scrims by date").click();
       await receiverAt(all, coachAll, "all dates");
-      require(await reader.locator(rowCount).count() === 46, "Reader does not show all 46 rows");
+      require(await reader.locator(rowCount).count() === 64, "Reader does not show all 64 rows");
       await inspect(reader, look + "/reader all dates");
       await reload(reader, "Reload reader all dates");
       await receiverAt(all, coachAll, "reloaded all dates");
@@ -433,7 +433,7 @@ async (page) => {
         }
       });
       await reload(coach, "Reset coach for alternate backup");
-      await waitText(coach, ".lead", "46 example scrims", "Coach did not return to example after reset");
+      await waitText(coach, ".lead", "64 example scrims", "Coach did not return to example after reset");
       await upload(coach, fixtures.variant);
       await waitText(coach, ".lead", "1 scrim recorded in this browser", "Coach alternate backup has the wrong count");
       const urlB = await copyLink(coach);
@@ -443,7 +443,7 @@ async (page) => {
         await poll(reader, () => document.querySelector(".lead")?.textContent.trim().endsWith("· 1 scrim"),
           null, "Same-tab maps still show the previous link");
         await checkReader(reader, hashB);
-        require(!(await reader.locator("main").innerText()).includes("46 scrims"), "Same-tab maps kept the old count");
+        require(!(await reader.locator("main").innerText()).includes("64 scrims"), "Same-tab maps kept the old count");
       };
       await pasteHash(reader, hashB, "Replacing the maps hash did not open a new receiver document");
       await newMapLink();
@@ -513,7 +513,7 @@ async (page) => {
       const manyScrims = (number) => Array.from({ length: number }, (_, i) => {
         // Distinct fictional teams rather than repeating rows that gzip could collapse.
         const mix = (n) => (Math.imul(i + n, 0x9e3779b1) >>> 0).toString(36);
-        return { ...fixtures.exampleRows[i % 46], id: "many-" + i, opponent: "Club " + mix(1) + " " + mix(284) };
+        return { ...fixtures.exampleRows[i % fixtures.exampleRows.length], id: "many-" + i, opponent: "Club " + mix(1) + " " + mix(284) };
       });
       const seedMany = async (rows) => {
         await coach.evaluate((scrims) => {
@@ -582,7 +582,7 @@ async (page) => {
       await poll(otherTab, () => Boolean(document.querySelector("#scrim-opponent")), null, "Other coach tab's add form did not appear");
       await save(otherTab, "Other Tab Cats");
       await coach.bringToFront();
-      await waitText(coach, ".lead", "47 scrims recorded in this browser", "First coach tab did not see the other tab's save");
+      await waitText(coach, ".lead", "65 scrims recorded in this browser", "First coach tab did not see the other tab's save");
       await copyCleared(coach, "Copy banner or button state survived another tab saving");
       require(!errors.length, "App console errors: " + errors.join(" | "));
     } catch (e) {

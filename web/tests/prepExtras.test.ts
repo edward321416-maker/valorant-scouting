@@ -1,4 +1,5 @@
 import { applyPractice, practiceLineup } from "../src/path/coachPractice.ts";
+import { wantedLineup } from "../src/path/scrims/counts.ts";
 import { EXAMPLE_SCRIMS } from "../src/path/scrims/example.ts";
 import { SCRIM_MAPS } from "../src/path/scrims/model.ts";
 import { test } from "node:test";
@@ -125,18 +126,28 @@ test("the saved role catalog covers every selection, including unknown agents", 
   for (const a of SCRIM_AGENTS) assert.equal(countRoles([a.key])[a.role], 1);
 });
 
-test("sample records reconcile with all 46 games, flags persist independently per tier", () => {
+test("sample records reconcile with all 64 games, flags persist independently per tier", () => {
   const own = { started: false, scrims: [], wanted: {} };
   const rows = EXAMPLE_SCRIMS.scrims;
-  assert.equal(rows.length, 46);
+  assert.equal(rows.length, 64);
+  assert.equal(new Set(rows.map(row => row.map)).size, 11);
+  assert.ok(rows.every((r, i) => i === 0 || rows[i - 1].date >= r.date));
+  const statuses = new Set<string>();
   for (const map of SCRIM_MAPS) for (const tier of ["Main", "Sub"] as const) {
     const choice = practiceLineup(own, map, tier);
     const here = rows.filter(row => row.map === map);
-    if (!choice) {
-      assert.ok(!here.length || (tier === "Sub" && map === "icebox"));
+    if (!here.length) {
+      assert.equal(choice, null);
       continue;
     }
-    assert.ok(choice.example);
+    assert.ok(choice?.example);
+    const main = wantedLineup(EXAMPLE_SCRIMS, map, "Main")!;
+    if (main.status) statuses.add(main.status);
+    assert.ok(main.five.every(agent => main.players?.[agent]));
+    if (tier === "Sub") {
+      const newest = here.find(row => row.five.some(agent => !main.five.includes(agent)));
+      assert.deepEqual(choice.five, newest?.five);
+    }
     const exact = here.filter(row => [...row.five].sort().join() === [...choice.five].sort().join());
     const { games, won, otherMap, otherFive } = choice.record;
     assert.equal(games, exact.length);
@@ -144,6 +155,7 @@ test("sample records reconcile with all 46 games, flags persist independently pe
     assert.equal(otherFive, here.length - games);
     assert.equal(games + otherMap + otherFive, rows.length);
   }
+  assert.deepEqual([...statuses].sort(), ["planning", "ready", "testing"]);
   const storage = memory();
   const tab = createDraft(fixture, storage);
   let p = complete(fresh());
