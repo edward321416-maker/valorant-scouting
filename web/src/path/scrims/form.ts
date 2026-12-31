@@ -39,7 +39,7 @@ export interface ScrimFormState {
 }
 
 export const FORM_FIELD_ORDER = [
-  "date", "opponent", "map", "ours", "theirs", "attack", "defense", "sides", "five",
+  "date", "opponent", "map", "ours", "theirs", "attack", "defense", "sides", "memo", "video", "five",
 ] as const;
 export type FormField = (typeof FORM_FIELD_ORDER)[number];
 

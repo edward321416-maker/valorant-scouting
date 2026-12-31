@@ -863,7 +863,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-mark--draw { background: var(--even-tint); border: 1.5px solid var(--soft); }
 .scrim-diff { color: var(--soft); font-size: 0.82em; margin-left: 0.35em; white-space: nowrap; }
 
-.scrim-form { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); grid-template-areas: "left right" "actions right"; gap: 0.8em 1.6em; align-items: start; }
+.scrim-form { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); grid-template-areas: "left right" "extra right" "actions right"; gap: 0.8em 1.6em; align-items: start; }
 .scrim-form__left { grid-area: left; display: flex; flex-direction: column; gap: 0.72em; min-width: 0; }
 .scrim-form__right { grid-area: right; display: flex; flex-direction: column; gap: 0.72em; min-width: 0; }
 .scrim-form__top { display: flex; flex-direction: column; gap: 0.25em; }
@@ -871,9 +871,12 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-field { display: flex; flex-direction: column; gap: 0.28em; min-width: 0; }
 .scrim-field label, .scrim-fieldset legend { font-weight: 700; font-size: 0.95em; color: var(--ink); }
 .scrim-fieldset legend { padding: 0; }
-.scrim-field input, .scrim-num { font: inherit; color: var(--ink); background: var(--page); border: 1.5px solid var(--rule); border-radius: 0.4em; padding: 0.42em 0.65em; min-width: 0; }
-.scrim-field input:focus, .scrim-num:focus { border-color: var(--ink); outline: 2px solid var(--here); outline-offset: 1px; }
+.scrim-field textarea, .scrim-field input, .scrim-num { font: inherit; color: var(--ink); background: var(--page); border: 1.5px solid var(--rule); border-radius: 0.4em; padding: 0.42em 0.65em; min-width: 0; }
+.scrim-field textarea:focus, .scrim-field input:focus, .scrim-num:focus { border-color: var(--ink); outline: 2px solid var(--here); outline-offset: 1px; }
 .scrim-field input[aria-invalid="true"], .scrim-num[aria-invalid="true"] { border-color: var(--them); }
+.scrim-form__extra { grid-area: extra; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.scrim-field label .quiet { font-weight: 400; }
+.scrim-field textarea { field-sizing: content; resize: none; width: 100%; line-height: 1.4; min-height: calc(1lh + .84em + 2px); max-height: calc(3lh + .84em + 2px); }
 .scrim-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.42em; min-width: 0; }
 
 .scrim-map-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.42em; }
@@ -963,7 +966,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .scrim-list__five .scrim-five-inline { gap: 0.36rem; }
   .scrim-list__five .scrim-diff { display: none; }
   .scrim-list tbody .scrim-list__meta { order: 7; flex: 1 0 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 0.6em; font-size: 0.84em; }
-  .scrim-form { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "right" "actions"; gap: 1.1em; }
+  .scrim-form { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "extra" "right" "actions"; gap: 1.1em; }
   .scrim-form__pair { grid-template-columns: minmax(0, 1fr); }
   .scrim-map-grid, .scrim-empty-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .scrim-slot__pic { height: 9.5em; }

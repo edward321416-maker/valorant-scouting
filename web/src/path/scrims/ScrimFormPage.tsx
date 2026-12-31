@@ -10,7 +10,7 @@ import {
   buildScrimInput, chooseFormMap, emptyScrimForm, nextVersionConflict, pickFormAgent, resetFormForAnother,
   scrimFormFromScrim, selectFormSlot, type FormField, type FormProblems, type ScrimFormState,
 } from "./form";
-import { SCRIM_MAPS, type OwnScrims, type Scrim, type ScrimInput, type ScrimMap } from "./model";
+import { MEMO_LIMIT, SCRIM_MAPS, type OwnScrims, type Scrim, type ScrimInput, type ScrimMap } from "./model";
 import type { SaveResult, UndoScrim } from "./store";
 import { knownOpponents } from "./view";
 import { EXAMPLE_FORM_HINT, fiveSourceLine, formatScrimDate, reasonTextFor } from "./words";
@@ -79,6 +79,8 @@ export function ScrimFormPage({
   const theirsRef = useRef<HTMLInputElement>(null);
   const atkRef = useRef<HTMLInputElement>(null);
   const defRef = useRef<HTMLInputElement>(null);
+  const memoRef = useRef<HTMLTextAreaElement>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
   const firstSlotRef = useRef<HTMLButtonElement>(null);
 
   const focusField = (field: FormField) => {
@@ -91,6 +93,8 @@ export function ScrimFormPage({
       attack: atkRef.current,
       defense: defRef.current,
       sides: atkRef.current,
+      memo: memoRef.current,
+      video: videoRef.current,
       five: firstSlotRef.current,
     };
     map[field]?.focus();
@@ -420,6 +424,25 @@ export function ScrimFormPage({
               Delete this scrim
             </button>
           ) : null}
+        </div>
+        {/* Keep the original keyboard path to both save actions. CSS puts these just below the score. */}
+        <div className="scrim-form__pair scrim-form__extra">
+          <div className="scrim-field">
+            <label htmlFor="scrim-memo">Memo <span className="quiet">· optional</span></label>
+            <textarea ref={memoRef} id="scrim-memo" rows={1} maxLength={MEMO_LIMIT}
+              value={form.memo ?? ""} placeholder="Add a note"
+              aria-invalid={problems.memo ? true : undefined} aria-describedby={problems.memo ? "scrim-err-memo" : undefined}
+              onChange={(e) => { clearProblem("memo"); setForm((f) => ({ ...f, memo: e.target.value })); }} />
+            {problems.memo && <p id="scrim-err-memo" className="scrim-err" role="alert">{problems.memo}</p>}
+          </div>
+          <div className="scrim-field">
+            <label htmlFor="scrim-video">Video link <span className="quiet">· optional</span></label>
+            <input ref={videoRef} id="scrim-video" type="text" inputMode="url" placeholder="https://"
+              value={form.video ?? ""} aria-invalid={problems.video ? true : undefined}
+              aria-describedby={problems.video ? "scrim-err-video" : undefined}
+              onChange={(e) => { clearProblem("video"); setForm((f) => ({ ...f, video: e.target.value })); }} />
+            {problems.video && <p id="scrim-err-video" className="scrim-err" role="alert">{problems.video}</p>}
+          </div>
         </div>
       </form>
     </Frame>
