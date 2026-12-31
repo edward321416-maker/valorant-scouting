@@ -159,15 +159,14 @@ nav + .title { margin-top: 0.12em; }
 
 /* ---- opponents */
 .opps { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 2.4em; margin: 1.1em 0 0.7em; }
+.screen--opponents .group--first > h2 { border-color: var(--cc-green); }
+.screen--opponents .group--first > h2::before { box-shadow: none; }
 .next { flex: 1; min-height: 0; display: flex; gap: 1.8em; margin-top: 0.9em; padding-left: 0.35em; }
 .next .stand { width: 15.5em; }
 .next__text { align-self: flex-end; min-width: 0; padding-bottom: 0.2em; }
 .next__name { display: block; font-weight: 800; font-size: 3.1em; letter-spacing: -0.036em; line-height: 1; text-wrap: balance; }
 .next time { display: block; color: var(--soft); font-size: 1.15em; margin-top: 0.35em; }
 .next .btn { margin-top: 1.1em; }
-@media screen and (min-width: 1001px) {
-  :root:not([data-look="black"]) .next .btn { box-shadow: inset 0 0 0 1px var(--ink); }
-}
 .played { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 1.1em 1.5em; margin-top: 0.9em; padding: 0 0.35em; }
 .played a { display: flex; flex-direction: column; height: 100%; }
 .played .stand { flex: 1; }
@@ -1146,9 +1145,12 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .cc :is(button, select):disabled, .cc .retry__btn[aria-disabled="true"] { color: var(--soft); opacity: 1; cursor: default; border-style: dashed; }
 .cc :is(button, select):enabled:hover, .cc button[aria-pressed="true"], .cc-stats:hover { color: var(--cc-green); background: var(--us-tint); border-color: var(--cc-green); }
 .cc button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--cc-green); }
-.cc .cc-action:not(:disabled) { background: var(--cc-green); color: var(--page); border-color: var(--cc-green); font-size: 1.12em; padding: .65em 1.2em; white-space: nowrap; }
+.screen--opponents .next .btn,
+.cc .cc-action:not(:disabled) { background: var(--cc-green); color: var(--page); border-color: var(--cc-green); }
+.cc .cc-action:not(:disabled) { font-size: 1.12em; padding: .65em 1.2em; white-space: nowrap; }
+.screen--opponents .next:hover .btn,
 .cc .cc-action:not(:disabled):hover { background: var(--ink); border-color: var(--ink); }
-.cc :focus-visible { outline-color: var(--cc-green); }
+.screen--opponents .next:focus-visible, .cc :focus-visible { outline-color: var(--cc-green); }
 .cc :is(.link,.why) { text-decoration-color: currentColor; }
 .cc-top, .cc-heading, .cc-toolbar, .cc-links, .cc-row, .cc-top nav { display: flex; align-items: center; gap: .65em; }
 .cc-top, .cc-links { justify-content: space-between; }

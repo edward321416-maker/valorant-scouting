@@ -3,13 +3,13 @@ import type { Lineup, WantedChoice, Five, ScrimMap, Tier, OwnScrims, Scrim, Scri
 
 // Fictional entries for the first visit, kept outside browser storage and exports.
 const scrims: readonly Scrim[] = [
-  {"id":"example-27-1","date":"2026-12-27","opponent":"Night Cats","map":"haven","ours":13,"theirs":8,"attack":{"won":7,"lost":5},"defense":{"won":6,"lost":3},"five":["omen","cypher","sova","breach","neon"],"changedAt":"2026-12-27T00:00:00.000Z"},
-  {"id":"example-27-2","date":"2026-12-27","opponent":"Night Cats","map":"lotus","ours":13,"theirs":9,"attack":{"won":6,"lost":4},"defense":{"won":7,"lost":5},"five":["omen","viper","fade","raze","killjoy"],"changedAt":"2026-12-27T00:00:00.000Z"},
+  {"id":"example-27-1","date":"2026-12-27","opponent":"Night Cats","map":"haven","ours":13,"theirs":8,"attack":{"won":7,"lost":5},"defense":{"won":6,"lost":3},"five":["omen","cypher","sova","breach","neon"],"memo":"Fast C behind Neon's wall won two rounds. Slow down once we get the first kill.","changedAt":"2026-12-27T00:00:00.000Z"},
+  {"id":"example-27-2","date":"2026-12-27","opponent":"Night Cats","map":"lotus","ours":13,"theirs":9,"attack":{"won":6,"lost":4},"defense":{"won":7,"lost":5},"five":["omen","viper","fade","raze","killjoy"],"memo":"Fade and Raze cleared A Main fast. Keep them together.","changedAt":"2026-12-27T00:00:00.000Z"},
   {"id":"example-27-3","date":"2026-12-27","opponent":"Night Cats","map":"pearl","ours":9,"theirs":13,"attack":{"won":6,"lost":6},"defense":{"won":3,"lost":7},"five":["astra","killjoy","fade","kay/o","neon"],"changedAt":"2026-12-27T00:00:00.000Z"},
   {"id":"example-26-1","date":"2026-12-26","opponent":"Grey Owls","map":"haven","ours":13,"theirs":10,"attack":{"won":6,"lost":6},"defense":{"won":7,"lost":4},"five":["omen","cypher","sova","breach","neon"],"changedAt":"2026-12-26T00:00:00.000Z"},
-  {"id":"example-26-2","date":"2026-12-26","opponent":"Grey Owls","map":"split","ours":11,"theirs":13,"attack":{"won":5,"lost":7},"defense":{"won":6,"lost":6},"five":["omen","cypher","skye","raze","jett"],"changedAt":"2026-12-26T00:00:00.000Z"},
-  {"id":"example-26-3","date":"2026-12-26","opponent":"Grey Owls","map":"ascent","ours":13,"theirs":10,"attack":{"won":6,"lost":5},"defense":{"won":7,"lost":5},"five":["omen","killjoy","sova","kay/o","jett"],"changedAt":"2026-12-26T00:00:00.000Z"},
-  {"id":"example-24-1","date":"2026-12-24","opponent":"Green Moths","map":"corrode","ours":13,"theirs":9,"attack":{"won":7,"lost":5},"defense":{"won":6,"lost":4},"five":["omen","fade","viper","chamber","yoru"],"changedAt":"2026-12-24T00:00:00.000Z"},
+  {"id":"example-26-2","date":"2026-12-26","opponent":"Grey Owls","map":"split","ours":11,"theirs":13,"attack":{"won":5,"lost":7},"defense":{"won":6,"lost":6},"five":["omen","cypher","skye","raze","jett"],"memo":"Lost mid control after the first minute. Send Raze and Skye mid together.","changedAt":"2026-12-26T00:00:00.000Z"},
+  {"id":"example-26-3","date":"2026-12-26","opponent":"Grey Owls","map":"ascent","ours":13,"theirs":10,"attack":{"won":6,"lost":5},"defense":{"won":7,"lost":5},"five":["omen","killjoy","sova","kay/o","jett"],"memo":"KAY/O's knife before every A hit. Worked well.","changedAt":"2026-12-26T00:00:00.000Z"},
+  {"id":"example-24-1","date":"2026-12-24","opponent":"Green Moths","map":"corrode","ours":13,"theirs":9,"attack":{"won":7,"lost":5},"defense":{"won":6,"lost":4},"five":["omen","fade","viper","chamber","yoru"],"memo":"Yoru's fake teleport opened the site twice. Don't overuse it.","changedAt":"2026-12-24T00:00:00.000Z"},
   {"id":"example-24-2","date":"2026-12-24","opponent":"Green Moths","map":"sunset","ours":10,"theirs":13,"attack":{"won":5,"lost":7},"defense":{"won":5,"lost":6},"five":["omen","cypher","gekko","breach","raze"],"changedAt":"2026-12-24T00:00:00.000Z"},
   {"id":"example-24-3","date":"2026-12-24","opponent":"Green Moths","map":"fracture","ours":9,"theirs":13,"attack":{"won":4,"lost":8},"defense":{"won":5,"lost":5},"five":["brimstone","breach","fade","killjoy","neon"],"changedAt":"2026-12-24T00:00:00.000Z"},
   {"id":"example-23-1","date":"2026-12-23","opponent":"White Storks","map":"haven","ours":9,"theirs":13,"attack":{"won":5,"lost":7},"defense":{"won":4,"lost":6},"five":["omen","cypher","sova","breach","neon"],"changedAt":"2026-12-23T00:00:00.000Z"},
@@ -17,7 +17,7 @@ const scrims: readonly Scrim[] = [
   {"id":"example-23-3","date":"2026-12-23","opponent":"White Storks","map":"lotus","ours":13,"theirs":11,"attack":{"won":6,"lost":6},"defense":{"won":7,"lost":5},"five":["omen","viper","fade","raze","killjoy"],"changedAt":"2026-12-23T00:00:00.000Z"},
   {"id":"example-22-1","date":"2026-12-22","opponent":"Copper Lynxes","map":"abyss","ours":13,"theirs":7,"attack":{"won":6,"lost":2},"defense":{"won":7,"lost":5},"five":["astra","sova","kay/o","cypher","jett"],"changedAt":"2026-12-22T00:00:00.000Z"},
   {"id":"example-22-2","date":"2026-12-22","opponent":"Copper Lynxes","map":"icebox","ours":11,"theirs":13,"attack":{"won":6,"lost":6},"defense":{"won":5,"lost":7},"five":["viper","killjoy","sova","gekko","jett"],"changedAt":"2026-12-22T00:00:00.000Z"},
-  {"id":"example-22-3","date":"2026-12-22","opponent":"Copper Lynxes","map":"sunset","ours":13,"theirs":10,"attack":{"won":7,"lost":5},"defense":{"won":6,"lost":5},"five":["omen","cypher","sova","breach","raze"],"changedAt":"2026-12-22T00:00:00.000Z"},
+  {"id":"example-22-3","date":"2026-12-22","opponent":"Copper Lynxes","map":"sunset","ours":13,"theirs":10,"attack":{"won":7,"lost":5},"defense":{"won":6,"lost":5},"five":["omen","cypher","sova","breach","raze"],"memo":"Breach and Raze won mid early. Do this again against slow teams.","changedAt":"2026-12-22T00:00:00.000Z"},
   {"id":"example-21-1","date":"2026-12-21","opponent":"Teal Otters","map":"haven","ours":13,"theirs":11,"attack":{"won":5,"lost":7},"defense":{"won":8,"lost":4},"five":["omen","cypher","sova","breach","neon"],"changedAt":"2026-12-21T00:00:00.000Z"},
   {"id":"example-21-2","date":"2026-12-21","opponent":"Teal Otters","map":"ascent","ours":8,"theirs":13,"attack":{"won":3,"lost":6},"defense":{"won":5,"lost":7},"five":["omen","killjoy","sova","kay/o","jett"],"changedAt":"2026-12-21T00:00:00.000Z"},
   {"id":"example-21-3","date":"2026-12-21","opponent":"Teal Otters","map":"split","ours":13,"theirs":10,"attack":{"won":8,"lost":4},"defense":{"won":5,"lost":6},"five":["omen","cypher","skye","raze","jett"],"changedAt":"2026-12-21T00:00:00.000Z"},
@@ -27,7 +27,7 @@ const scrims: readonly Scrim[] = [
   {"id":"example-19-1","date":"2026-12-19","opponent":"Night Cats","map":"haven","ours":13,"theirs":6,"attack":{"won":8,"lost":4},"defense":{"won":5,"lost":2},"five":["omen","cypher","sova","breach","neon"],"changedAt":"2026-12-19T00:00:00.000Z"},
   {"id":"example-19-2","date":"2026-12-19","opponent":"Night Cats","map":"pearl","ours":13,"theirs":11,"attack":{"won":6,"lost":6},"defense":{"won":7,"lost":5},"five":["astra","killjoy","fade","kay/o","neon"],"changedAt":"2026-12-19T00:00:00.000Z"},
   {"id":"example-19-3","date":"2026-12-19","opponent":"Night Cats","map":"bind","ours":11,"theirs":13,"attack":{"won":5,"lost":7},"defense":{"won":6,"lost":6},"five":["brimstone","viper","fade","raze","cypher"],"changedAt":"2026-12-19T00:00:00.000Z"},
-  {"id":"example-18-1","date":"2026-12-18","opponent":"Violet Crabs","map":"lotus","ours":10,"theirs":13,"attack":{"won":6,"lost":5},"defense":{"won":4,"lost":8},"five":["omen","viper","fade","raze","killjoy"],"changedAt":"2026-12-18T00:00:00.000Z"},
+  {"id":"example-18-1","date":"2026-12-18","opponent":"Violet Crabs","map":"lotus","ours":10,"theirs":13,"attack":{"won":6,"lost":5},"defense":{"won":4,"lost":8},"five":["omen","viper","fade","raze","killjoy"],"memo":"Late to C on too many defense rounds. Agree on one early rotate call.","changedAt":"2026-12-18T00:00:00.000Z"},
   {"id":"example-18-2","date":"2026-12-18","opponent":"Violet Crabs","map":"split","ours":9,"theirs":13,"attack":{"won":5,"lost":7},"defense":{"won":4,"lost":6},"five":["omen","cypher","skye","raze","jett"],"changedAt":"2026-12-18T00:00:00.000Z"},
   {"id":"example-18-3","date":"2026-12-18","opponent":"Violet Crabs","map":"icebox","ours":13,"theirs":11,"attack":{"won":6,"lost":6},"defense":{"won":7,"lost":5},"five":["viper","killjoy","sova","sage","jett"],"changedAt":"2026-12-18T00:00:00.000Z"},
   {"id":"example-17-1","date":"2026-12-17","opponent":"Grey Owls","map":"sunset","ours":9,"theirs":13,"attack":{"won":4,"lost":8},"defense":{"won":5,"lost":5},"five":["omen","cypher","sova","breach","raze"],"changedAt":"2026-12-17T00:00:00.000Z"},
@@ -84,7 +84,9 @@ const wanted: WantedFives = {
 };
 
 const statuses: Partial<Record<ScrimMap, Lineup["status"]>> = {
-  corrode: "testing", sunset: "ready", fracture: "planning",
+  haven: "ready", lotus: "ready", sunset: "ready",
+  split: "testing", bind: "testing", icebox: "testing", ascent: "testing", corrode: "testing",
+  abyss: "planning", pearl: "planning", fracture: "planning",
 };
 const players = ["Finch", "Pip", "Kite", "Moss", "Echo"];
 const choices: Partial<Record<ScrimMap, WantedChoice>> = {};

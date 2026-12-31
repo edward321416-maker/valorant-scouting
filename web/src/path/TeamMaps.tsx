@@ -148,7 +148,7 @@ export function TeamMaps({
                       const watched = watchedOn(teamPath?.path.maps[m]);
                       const inner = (
                         <>
-                          <MapThumb map={m} kind="map" assets={assets} local={teamPath !== null} />
+                          <MapThumb map={m} kind="map" assets={assets} local />
                           <b className="map__name">{mapName(m)}</b>
                           <span className="map__line">{watched > 0 ? playersToWatch(watched) : ""}</span>
                         </>

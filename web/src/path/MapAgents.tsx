@@ -7,7 +7,7 @@ import { hrefOf } from "./route";
 import { useScreenRecord } from "./recordAdapter";
 import { momentOf } from "./eligible";
 import { useCoachDraft } from "./useCoachDraft";
-import { playable, simulate } from "./coachPlan";
+import { playable, simulate, vetoActionLabel } from "./coachPlan";
 import { removeExamples } from "./coachPractice";
 import { Landscape } from "./CoachCards";
 import { OpponentCard } from "./CoachPrep";
@@ -35,7 +35,7 @@ export function MapAgents({ match: { entry, prep }, map, assets, recent }: {
       <span>Official games and local scrims</span>
       {ready ? <Go className="cc-action" href={hrefOf({ match: series, coach: "veto" })}
         onClick={() => { if (book.active !== "A") save({ ...book, active: "A" }); }}>
-        {book.A.moves.length ? "Continue" : "Start"} Plan A veto →
+        {vetoActionLabel(book.A, "A")} →
       </Go> : <strong>Simulation needs a confirmed seven-map pool.</strong>}
     </div>
     <Landscape assets={assets} map={map} />

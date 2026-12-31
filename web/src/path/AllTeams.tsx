@@ -125,13 +125,11 @@ function BoardRow({
 
 function Board({
   league,
-  hasMatches,
   matchOf,
   why,
   assets,
 }: {
   league: League;
-  hasMatches: boolean;
   matchOf: (team: string) => string | null;
   why: boolean;
   assets: PrepAssets | null;
@@ -146,7 +144,7 @@ function Board({
           <th scope="col">{why ? whichGames(league) : <span className="sr">Team</span>}</th>
           {league.maps.map((m) => (
             <th key={m} scope="col" className="board__map">
-              {why ? null : <MapThumb map={m} kind="board" assets={assets} local={hasMatches} />}
+              {why ? null : <MapThumb map={m} kind="board" assets={assets} local />}
               <span className="board__name">{mapName(m)}</span>
             </th>
           ))}
@@ -231,7 +229,7 @@ export function AllTeams({
         <Title>Share of rounds won on each map</Title>
         <p className="lead">{LIMITS}</p>
         <div className="sheet numbers">
-          <Board league={league} hasMatches={hasMatches} matchOf={matchOf} why assets={assets} />
+          <Board league={league} matchOf={matchOf} why assets={assets} />
         </div>
         <Steps back={["All teams", leagueHref]} />
       </Frame>
@@ -256,7 +254,7 @@ export function AllTeams({
         </nav>
         <FindTeam table={table} matchOf={matchOf} />
       </div>
-      <Board league={league} hasMatches={hasMatches} matchOf={matchOf} why={false} assets={assets} />
+      <Board league={league} matchOf={matchOf} why={false} assets={assets} />
       <div className="under">
         <ul className="key" aria-label="What the squares mean">
           {GRADES.map((g) => (

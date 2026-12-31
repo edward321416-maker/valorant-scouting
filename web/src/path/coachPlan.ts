@@ -32,6 +32,8 @@ export interface Book {
 }
 export const fresh = (): Plan => ({ first: "us", moves: [], notes: {}, set: 0 });
 export const startBook = (): Book => ({ active: "A", A: fresh(), B: fresh() });
+export const vetoActionLabel = (plan: Plan, key: Book["active"]): string =>
+  `${plan.moves.length ? "Review" : "Start"} Plan ${key} veto`;
 export const emptyFive = (): Slots => [null, null, null, null, null];
 export const blankNotes = (): Notes => ({ Main: emptyFive(), Sub: emptyFive(), tier: "Main", attack: "", defense: "" });
 export const noteKey = (set: number, map: string) => set + ":" + map;

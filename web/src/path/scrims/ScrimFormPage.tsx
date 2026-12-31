@@ -300,7 +300,7 @@ export function ScrimFormPage({
                     onClick={() => { clearProblem("map", "five"); setForm((f) => chooseFormMap(f, map, own)); }}
                   >
                     <span className="scrim-map-btn__pic">
-                      <MapThumb map={map} kind="board" assets={assets} local={false} />
+                      <MapThumb map={map} kind="board" assets={assets} local />
                     </span>
                     <span className="scrim-map-btn__name">{mapName(map)}</span>
                   </button>

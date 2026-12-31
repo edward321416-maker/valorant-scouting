@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { navigate, stayAt } from "../prep/nav";
-import { advance, copyToOther, configure, formatOf, reset, undo, type Format, playable, simulate, type Book, type Move, type Plan } from "./coachPlan";
+import { advance, copyToOther, configure, formatOf, reset, undo, type Format, playable, simulate, vetoActionLabel, type Book, type Move, type Plan } from "./coachPlan";
 import { Cards, SetStrip, Turns } from "./CoachCards";
 import { CoachBrief, CoachPrep } from "./CoachPrep";
 import type { MatchEntry } from "../matchLink";
@@ -174,7 +174,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
           </p> : <p>{scouting ? titleOf(prep, them) : panel ? "Inspecting only. Close stats to resume." : description}</p>}
         </div>
         {scouting ? ready ?
-          <Go className="cc-action" href={link("veto")}>{plan.moves.length ? "Review" : "Start"} {label} veto →</Go>
+          <Go className="cc-action" href={link("veto")}>{vetoActionLabel(plan, book.active)} →</Go>
           : <strong>Simulation needs a confirmed seven-map pool.</strong>
           : panel ? <Go className="link" href={link("veto")} stay="replace">Close record</Go>
           : view.done ? <Go className="cc-action" href={link("prep")}>Prepare sets →</Go>

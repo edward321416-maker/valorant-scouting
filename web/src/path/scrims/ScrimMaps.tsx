@@ -132,7 +132,7 @@ export function ScrimMaps({
             {SCRIM_MAPS.map((map) => (
               <Go key={map} className="scrim-map-btn" href={linkTo({ view: "five", map })}>
                 <span className="scrim-map-btn__pic">
-                  <MapThumb map={map} kind="board" assets={assets} local={false} />
+                  <MapThumb map={map} kind="board" assets={assets} local />
                 </span>
                 <span className="scrim-map-btn__name">{mapName(map)}</span>
               </Go>
@@ -164,7 +164,7 @@ export function ScrimMaps({
                     <th scope="row" className="scrim-maps__map">
                       <Go className="scrim-map-link" href={linkTo({ view: "map", map: row.map })}>
                         <span className="scrim-map-thumb">
-                          <MapThumb map={row.map} kind="board" assets={assets} local={false} />
+                          <MapThumb map={row.map} kind="board" assets={assets} local />
                         </span>
                         <span className="scrim-map-body">
                           <span className="scrim-map-title">

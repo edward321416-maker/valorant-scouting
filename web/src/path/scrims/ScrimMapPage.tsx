@@ -76,7 +76,7 @@ export function ScrimMapPage({
       <div className="scrim-map-layout">
         <aside className="scrim-side" aria-label={`The five we want on ${title}`}>
           <div className="scrim-side__pic">
-            <MapThumb map={map} kind="map" assets={assets} local={false} />
+            <MapThumb key={map} map={map} kind="map" assets={assets} local />
           </div>
           <div className="scrim-side__rule" />
           <div className="scrim-side__head">
