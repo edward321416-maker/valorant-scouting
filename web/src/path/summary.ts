@@ -13,6 +13,7 @@
 // case; two names that differ only in case make the file unreadable (no guess which one is meant).
 import { canonical, validComposition, type Composition } from "./coachComposition.ts";
 import { LoadError } from "../prep/loadState.ts";
+import { roundsFit } from "./roundRules.ts";
 
 /** Provisional fixture name; `<key>/` + this is the only file the summary path asks for. */
 export const SUMMARY_FILE = "match_record_summary.json";
@@ -54,18 +55,16 @@ export interface SummaryFor {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const only = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 const MAX_GAMES = 500;
-/** Sanity bound: most rounds one game may add (mirrors pipeline/summary/publish_manifest.mjs). */
-const MAX_ROUNDS_PER_GAME = 99;
 
 const roundCount = (v: unknown): v is SideRoundCount =>
   isObj(v) && only(v, ["played", "won"]) && typeof v.played === "number" && typeof v.won === "number" &&
   Number.isInteger(v.played) && Number.isInteger(v.won) && v.won >= 0 && v.won <= v.played;
 
-/** `rounds` of a cell with `games` games: exact shape, whole counts, won <= played, never on a map without games. */
-function validRounds(v: unknown, games: number): v is SideRounds {
+/** `rounds` of a cell with `games` games and `rate`: exact shape, whole counts, won <= played, never on a map without games,
+ *  and the round rules shared with the writer and the release check (roundRules.ts). */
+function validRounds(v: unknown, games: number, rate: unknown): v is SideRounds {
   if (games <= 0 || !isObj(v) || !only(v, ["attack", "defense"]) || !roundCount(v.attack) || !roundCount(v.defense)) return false;
-  const total = v.attack.played + v.defense.played;
-  return total >= games && total <= games * MAX_ROUNDS_PER_GAME;
+  return typeof rate === "number" && roundsFit({ attack: v.attack, defense: v.defense }, games, rate);
 }
 
 function cell(v: unknown, allowComposition: boolean): v is SideSummary {
@@ -76,7 +75,7 @@ function cell(v: unknown, allowComposition: boolean): v is SideSummary {
   const { games, rate } = v;
   if (typeof games !== "number" || !Number.isInteger(games) || games < 0 || games > MAX_GAMES) return false;
   if (extra && !validComposition(v.composition, games)) return false;
-  if (withRounds && !validRounds(v.rounds, games)) return false;
+  if (withRounds && !validRounds(v.rounds, games, rate)) return false;
   if (games === 0) return rate === null;
   return typeof rate === "number" && Number.isInteger(rate) && rate >= 0 && rate <= 100
     && Math.round(Math.round(rate * games / 100) * 100 / games) === rate;

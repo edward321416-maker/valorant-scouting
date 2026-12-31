@@ -1,5 +1,6 @@
 // Attack and defense round win rates of one team on one map, as a screen may show them next to the side buttons.
 // Plain numbers with their sample sizes; no verdict on which side is better.
+import { percentOf } from "./roundRules.ts";
 import type { SideRounds } from "./summary.ts";
 
 export interface RoundShare {
@@ -17,7 +18,7 @@ export interface SideRoundsShare {
 }
 
 const share = (won: number, played: number): RoundShare => ({
-  pct: played > 0 ? Math.floor((200 * won + played) / (2 * played)) : null,
+  pct: played > 0 ? percentOf(won, played) : null,
   won,
   played,
 });

@@ -2,6 +2,7 @@
 // Binds staged match_prep.json context (series_id, cutoff_utc, teams, sorted map pool, prep_sha256) and summary SHA-256
 // WITHOUT adding any public identifier to match_record_summary.json.
 import { validComposition } from "../../web/src/path/coachComposition.ts";
+import { roundsFit } from "../../web/src/path/roundRules.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -21,15 +22,12 @@ function onlyKeys(o, keys) {
   return Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 }
 
-/** Most rounds one game may add to one map's side rounds (a sanity bound, mirrors web/src/path/summary.ts). */
-export const MAX_ROUNDS_PER_GAME = 99;
-
-/** Optional `rounds` of a cell with `games` games: exact shape, whole counts, won <= played, never on a map without games. */
-export function roundsErrors(rounds, games) {
+/** Optional `rounds` of a cell with `games` games and `rate`: exact shape, whole counts, won <= played, never on a map without
+ *  games, and the shared round rules (web/src/path/roundRules.ts, also used by the writer and the site reader). */
+export function roundsErrors(rounds, games, rate) {
   if (!Number.isInteger(games) || games <= 0) return ["rounds on a map without games"];
   if (!isPlainObj(rounds) || !onlyKeys(rounds, ["attack", "defense"])) return ["invalid rounds keys"];
   const errors = [];
-  let total = 0;
   for (const side of ["attack", "defense"]) {
     const c = rounds[side];
     if (!isPlainObj(c) || !onlyKeys(c, ["played", "won"])) {
@@ -41,9 +39,8 @@ export function roundsErrors(rounds, games) {
       errors.push(`impossible ${side} rounds`);
       continue;
     }
-    total += played;
   }
-  if (!errors.length && (total < games || total > games * MAX_ROUNDS_PER_GAME)) errors.push(`impossible round total for ${games} games`);
+  if (!errors.length && !roundsFit(rounds, games, rate)) errors.push(`rounds do not fit ${games} games at rate ${rate}`);
   return errors;
 }
 
@@ -82,7 +79,7 @@ export function validatePublicSummary(raw, poolMaps) {
       }
       const { games, rate } = cell;
       if (extra && !validComposition(cell.composition, games)) errors.push(`${sideName}.${k}: invalid composition`);
-      if (withRounds) for (const err of roundsErrors(cell.rounds, games)) errors.push(`${sideName}.${k}: ${err}`);
+      if (withRounds) for (const err of roundsErrors(cell.rounds, games, rate)) errors.push(`${sideName}.${k}: ${err}`);
       if (!Number.isInteger(games) || games < 0 || games > 500) errors.push(`${sideName}.${k}: invalid games`);
       else if (games === 0 && rate !== null) errors.push(`${sideName}.${k}: zero games must have null rate`);
       else if (games > 0 && (!Number.isInteger(rate) || rate < 0 || rate > 100 || Math.round((Math.round((rate * games) / 100) * 100) / games) !== rate)) {

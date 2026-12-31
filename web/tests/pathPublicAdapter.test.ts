@@ -26,6 +26,12 @@ test("publicRecordAdapter never imports or references detailed record loaders, g
   for (const re of forbidden) {
     assert.equal(re.test(src), false, `publicRecordAdapter.ts matched forbidden pattern ${re}`);
   }
+  // Its pure screen record (summaryRecord.ts) and the round helpers it uses follow the same rule.
+  for (const f of ["summaryRecord.ts", "sideRounds.ts", "roundRules.ts"]) {
+    const other = readFileSync(new URL(f, PATH_DIR), "utf8");
+    for (const re of forbidden) assert.equal(re.test(other), false, `${f} matched forbidden pattern ${re}`);
+  }
+  assert.ok(/from "\.\/summaryRecord\.ts"/.test(src));
   assert.ok(/summaryFetcher/.test(src));
   assert.ok(/createSummaryStore/.test(src));
   assert.ok(/useSummary/.test(src));
