@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const link = (page, name) => page.getByRole("link", { name, exact: true });
+const live = page => page.locator(".cc-vagents [role=status]");
 const row = page => page.getByRole("region", { name: "Emberline agents on the selected map" });
 const box = async page => page.evaluate(() => {
   const r = el => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, height: b.height }; };
@@ -37,7 +38,7 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       // Nothing selected: same box, one line.
       const none = await box(p);
       assert.ok(none.row, "the box is there before a map is chosen");
-      assert.equal(await row(p).locator("p:not(.sr)").innerText(), "Select a map to see Emberline's agents there.");
+      assert.equal(await row(p).locator("[role=status] p").innerText(), "Select a map to see Emberline's agents there.");
       assert.equal(none.page, height);
       if (look === "white" && width === 1366) await shot("20-veto-agents-none");
       // A map with ten agents, then with one game, then without games, then with five agents: nothing moves.
@@ -58,7 +59,8 @@ export async function checkVetoAgents({ context, url, capture }, look) {
         assert.equal(await row(p).locator(".cc-vagents__who > div > b").innerText(), title);
         assert.equal(await row(p).locator(".cc-vagents__who > div > span").innerText(), sub);
         assert.equal(await row(p).locator("ul").getAttribute("data-count"), String(count));
-        assert.equal((await row(p).locator("li").first().innerText()).replace(/\s+/g, ""), first.replace(/\s+/g, ""));
+        // Name and count on their own, so the check also holds when the pictures are blocked.
+        assert.equal((await row(p).locator("li > span > b").first().innerText()) + (await row(p).locator("li > span > span").first().innerText()).replace(/\s+/g, ""), first.replace(/\s+/g, ""));
         assert.equal(await row(p).locator("ul > li").count(), count);
         await lineCheck(p);
         const x = await p.evaluate(() => Math.round(document.querySelector(".cc-vagents__list img, .cc-vagents__list li > span[aria-hidden]").getBoundingClientRect().left));
@@ -73,13 +75,28 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       // The change is announced once, in one live region of the box.
       assert.equal(await row(p).getByRole("status").count(), 1);
       assert.equal(await p.locator(".cc-vagents [aria-live]").count(), 0);
-      assert.match(await row(p).getByRole("status").innerText(), /^Emberline on Lotus\. Agents in 6 games: Omen 6 of 6, Raze 6 of 6/);
+      assert.equal((await live(p).innerText()).replace(/\s+/g, " "), "Emberline on Lotus Agents in 6 games");
       assert.equal(await row(p).getByRole("list").count(), 1);
+      assert.equal(await row(p).getByRole("list", { name: "Emberline on Lotus" }).count(), 1, "the list is named by the title");
+      assert.equal(await live(p).locator("li").count(), 0, "the list stands outside the live region");
       // No games on the map.
       await button(p, "Select Icebox").click();
-      assert.equal(await row(p).locator("p:not(.sr)").innerText(), "Emberline has no official games on Icebox.");
+      assert.equal(await row(p).locator("[role=status] p").innerText(), "Emberline has no official games on Icebox.");
       assert.equal((await box(p)).row.height, none.row.height);
       if (width === 1366) await shot("22-veto-agents-no-games");
+      // Live region: one element that stays mounted, its text changes with every choice, in all four states.
+      await p.evaluate(() => { window.__live = document.querySelector(".cc-vagents [role=status]"); });
+      const states = [];
+      for (const map of ["Lotus", "Icebox", "Lotus", "Haven"]) {
+        await button(p, "Select " + map).click();
+        states.push((await live(p).innerText()).replace(/\s+/g, " "));
+        assert.ok(await p.evaluate(() => window.__live === document.querySelector(".cc-vagents [role=status]") && window.__live.isConnected), "same element, still mounted");
+      }
+      assert.deepEqual(states, ["Emberline on Lotus Agents in 6 games", "Emberline has no official games on Icebox.", "Emberline on Lotus Agents in 6 games", "Emberline on Haven Agents in 5 games"]);
+      const snap = await row(p).ariaSnapshot();
+      assert.match(snap, /region "Emberline agents on the selected map"/);
+      assert.match(snap, /status/);
+      assert.match(snap, /list "Emberline on Haven"/);
       // Stats open: the row goes. Closing brings it back.
       await link(p, "Lotus stats").click();
       await p.getByText("Lotus record").waitFor();
@@ -134,9 +151,13 @@ export async function checkAgentsPage({ context, url, capture }, look) {
     await p.getByText("No single most used five").waitFor();
     const section = p.locator(".cc-pair section").first();
     const text = await section.innerText();
-    assert.ok(text.indexOf("No single most used five") < text.indexOf("3 of 3"), "the list is below the tie sentence");
-    assert.equal(await section.locator(".cc-agents--counts li").count(), 5);
-    assert.equal((await section.locator(".cc-agents--counts strong").allInnerTexts()).join("|"), "3 of 3|3 of 3|3 of 3|3 of 3|3 of 3");
+    assert.ok(text.indexOf("No single most used five") < text.indexOf("2 of 2"), "the list is below the tie sentence");
+    // Two games, two fives with four agents in common: all six agents are listed, none cut off.
+    const tiles = section.locator(".cc-agents--counts li");
+    assert.equal(await tiles.count(), 6);
+    const names = await tiles.locator(".cc-static").evaluateAll(n => n.map(e => e.lastChild.textContent));
+    const counts = await tiles.locator("strong").allInnerTexts();
+    assert.deepEqual(names.map((n, i) => n.trim() + " " + counts[i]), ["Brimstone 2 of 2", "Cypher 2 of 2", "Raze 2 of 2", "Viper 2 of 2", "Jett 1 of 2", "Skye 1 of 2"]);
     // A tie never fills in a five by itself.
     assert.equal(await section.locator(".cc-agents:not(.cc-agents--counts)").count(), 0);
     assert.ok(!(await section.locator("h2").innerText()).includes("Most used five"));
@@ -170,5 +191,26 @@ export async function checkCrowded({ context, url }) {
     assert.ok(m.pic >= 28 - .1 && m.pic <= 34 + .1);
     assert.equal(m.page, 768);
     await lineCheck(p);
+  } finally { await c.close(); }
+}
+
+// A map with games but no agents in the file: the sentence, with the team and map before it for a screen reader, so that choosing
+// two such maps one after the other is announced.
+export async function checkUnavailable({ context, url }) {
+  const c = await context({ partial: true });
+  const p = await c.newPage();
+  try {
+    await p.goto(url + "&coach=veto");
+    await p.getByLabel("Format", { exact: true }).waitFor();
+    const texts = [];
+    for (const map of ["Sunset", "Haven", "Lotus"]) {
+      await button(p, "Select " + map).click();
+      texts.push((await live(p).innerText()).replace(/\s+/g, " "));
+    }
+    assert.deepEqual(texts, ["Emberline on Sunset. Agents unavailable for this map.", "Emberline on Haven. Agents unavailable for this map.", "Emberline on Lotus Agents in 6 games"]);
+    assert.equal(await p.locator(".cc-vagents .sr").count(), 0, "the hidden prefix is only in the message state");
+    await button(p, "Select Sunset").click();
+    assert.equal(await p.locator(".cc-vagents .sr").count(), 1);
+    assert.equal(await p.locator(".cc-vagents__who p").evaluate(e => getComputedStyle(e.querySelector(".sr")).clipPath !== "none"), true, "the prefix is not shown");
   } finally { await c.close(); }
 }

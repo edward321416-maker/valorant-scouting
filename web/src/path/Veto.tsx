@@ -107,6 +107,10 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
   const advice = ready && record ? adviceOf(prep, new Map(prep.maps.map(({ map }) => [map, record.word(map)]))) : null;
   const turn = view.turns[view.current];
   const side = view.sets[view.waiting];
+  // The opponent's agents while a ban or pick is chosen; null when there is no row (the side step, Stats, the end, or no agents in the file).
+  // Without a selection the file is only asked whether it has agents at all.
+  const choosing = inVeto && !view.done && !panel && !side;
+  const agents = choosing && record ? record.opponentAgents(selected ?? pool[0]) : null;
   const other = book.active === "A" ? "B" : "A";
   const label = "Plan " + book.active;
   const format = formatOf(plan);
@@ -189,8 +193,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
         opponent={them} us={us} change={change} label={label} back={link("prep")} />}
       {(scouting || inVeto) && <Cards prep={prep} record={record} pending={pending} assets={assets} selected={inVeto ? selected : null}
         view={inVeto ? view : null} open={panel} select={select} href={(m) => link(inVeto ? "veto" : undefined, m)} />}
-      {inVeto && !view.done && !panel && !side && record && record.opponentAgents(selected ?? pool[0]) !== null &&
-        <VetoAgents row={agentsRow(them, selected, selected ? record.opponentAgents(selected) : null)} opponent={them} assets={assets} titles={pool.map((m) => them + " on " + mapName(m))} />}
+      {agents !== null && <VetoAgents row={agentsRow(them, selected, selected ? agents : null)} opponent={them} assets={assets} titles={pool.map((m) => them + " on " + mapName(m))} />}
       {panel && <section className="vpanel" key={panel} id="vpanel" data-scroll="" aria-label={them + " on " + mapName(panel)}>
         <RecordPanel record={record} map={panel} names={team} next={hrefOf({ match: entry.series, map: panel })} />
         {record ? <Meetings record={record} map={panel} team={them} /> : retryAs("panel")}

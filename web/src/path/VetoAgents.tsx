@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { PrepAssets } from "../prep/assets";
 import { Portrait } from "./CoachAgents";
 import type { ScrimAgent } from "./scrims/model";
@@ -37,20 +37,23 @@ export function VetoAgents({ row, opponent, assets, titles }: { row: AgentsRow; 
     void document.fonts?.ready.then(run);
     return () => observer.disconnect();
   }, [row]);
+  const titleId = useId();
+  // The live region is one element that stays mounted; only its content changes, so each choice is announced once.
+  // The label copies and the list are outside it.
   return <section ref={section} className="cc-vagents" aria-label={opponent + " agents on the selected map"} data-kind={row.kind}>
-    {row.kind === "list" ? <>
-      <div className="cc-vagents__who">
-        <div><b>{row.title}</b><span>{row.sub}</span></div>
-        {titles.map((t) => <b key={t} className="cc-vagents__ghost" aria-hidden="true">{t}</b>)}
+    <div className="cc-vagents__who">
+      <div role="status" aria-atomic="true">
+        {row.kind === "list" ? <><b id={titleId}>{row.title}</b><span>{row.sub}</span></>
+          : <p>{row.hidden && <span className="sr">{row.hidden}</span>}{row.text}</p>}
       </div>
-      <ul className="cc-vagents__list" data-count={row.items.length}>{row.items.map((item) => {
-        const [n, rest] = item.count.split(" of ");
-        return <li key={item.agent}>
-          <Portrait agent={item.agent as ScrimAgent} assets={assets} />
-          <span><b>{item.name}</b><span><b>{n}</b> of {rest}</span></span>
-        </li>;
-      })}</ul>
-    </> : <p>{row.text}</p>}
-    <p className="sr" role="status" aria-atomic="true">{row.say}</p>
+      {titles.map((t) => <b key={t} className="cc-vagents__ghost" aria-hidden="true">{t}</b>)}
+    </div>
+    {row.kind === "list" && <ul className="cc-vagents__list" aria-labelledby={titleId} data-count={row.items.length}>{row.items.map((item) => {
+      const [n, rest] = item.count.split(" of ");
+      return <li key={item.agent}>
+        <Portrait agent={item.agent as ScrimAgent} assets={assets} />
+        <span><b>{item.name}</b><span><b>{n}</b> of {rest}</span></span>
+      </li>;
+    })}</ul>}
   </section>;
 }

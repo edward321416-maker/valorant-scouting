@@ -78,6 +78,7 @@ function cell(v: unknown, allowComposition: boolean): v is SideSummary {
   const { games, rate } = v;
   if (typeof games !== "number" || !Number.isInteger(games) || games < 0 || games > MAX_GAMES) return false;
   if (extra && !validComposition(v.composition, games)) return false;
+  // Only the release check requires the key order (agents last, names alphabetical); refusing a whole match for it would hurt the coach and protect nobody.
   if (withAgents && !(allowComposition && validAgents(v.agents, games, v.composition))) return false;
   if (withRounds && !validRounds(v.rounds, games, rate)) return false;
   if (games === 0) return rate === null;

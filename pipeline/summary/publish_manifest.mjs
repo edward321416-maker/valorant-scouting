@@ -88,6 +88,7 @@ export function validatePublicSummary(raw, poolMaps) {
       }
       if (withAgents) {
         if (!validAgents(cell.agents, games, cell.composition)) errors.push(`${sideName}.${k}: invalid agents`);
+        else if (Object.keys(cell).at(-1) !== "agents") errors.push(`${sideName}.${k}: agents must be the last key of the cell`);
         else if (Object.keys(cell.agents).some((name, i, all) => i > 0 && all[i - 1] > name)) errors.push(`${sideName}.${k}: agents not in alphabetical order`);
       }
       const gamesInRange = Number.isInteger(games) && games >= 0 && games <= MAX_GAMES;

@@ -47,10 +47,12 @@ test("agents: one game says '1 game', several say 'N games'; the title names the
 });
 
 test("agents: no map selected, no games, and no agents for a map with games each have their own sentence", () => {
-  assert.deepEqual(agentsRow("Emberline", null, null), { kind: "message", text: "Select a map to see Emberline's agents there.", say: "Select a map to see Emberline's agents there." });
+  assert.deepEqual(agentsRow("Emberline", null, null), { kind: "message", text: "Select a map to see Emberline's agents there." });
   assert.equal(agentsRow("Emberline", "haven", agentsOf(summary.them, "haven")).kind === "message" && (agentsRow("Emberline", "haven", agentsOf(summary.them, "haven")) as { text: string }).text, "Emberline has no official games on Haven.");
   const missing = agentsRow("Emberline", "split", agentsOf(summary.them, "split"));
-  assert.equal(missing.kind === "message" && missing.text, "Agents unavailable for this map.");
+  assert.deepEqual(missing, { kind: "message", text: "Agents unavailable for this map.", hidden: "Emberline on Split. " });
+  const none = agentsRow("Emberline", "haven", agentsOf(summary.them, "haven"));
+  assert.equal(none.kind === "message" && none.hidden, undefined, "only the unavailable sentence needs the hidden team and map");
 });
 
 test("agents: a map the file does not list is 'unavailable', and a summary with no agents at all gives no row", () => {
@@ -62,7 +64,8 @@ test("agents: a map the file does not list is 'unavailable', and a summary with 
   assert.deepEqual(adaptSummary(summary).opponentAgents("haven"), { state: "none" });
 });
 
-test("agents: the announcement names the team, the map, the games and every agent once", () => {
+test("agents: the list rows carry no hidden copy of themselves; the live text is the title and the line below it", () => {
   const row = agentsRow("Emberline", "ascent", agentsOf(summary.them, "ascent"));
-  assert.equal(row.say, "Emberline on Ascent. Agents in 3 games: Jett 3 of 3, Omen 3 of 3, Sage 3 of 3, Sova 3 of 3, Viper 3 of 3.");
+  assert.equal(Object.hasOwn(row, "say"), false);
+  assert.deepEqual(row.kind === "list" && [row.title, row.sub], ["Emberline on Ascent", "Agents in 3 games"]);
 });

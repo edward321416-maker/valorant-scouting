@@ -8,29 +8,32 @@ import { pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { coachScene, calls } from "./coach-scene.mjs";
 import { checkPrep } from "./coach-prep.check.mjs";
-import { checkAgentsPage, checkCrowded, checkOlderSummary, checkVetoAgents } from "./veto-agents.check.mjs";
+import { checkAgentsPage, checkCrowded, checkOlderSummary, checkUnavailable, checkVetoAgents } from "./veto-agents.check.mjs";
 
 const [, , build, output, suite] = process.argv;
 if (!build || !output) throw Error("Supply a public build folder and a capture folder");
 fs.mkdirSync(output, { recursive: true });
-const { PLAYWRIGHT_MODULE, CHROME_PATH, ART_CACHE } = process.env;
+const { PLAYWRIGHT_MODULE, CHROME_PATH, ART_CACHE, NO_ART } = process.env; // NO_ART=1: every picture request is refused
 const { chromium } = await import(PLAYWRIGHT_MODULE ? pathToFileURL(resolve(PLAYWRIGHT_MODULE)) : "playwright-core");
 const browser = await chromium.launch({ executablePath: CHROME_PATH, args: ["--disable-gpu", "--disable-background-networking", "--disable-sync"] });
 const origin = "https://prep.test";
 const url = origin + "/scout/?match=900001";
 const problems = [], hosts = new Set();
 
-async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, team } = {}) {
+async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, partial = false, team } = {}) {
   const { entry, prep, summary } = coachScene();
   if (team) entry.them.name = prep.teams.them.name = team;
   if (missing) {
     delete summary.them.maps.bind.rounds;
-    summary.them.maps.bind.composition = "tie";
+    // A real tie: two games, two different fives that share four agents (six agents in all).
+    Object.assign(summary.them.maps.bind, { games: 2, rate: 50, composition: "tie",
+      agents: { brimstone: 2, cypher: 2, jett: 1, raze: 2, skye: 1, viper: 2 } });
   }
   if (stress) { // ten agents with the ten longest names on a long team name
     summary.them.maps.lotus.composition = "tie";
     summary.them.maps.lotus.agents = Object.fromEntries(["breach", "brimstone", "chamber", "cypher", "deadlock", "harbor", "killjoy", "phoenix", "reyna", "waylay"].map(a => [a, 3]));
   }
+  if (partial) for (const map of ["sunset", "haven"]) delete summary.them.maps[map].agents; // games, but no agents for these maps
   if (noAgents) for (const cell of Object.values(summary.them.maps)) delete cell.agents;
   if (roundProbe) for (const map of ["bind", "lotus", "corrode"]) {
     delete summary.them.maps[map].agents; // the probe changes the games, and the counts would no longer add up
@@ -51,6 +54,7 @@ async function context({ blocked = false, missing = false, roundProbe = false, n
     const u = new URL(route.request().url());
     hosts.add(u.hostname);
     if (u.protocol === "https:" && ["valorant-api.com", "media.valorant-api.com"].includes(u.hostname)) {
+      if (NO_ART) return route.abort();
       if (!ART_CACHE) return route.continue();
       const file = join(ART_CACHE, encodeURIComponent(u.href));
       if (!fs.existsSync(file)) {
@@ -96,9 +100,9 @@ async function switchLook(page, desired) {
 
 async function capture(p, name, look) {
   await switchLook(p, look);
-  await p.waitForFunction(() => !document.querySelector(".cc-art svg, .scrim-face > span")
+  if (!NO_ART) await p.waitForFunction(() => !document.querySelector(".cc-art svg, .scrim-face > span")
     && [...document.images].every(i => i.naturalWidth > 0));
-  await p.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode())); });
+  await p.evaluate(async (art) => { await document.fonts.ready; if (art) await Promise.all([...document.images].map(i => i.decode())); }, !NO_ART);
   for (const [width, height] of [[1366, 768], [1440, 900]]) {
     await p.setViewportSize({ width, height });
     await p.mouse.move(2, 2);
@@ -202,6 +206,7 @@ try {
     }
     await checkOlderSummary({ context, url });
     await checkCrowded({ context, url });
+    await checkUnavailable({ context, url });
   }
   for (const name of ["scrim-extras", "scrim-share"]) if (!suite || suite === name) await scrimCheck(name);
   console.log("hosts", [...hosts]);

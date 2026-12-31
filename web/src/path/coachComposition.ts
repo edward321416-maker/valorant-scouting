@@ -46,12 +46,12 @@ export function agentGames(samples: readonly (Five | null)[]): AgentGames | null
   return Object.fromEntries([...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-/** `agents` of a map cell with `games` games: catalog agents only, whole counts from 1 to `games`, at least five agents, a total
+/** `agents` of a map cell with `games` games: catalog agents only, whole counts from 1 to `games`, at least five agents (six for a tie), a total
  *  of exactly 5 x games, and every agent of a composition list present. One copy for the writer, the release check and the reader. */
 export function validAgents(value: unknown, games: number, composition?: unknown): value is AgentGames {
   if (!Number.isInteger(games) || games <= 0 || typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const entries = Object.entries(value);
-  if (entries.length < 5) return false;
+  if (entries.length < (composition === "tie" ? 6 : 5)) return false; // two different fives have at least six agents between them
   let total = 0;
   for (const [name, n] of entries) {
     if (!allowed.has(name) || typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > games) return false;

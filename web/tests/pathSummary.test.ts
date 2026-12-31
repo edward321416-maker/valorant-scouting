@@ -476,6 +476,7 @@ const badAgents: [string, unknown, number?, Record<string, unknown>?][] = [
   ["a sum other than 5 x games", { ...A5, viper: 2 }],
   ["an unknown agent", { jett: 3, omen: 3, sage: 3, sova: 3, nobody: 3 }],
   ["fewer than five agents", { jett: 3, omen: 3, sage: 3, sova: 3 }, 3, { composition: "tie" }],
+  ["a tie with only five agents", A5, 3, { composition: "tie" }],
   ["a composition agent missing", { jett: 3, omen: 3, sage: 3, sova: 3, raze: 3 }],
   ["an array", Object.entries(A5)],
   ["null", null],

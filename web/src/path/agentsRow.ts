@@ -10,8 +10,8 @@ export interface AgentLine {
 }
 
 export type AgentsRow =
-  | { kind: "list"; title: string; sub: string; items: AgentLine[]; say: string }
-  | { kind: "message"; text: string; say: string };
+  | { kind: "list"; title: string; sub: string; items: AgentLine[] }
+  | { kind: "message"; text: string; /** Read by a screen reader before the text, never shown. */ hidden?: string };
 
 export const gamesWord = (n: number) => `${n} ${n === 1 ? "game" : "games"}`;
 
@@ -19,18 +19,18 @@ export const gamesWord = (n: number) => `${n} ${n === 1 ? "game" : "games"}`;
 export function agentsRow(opponent: string, map: string | null, use: OpponentAgents | null): AgentsRow {
   if (!map || !use) {
     const text = `Select a map to see ${opponent}'s agents there.`;
-    return { kind: "message", text, say: text };
+    return { kind: "message", text };
   }
   if (use.state === "none") {
     const text = `${opponent} has no official games on ${mapName(map)}.`;
-    return { kind: "message", text, say: text };
+    return { kind: "message", text };
   }
   if (use.state === "unavailable") {
     const text = "Agents unavailable for this map.";
-    return { kind: "message", text, say: `${opponent} on ${mapName(map)}. ${text}` };
+    return { kind: "message", text, hidden: `${opponent} on ${mapName(map)}. ` };
   }
   const title = `${opponent} on ${mapName(map)}`;
   const sub = `Agents in ${gamesWord(use.games)}`;
   const items = use.agents.map(({ agent, games }) => ({ agent, name: agentName(agent), count: `${games} of ${use.games}` }));
-  return { kind: "list", title, sub, items, say: `${title}. ${sub}: ${items.map((i) => `${i.name} ${i.count}`).join(", ")}.` };
+  return { kind: "list", title, sub, items };
 }

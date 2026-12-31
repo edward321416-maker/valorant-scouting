@@ -468,6 +468,8 @@ test("agents: the release check refuses every impossible value (each rule has it
     "unknown agent": (s) => { delete s.them.maps.bind.agents.raze; s.them.maps.bind.agents.nobody = 1; },
     "fewer than five": (s) => { s.them.maps.bind.agents = { omen: 3, sage: 3, sova: 3, viper: 3 }; },
     "composition agent missing": (s) => { delete s.them.maps.bind.agents.jett; s.them.maps.bind.agents.raze = 3; },
+    "agents not the last key": (s) => { const c = s.them.maps.bind; s.them.maps.bind = { games: c.games, rate: c.rate, agents: c.agents, composition: c.composition }; },
+    "a tie with only five agents": (s) => { const c = s.them.maps.bind; c.composition = "tie"; c.agents = { jett: 3, omen: 3, sage: 3, sova: 3, viper: 3 }; },
     "not in alphabetical order": (s) => { const a = s.them.maps.bind.agents; s.them.maps.bind.agents = Object.fromEntries(Object.entries(a).reverse()); },
     "array": (s) => { s.them.maps.bind.agents = Object.entries(s.them.maps.bind.agents); },
     "on a map without games": (s) => { s.them.maps.haven.agents = s.them.maps.bind.agents; },
