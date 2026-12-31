@@ -14,7 +14,6 @@
 //   no_rounds          the feed has no rounds for the game
 //   bad_score          the score is not two whole, non-negative numbers
 //   over_round_limit   more than MAX_ROUNDS_PER_GAME rounds
-//   unfinished_score   the score is not one a finished game ends on (roundRules.ts: 13 to at most 11, or a lead of two after 24)
 //   late_event         a round start or winner for an earlier round number after a later round has begun
 //   round_gap          the round numbers are not exactly 1 to the highest, each once
 //   conflicting_winner two different winners within one attempt of a round
@@ -24,13 +23,16 @@
 //   replay_side_change a round without a winner is followed by a complete round on the other side (so it is not its replay)
 //   round_count        the complete rounds are not as many as the total score
 //   score_mismatch     complete rounds won do not equal the team's score
+//   not_over_at_last   replaying the complete rounds in order, the game is not over for the first time exactly at the last one
+//                      (roundRules.ts isOver: 13 or more and a lead of two); this covers the final score, the tie after 24 and
+//                      every overtime pair
 //   half_order         the complete rounds in order are not 12 on one side, then up to 12 on the other, then overtime pairs
 //                      (25-26, 27-28, ...) of one attack and one defense round each
 //
 // A round without a winner under its own number is accepted only as an unfinished attempt that the feed replayed under the
 // next number: every number from 1 to the highest is present, the next complete round is on the same side, and the complete
 // rounds alone match the score. It is never counted.
-import { isFinishedGame, isFinishedScore, MAX_ROUNDS_PER_GAME } from "../../web/src/path/roundRules.ts";
+import { isFinishedGame, isFinishedScore, isOver, MAX_ROUNDS_PER_GAME } from "../../web/src/path/roundRules.ts";
 
 export const ROUND_NEEDLES = ['"type":"game-started-round"', '"type":"round-ended-freezetime"', '"type":"team-won-round"'];
 
@@ -98,7 +100,6 @@ export function gameSideRounds(gameRounds, teamId, score) {
   if (!validScoreOf(score)) return fail("bad_score");
   const total = score[0] + score[1];
   if (total > MAX_ROUNDS_PER_GAME) return fail("over_round_limit");
-  if (!isFinishedScore(Math.max(score[0], score[1]), Math.min(score[0], score[1]))) return fail("unfinished_score");
   if (gameRounds.some((r) => r?.late)) return fail("late_event");
   const numbers = new Set(gameRounds.map((r) => r?.n));
   const highest = gameRounds.length;
@@ -130,6 +131,14 @@ export function gameSideRounds(gameRounds, teamId, score) {
   }
   if (out.attack.won + out.defense.won !== score[0]) return fail("score_mismatch");
   if (!halvesInOrder(complete.map((r) => r.side))) return fail("half_order");
+  // Replay the game: over for the first time exactly at its last round.
+  let own = 0;
+  let opp = 0;
+  for (let i = 0; i < complete.length; i++) {
+    if (complete[i].winners[0] === tid) own++;
+    else opp++;
+    if (isOver(own, opp) !== (i === complete.length - 1)) return fail("not_over_at_last");
+  }
   return { rounds: out, problem: null };
 }
 

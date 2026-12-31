@@ -365,9 +365,9 @@ test("the reader compares rounds with games and rate: 13 rounds won per map won 
   assert.throws(() => one(100, { attack: { played: 50, won: 26 }, defense: { played: 50, won: 25 } }), LoadError); // 100 rounds
   // 2 of 3 maps (67%): at least 26 won and 13 lost.
   const three = (rounds: unknown) => read(good({ us: { maps: { ascent: { games: 3, rate: 67, rounds } } } }));
-  assert.ok(three({ attack: { played: 20, won: 13 }, defense: { played: 19, won: 13 } }));
-  assert.throws(() => three({ attack: { played: 20, won: 13 }, defense: { played: 19, won: 12 } }), LoadError);
-  assert.throws(() => three({ attack: { played: 20, won: 14 }, defense: { played: 18, won: 12 } }), LoadError);
+  assert.ok(three({ attack: { played: 30, won: 16 }, defense: { played: 26, won: 13 } }));
+  assert.throws(() => three({ attack: { played: 30, won: 15 }, defense: { played: 26, won: 10 } }), LoadError); // 25 won
+  assert.throws(() => three({ attack: { played: 30, won: 24 }, defense: { played: 26, won: 20 } }), LoadError); // 12 lost
 });
 
 test("the public adapter gives each team its own side rounds, and null where they are not known", () => {
@@ -397,7 +397,6 @@ test("the reader refuses rounds no finished games can have: a loss as a won map,
     ["14-7 in one game", cell(1, 100, { attack: { played: 12, won: 8 }, defense: { played: 9, won: 6 } })],
     ["13-7 all on attack", cell(1, 100, { attack: { played: 20, won: 13 }, defense: { played: 0, won: 0 } })],
     ["two games, one defense round", cell(2, 100, { attack: { played: 35, won: 25 }, defense: { played: 1, won: 1 } })],
-    ["two games, sides 24 apart", cell(2, 100, { attack: { played: 30, won: 20 }, defense: { played: 6, won: 6 } })],
   ];
   const refuses = (raw: unknown) => {
     try {
@@ -409,4 +408,46 @@ test("the reader refuses rounds no finished games can have: a loss as a won map,
   };
   for (const [name, raw] of refused) assert.ok(refuses(raw), name);
   assert.ok(read(cell(2, 100, { attack: { played: 24, won: 16 }, defense: { played: 16, won: 10 } })), "control");
+});
+
+/** Side rounds of one finished game for this team: every final score (overtime up to seven pairs), either starting side. */
+function finishedGames() {
+  const scores: [number, number][] = [];
+  for (let l = 0; l <= 11; l++) scores.push([13, l], [l, 13]);
+  for (let k = 12; k <= 18; k++) scores.push([k + 2, k], [k, k + 2]);
+  const out: { won: boolean; rounds: { attack: { played: number; won: number }; defense: { played: number; won: number } } }[] = [];
+  for (const [own, opp] of scores) {
+    const total = own + opp;
+    const [start, other] = total <= 24 ? [12, total - 12] : [total / 2, total / 2];
+    for (const startsOnAttack of [true, false]) {
+      const a = startsOnAttack ? start : other;
+      const d = startsOnAttack ? other : start;
+      const aw = Math.min(a, own);
+      out.push({ won: own > opp, rounds: { attack: { played: a, won: aw }, defense: { played: d, won: own - aw } } });
+    }
+  }
+  return out;
+}
+
+test("every cell of one or two finished games is read (all scores, both starting sides, overtime)", () => {
+  const games = finishedGames();
+  const cellOf = (list: ReturnType<typeof finishedGames>) => {
+    const n = list.length;
+    const wins = list.filter((g) => g.won).length;
+    const add = (k: "attack" | "defense", f: "played" | "won") => list.reduce((s, g) => s + g.rounds[k][f], 0);
+    const rounds = { attack: { played: add("attack", "played"), won: add("attack", "won") }, defense: { played: add("defense", "played"), won: add("defense", "won") } };
+    return good({ us: { maps: { ascent: { games: n, rate: Math.floor((200 * wins + n) / (2 * n)), rounds } } } });
+  };
+  let read1 = 0;
+  for (const g of games) { read(cellOf([g])); read1++; }
+  let read2 = 0;
+  for (const g of games) for (const h of games) { read(cellOf([g, h])); read2++; }
+  assert.equal(read1, games.length);
+  assert.equal(read2, games.length ** 2);
+});
+
+test("the reader refuses two 13-0 games with 14 attack and 12 defense rounds", () => {
+  const two = (a: number) => good({ us: { maps: { ascent: { games: 2, rate: 100, rounds: { attack: { played: a, won: a }, defense: { played: 26 - a, won: 26 - a } } } } } });
+  assert.throws(() => read(two(14)), LoadError);
+  for (const a of [2, 13, 24]) assert.ok(read(two(a)));
 });
