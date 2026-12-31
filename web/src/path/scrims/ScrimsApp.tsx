@@ -1,5 +1,5 @@
 // Top-level controller for Our scrims (?scrims=...): reads browser storage, watches other tabs, settles routes, handles files.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { DISCORD_LIMIT } from "../../prep/link";
 import { leaveFor, navigate } from "../../prep/nav";
@@ -147,7 +147,7 @@ export function ScrimsScreen({
   }, [want, isTransient, entryId]);
 
   // Banner belongs only to the screen returned to and clears on the next navigation step.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settled.gone) {
       setBanner({ kind: "gone", text: reasonText("missing") });
       setLinkCopied(false);

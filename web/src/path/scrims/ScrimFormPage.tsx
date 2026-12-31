@@ -1,5 +1,5 @@
 // Add a scrim (?scrims=add) / Edit this scrim (?scrims=edit&id=<id>) form screen.
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { Frame } from "../Frame";
 import { MapThumb } from "../MapPicture";
@@ -84,6 +84,11 @@ export function ScrimFormPage({
   const videoRef = useRef<HTMLInputElement>(null);
   const firstSlotRef = useRef<HTMLButtonElement>(null);
 
+  // Focus the reset map selection before paint, even in a throttled tab.
+  useLayoutEffect(() => {
+    if (status?.kind === "saved") firstMapRef.current?.focus();
+  }, [status]);
+
   const focusField = (field: FormField) => {
     const map: Record<FormField, HTMLElement | null> = {
       date: dateRef.current,
@@ -145,7 +150,6 @@ export function ScrimFormPage({
       setProblems({});
       setStatus({ kind: "saved", text: "Saved." });
       onAnnounce?.("Saved.");
-      requestAnimationFrame(() => firstMapRef.current?.focus());
     } else {
       leavingRef.current = true;
       onSavedBack();
