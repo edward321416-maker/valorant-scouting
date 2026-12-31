@@ -14,6 +14,7 @@ import { MEMO_LIMIT, SCRIM_MAPS, type OwnScrims, type Scrim, type ScrimInput, ty
 import type { SaveResult, UndoScrim } from "./store";
 import { knownOpponents } from "./view";
 import { EXAMPLE_FORM_HINT, fiveSourceLine, formatScrimDate, reasonTextFor } from "./words";
+import { RoleCounts } from "./RoleCounts";
 import { FivePicker } from "./FivePicker";
 
 type ScrimConflict =
@@ -408,6 +409,7 @@ export function ScrimFormPage({
             firstSlotRef={firstSlotRef}
             describedBy={problems.five ? "scrim-err-five" : undefined}
           />
+          <RoleCounts slots={form.five.slots} />
           {problems.five ? <p id="scrim-err-five" className="scrim-err" role="alert">{problems.five}</p> : null}
         </div>
 

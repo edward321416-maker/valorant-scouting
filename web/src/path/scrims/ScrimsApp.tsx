@@ -203,7 +203,7 @@ export function ScrimsScreen({
 
   const readStoredFive = useCallback((map: ScrimMap) => {
     const res = store.load();
-    return res.ok ? (res.value.wanted[map] ?? null) : null;
+    return res.ok ? (res.value.choices?.[map] ?? null) : null;
   }, [store]);
 
   const handleStartOwn = useCallback(() => {
@@ -328,10 +328,10 @@ export function ScrimsScreen({
       <WantedFivePage
         key={`five-${map}-${entryId}`}
         map={map}
-        current={own.wanted[map] ?? null}
+        current={own}
         readStoredFive={readStoredFive}
-        onSave={(five, seen) => {
-          const res = store.setWantedFive(map, five, seen);
+        onSave={(tier, lineup, seen) => {
+          const res = store.setLineup(map, tier, lineup, seen);
           if (res.saved) reload();
           return res;
         }}

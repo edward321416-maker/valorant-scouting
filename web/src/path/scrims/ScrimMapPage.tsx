@@ -5,12 +5,12 @@ import { MapThumb } from "../MapPicture";
 import { agentName, mapName } from "../names";
 import { Crumb, Go, Steps, Title } from "../parts";
 import { hrefOf } from "../route";
-import { countMaps } from "./counts";
+import { countMaps, wantedLineup } from "./counts";
 import type { ScrimBook, ScrimMap } from "./model";
 import type { ScrimPlace } from "./route";
 import type { UndoScrim } from "./store";
 import { scrimListRows } from "./view";
-import { mapHeadline, mapSummaryLine, NO_WANTED_FIVE_LABEL, recordLabel, recordText } from "./words";
+import { LINEUP_STATUS, mapHeadline, mapSummaryLine, NO_WANTED_FIVE_LABEL, recordLabel, recordText } from "./words";
 import { AgentFace, BannerBar, ExampleNotice, ScrimListTable, type ScrimBanner } from "./ScrimParts";
 
 export function ScrimMapPage({
@@ -46,6 +46,8 @@ export function ScrimMapPage({
 }) {
   const row = countMaps(book).find((r) => r.map === map)!;
   const rows = scrimListRows(book, { map });
+  const main = wantedLineup(book, map, "Main");
+  const sub = wantedLineup(book, map, "Sub");
   const summary = mapSummaryLine(row);
   const title = mapName(map);
 
@@ -68,10 +70,16 @@ export function ScrimMapPage({
             <h2>The five we want</h2>
             {!example && !viewOnly ? (
               <Go className="link" href={linkTo({ view: "five", map })}>
-                {row.wanted ? "Change" : "Choose"}
+                {main || sub ? "Change" : "Choose"}
               </Go>
             ) : null}
           </div>
+          {!viewOnly && (main || sub) && <p className="quiet">
+            {example && "Example · "}
+            {main && <>Main · {LINEUP_STATUS[main.status ?? "planning"]}</>}
+            {main && sub && <br />}
+            {sub && <>Sub · {LINEUP_STATUS[sub.status ?? "planning"]}</>}
+          </p>}
           {row.wanted ? (
             <>
               <ul className="scrim-wanted-grid">
@@ -98,7 +106,7 @@ export function ScrimMapPage({
               </div>
             </>
           ) : (
-            <p className="quiet">{NO_WANTED_FIVE_LABEL}</p>
+            <p className="quiet">{sub ? "No Main five chosen" : NO_WANTED_FIVE_LABEL}</p>
           )}
         </aside>
 

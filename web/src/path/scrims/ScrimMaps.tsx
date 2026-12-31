@@ -62,7 +62,8 @@ export function ScrimMaps({
   const rows = countMaps(book);
   const { lines, empty } = partitionMaps(rows);
   const headline = allMapsHeadline(rows, viewOnly);
-  const nothingWritten = !example && lines.length === 0;
+  const subOnly = lines.length === 0 && Object.values(book.choices ?? {}).some(choice => choice?.sub);
+  const nothingWritten = !example && !subOnly && lines.length === 0;
   const hasWinRate = lines.some((row) => row.winRate !== null);
   const showCopyButton = canCopyScrimLink({ example, viewOnly, hasContent: !nothingWritten }) && Boolean(onCopyLink);
 
@@ -133,7 +134,7 @@ export function ScrimMaps({
         )
       ) : (
         <>
-          <section className="scrim-card" aria-label="Scrims by map">
+          {!subOnly && <section className="scrim-card" aria-label="Scrims by map">
             <table className="scrim-maps">
               <thead>
                 <tr>
@@ -219,7 +220,7 @@ export function ScrimMaps({
                 ))}
               </tbody>
             </table>
-          </section>
+          </section>}
 
           {empty.length > 0 ? (
             <p className="scrim-empty-maps">
@@ -228,7 +229,7 @@ export function ScrimMaps({
                 <Fragment key={map}>
                   {idx > 0 ? ", " : null}
                   <Go className="link" href={linkTo({ view: "map", map })}>
-                    {mapName(map)}
+                    {mapName(map)}{book.choices?.[map]?.sub && " (Sub)"}
                   </Go>
                 </Fragment>
               ))}
