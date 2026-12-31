@@ -201,6 +201,22 @@ nav + .title { margin-top: 0.12em; }
 .door { font-weight: 700; border-bottom: 0.12em solid; padding: 0.15em 0; }
 .door + .door { margin-left: 1.8em; }
 
+/* Coach controls share the prep palette, including focus in the surrounding frame. */
+.app:has(.screen--scrims, .screen--table) {
+  --btn: var(--cc-green);
+  --here: var(--cc-green);
+  --on-btn: var(--page);
+  --hair: var(--cc-border);
+  --rule: var(--cc-border);
+}
+.app:has(.screen--scrims, .screen--table) :focus-visible { outline-color: var(--cc-green); }
+:is(.screen--scrims, .screen--table) .why { text-decoration-color: currentColor; }
+:is(.screen--scrims, .screen--table) input::placeholder, .scrim-field textarea::placeholder { color: var(--soft); opacity: 1; }
+.screen--table .find input, .screen--scrims .btn--light { box-shadow: inset 0 0 0 1px var(--cc-border); }
+.screen--scrims :is(.scrim-slot--active, .scrim-roster__btn--picked, .scrim-map-btn--chosen) {
+  box-shadow: 0 0 0 1px var(--cc-green), inset 0 0 0 1px var(--cc-green);
+}
+
 /* ---- the table of all teams, one league at a time. The page grows with its teams (see "the sheet" below); the names of the
    maps stay on top of the window and the key at its foot. --rows says how many rows there are: a short league fills the
    window, a long one has rows as low as they may be. */
@@ -798,6 +814,8 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 
 .scrim-rate-cell { display: inline-flex; align-items: center; gap: 0.5em; vertical-align: middle; }
 .scrim-rate { display: inline-flex; align-items: center; justify-content: center; min-width: 3.4em; padding: 0.22em 0.55em; border-radius: 0.32em; font-weight: 700; font-size: 0.92em; font-variant-numeric: tabular-nums; color: var(--ink); line-height: 1.2; }
+/* Keep the win stripe against the page colour, with the original green tint inside. */
+.scrim-rate--strong, .scrim-mark--win, .scrim-key__swatch--strong { box-shadow: inset 0 0 0 1px var(--page); }
 .scrim-rate--strong { background: var(--us-tint); border-left: 0.24em solid var(--us); }
 .scrim-rate--even { background: var(--even-tint); border-left: 0.24em solid var(--soft); }
 .scrim-rate--weak { background: var(--them-tint); border-left: 0.24em solid var(--them); }
@@ -812,6 +830,12 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .scrim-face img { width: 100%; height: 100%; object-fit: cover; }
 .scrim-face--ring { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
 
+@media (min-width: 1001px) {
+  .screen--scrims:has(.scrim-maps) { gap: .36em; }
+  .scrim-maps tbody :is(td, th) { padding-block: .22em; }
+  .scrim-maps .scrim-map-thumb { height: 2.1em; }
+  .scrim-maps .scrim-face--map { width: 2rem; height: 2rem; }
+}
 .scrim-empty-maps { color: var(--soft); font-size: 0.92em; }
 .scrim-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6em 1.5em; margin-top: 0.1em; }
 .scrim-foot__links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1.2em; }
