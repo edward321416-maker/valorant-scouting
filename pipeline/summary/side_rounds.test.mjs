@@ -8,7 +8,8 @@ import { zstdCompressSync } from "node:zlib";
 import { buildSummaryForView } from "./build_match_record_summary.mjs";
 import { validatePublicSummary } from "./publish_manifest.mjs";
 import { computeRecordSummary, computeSideSummary } from "./record_summary.mjs";
-import { addSideRounds, createRoundCollector, gameSideRounds, teamSideRounds } from "./side_rounds.mjs";
+import { addSideRounds, createRoundCollector, gameRoundsProblem, gameSideRounds, teamSideRounds } from "./side_rounds.mjs";
+import { roundsFit } from "../../web/src/path/roundRules.ts";
 
 const FIVE = ["p1", "p2", "p3", "p4", "p5"];
 const OTHER_FIVE = ["p1", "p2", "p3", "p4", "p9"];
@@ -90,9 +91,11 @@ test("a restarted round counts once: its last attempt, with the last attempt's s
 
 test("two different winners within one attempt: no side information; the same winner twice is one winner", () => {
   // As in the review: contradictory winners appended for rounds 1 and 15 (no new freeze). The score would still add up.
-  assert.equal(problemOf((envs) => [...envs, won("g1", 1, OPP), won("g1", 15, TEAM)]), "conflicting_winner");
-  assert.equal(problemOf((envs) => [...envs, won("g1", 1, OPP)], [13, 7]), "conflicting_winner");
-  assert.equal(problemOf((envs) => [...envs, won("g1", 1, TEAM)]), null);
+  // Appended after later rounds have begun, they are late events now.
+  assert.equal(problemOf((envs) => [...envs, won("g1", 1, OPP), won("g1", 15, TEAM)]), "late_event");
+  // Within the latest round's attempt: two winners.
+  assert.equal(problemOf((envs) => [...envs, won("g1", 20, OPP)]), "conflicting_winner");
+  assert.equal(problemOf((envs) => [...envs, won("g1", 20, TEAM)]), null, "the same winner twice is one winner");
 });
 
 test("the team must be exactly once in a round's side list, with exactly the text attacker or defender", () => {
@@ -120,9 +123,9 @@ test("rounds must run from 1 to the total score without gaps, and each last atte
     if (ev.type === "team-won-round" && ev.target.state.sequenceNumber === 1) return won("g1", 21, ev.actor.id);
     return e;
   });
-  assert.equal(problemOf(renumber), "round_gap");
-  // A round restarted at the end of the feed, its last attempt never finished.
-  assert.equal(problemOf((envs) => [...envs, freezeOf("g1", 20, [{ id: TEAM, side: "defender" }, { id: OPP, side: "attacker" }])]), "incomplete_round");
+  assert.equal(problemOf(renumber), "late_event", "round 2 starts after round 21 has begun");
+  // The settled last round started again at the end of the feed, its new attempt never finished.
+  assert.equal(problemOf((envs) => [...envs, freezeOf("g1", 20, [{ id: TEAM, side: "defender" }, { id: OPP, side: "attacker" }])]), "settled_round_reset");
   // A round missing from the feed, and a sequence number written as text.
   assert.equal(gameSideRounds(roundsOf("g1", NORMAL.slice(0, 19)), TEAM, [13, 7]).problem, "round_count");
   assert.equal(problemOf(withTeams(1, [{ id: TEAM, side: "attacker" }])), null, "control");
@@ -135,7 +138,7 @@ test("a game over the round limit or won with fewer than 13 rounds has no side i
   const long = [];
   for (let i = 0; i < 100; i++) long.push([i % 2 ? "attacker" : "defender", i < 51 ? TEAM : OPP]);
   assert.equal(gameSideRounds(roundsOf("g1", long), TEAM, [51, 49]).problem, "over_round_limit");
-  assert.equal(gameSideRounds(roundsOf("g1", NORMAL.slice(0, 13)), TEAM, [10, 3]).problem, "short_game");
+  assert.equal(gameSideRounds(roundsOf("g1", NORMAL.slice(0, 13)), TEAM, [10, 3]).problem, "unfinished_score");
 });
 
 test("missing side information gives no rounds for the game", () => {
@@ -143,10 +146,10 @@ test("missing side information gives no rounds for the game", () => {
   assert.equal(teamSideRounds([], TEAM, [13, 7]), null);
   assert.equal(teamSideRounds(roundsOf("g1", NORMAL.slice(0, 19)), TEAM, [13, 7]), null, "a round missing from the feed");
   assert.equal(teamSideRounds(roundsOf("g1", NORMAL), TEAM, [13, 8]), null, "rounds do not add up to the score");
-  assert.equal(gameSideRounds(roundsOf("g1", NORMAL), TEAM, [12, 8]).problem, "short_game");
+  assert.equal(gameSideRounds(roundsOf("g1", NORMAL), TEAM, [12, 8]).problem, "unfinished_score");
   assert.equal(gameSideRounds(roundsOf("g1", NORMAL), TEAM, [7, 13]).problem, "score_mismatch", "us and them swapped");
   assert.equal(teamSideRounds(roundsOf("g1", NORMAL), "55", [13, 7]), null, "team not in the rounds");
-  const noWinner = roundsOf("g1", NORMAL).map((r, i) => (i === 0 ? { ...r, winners: [] } : r));
+  const noWinner = roundsOf("g1", NORMAL).map((r, i) => (i === 0 ? { ...r, winners: [], everWon: false } : r));
   assert.equal(gameSideRounds(noWinner, TEAM, [13, 7]).problem, "round_count", "an unfinished round 1, replayed as round 2: one round short");
   assert.equal(addSideRounds([{ attack: { played: 1, won: 1 }, defense: { played: 1, won: 0 } }, null]), null);
   assert.equal(addSideRounds([]), null);
@@ -355,7 +358,7 @@ test("the builder passes each game's problem to the reconciliation", async () =>
     const viewDir = join(tmp, "view");
     mkdirSync(join(viewDir, "meta"), { recursive: true });
     mkdirSync(join(viewDir, "val"), { recursive: true });
-    const envs = [...gameEnvelopes("g1", NORMAL), won("g1", 1, OPP), ...gameEnvelopes("g2", NORMAL)];
+    const envs = [...gameEnvelopes("g1", NORMAL), won("g1", 20, OPP), ...gameEnvelopes("g2", NORMAL)];
     envs.push({ occurredAt: "2031-08-20T12:00:00Z", events: [{ type: "team-won-series", actor: { id: TEAM } }] });
     writeFileSync(join(viewDir, "val/f.jsonl.zst"), zstdCompressSync(Buffer.from(envs.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8")));
     writeFileSync(join(viewDir, "val", "series.csv"), "series_id,file\n5001,val/f.jsonl.zst\n");
@@ -392,7 +395,8 @@ test("the release check compares rounds with games and rate: 13 rounds won per m
   bad({ games: 3, rate: 67, rounds: { attack: { played: 20, won: 13 }, defense: { played: 19, won: 12 } } });
   bad({ games: 3, rate: 67, rounds: { attack: { played: 20, won: 14 }, defense: { played: 18, won: 12 } } });
   // The limit: 99 rounds per game.
-  ok({ games: 1, rate: 100, rounds: { attack: { played: 50, won: 26 }, defense: { played: 49, won: 25 } } });
+  // The longest finished game under the limit: 50-48 (98 rounds, 49 per side). 51-49 is 100 rounds.
+  ok({ games: 1, rate: 100, rounds: { attack: { played: 49, won: 25 }, defense: { played: 49, won: 25 } } });
   bad({ games: 1, rate: 100, rounds: { attack: { played: 50, won: 26 }, defense: { played: 50, won: 25 } } });
 });
 
@@ -436,4 +440,74 @@ test("overtime: each pair of rounds after 24 is one attack and one defense round
   // A second half that switches back early is dropped as well.
   const back = [...plan("attacker", [W, W, L, W, W, L, W, W, L, W, L, W, W, W, L, W, L, W, L]), ["attacker", TEAM]];
   assert.equal(gameSideRounds(roundsOf("g1", back), TEAM, [13, 7]).problem, "half_order");
+});
+
+// ---- second look (made-up feeds and summaries from the review)
+
+const teamsOf = (side) => [{ id: TEAM, side }, { id: OPP, side: side === "attacker" ? "defender" : "attacker" }];
+
+test("review: unfinished attempts, late winners and repeated settled freezes are dropped (late events)", () => {
+  // Unfinished attempts before the first attack and first defense round, late winners for them after play, then the settled
+  // rounds 2 and 17 started again. Score and halves would still match; the split would be 58%/75% instead of 67%/63%.
+  const p = [["attacker", null], ...NORMAL.slice(0, 12), ["defender", null], ...NORMAL.slice(12)];
+  const tamper = (envs) => [...envs, won("g1", 1, OPP), won("g1", 14, TEAM), freezeOf("g1", 2, teamsOf("attacker")), freezeOf("g1", 17, teamsOf("defender"))];
+  assert.equal(gameSideRounds(roundsOf("g1", p, {}, tamper), TEAM, [13, 7]).problem, "late_event");
+  assert.deepEqual(gameSideRounds(roundsOf("g1", p), TEAM, [13, 7]).rounds, { attack: { played: 12, won: 8 }, defense: { played: 8, won: 5 } }, "control: the replays alone are kept");
+});
+
+test("a settled round started and won again after later rounds have begun is a late event", () => {
+  // Rounds 2 (attack win) and 17 (defense loss) restarted after play with the other winner: totals and halves still match.
+  const tamper = (envs) => [...envs, freezeOf("g1", 2, teamsOf("attacker")), won("g1", 2, OPP), freezeOf("g1", 17, teamsOf("defender")), won("g1", 17, TEAM)];
+  assert.equal(problemOf(tamper), "late_event");
+});
+
+test("a settled latest round that starts again and gets no winner is never taken as a replay", () => {
+  // Round 5 is won, started again while it is still the latest round, and the next round carries round 5's result.
+  const p = [...NORMAL.slice(0, 5), ...NORMAL.slice(4)];
+  const tamper = (envs) => {
+    const i = envs.findIndex((e) => e.events[0].type === "team-won-round" && e.events[0].target.state.sequenceNumber === 5);
+    return [...envs.slice(0, i + 1), freezeOf("g1", 5, teamsOf("attacker")), ...envs.slice(i + 1)];
+  };
+  assert.equal(gameSideRounds(roundsOf("g1", p, {}, tamper), TEAM, [13, 7]).problem, "settled_round_reset");
+});
+
+test("a game must end when it is decided: 14-7 is not a finished score", () => {
+  const p = [...NORMAL, ["defender", TEAM]];
+  assert.equal(gameSideRounds(roundsOf("g1", p), TEAM, [14, 7]).problem, "unfinished_score");
+  assert.equal(gameRoundsProblem({ attack: { played: 12, won: 8 }, defense: { played: 9, won: 6 } }, [14, 7]), "unfinished_score");
+  assert.equal(gameRoundsProblem({ attack: { played: 13, won: 7 }, defense: { played: 13, won: 6 } }, [13, 13]), "unfinished_score");
+  assert.equal(gameRoundsProblem({ attack: { played: 14, won: 8 }, defense: { played: 13, won: 7 } }, [15, 12]), "unfinished_score", "a lead of three after 24");
+  assert.equal(gameRoundsProblem(R_OT, [14, 12]), null, "control: 14-12 after overtime");
+});
+
+test("side rounds handed in directly must be possible for one finished game: all 20 rounds on attack is not", () => {
+  assert.equal(gameRoundsProblem({ attack: { played: 20, won: 13 }, defense: { played: 0, won: 0 } }, [13, 7]), "side_split");
+  assert.equal(gameRoundsProblem({ attack: { played: 11, won: 7 }, defense: { played: 9, won: 6 } }, [13, 7]), "side_split");
+  const { maps, reconciliation } = computeSideSummary({
+    cutoffUtc: CUTOFF, targetSeriesId: "900001", poolMaps: ["bind"],
+    series: [{ series_id: "s1", ended_at: "2031-08-20T12:00:00Z", games: [game("g1", 1, "bind", "2031-08-20T10:00:00Z", [13, 7], { rounds: { attack: { played: 20, won: 13 }, defense: { played: 0, won: 0 } } })] }],
+  });
+  assert.deepEqual(maps.bind, { games: 1, rate: 100 });
+  assert.deepEqual(reconciliation.rounds_missing_reasons, { side_split: 1 });
+});
+
+test("the release check bounds games before comparing rounds, so a huge count fails at once", { timeout: 5000 }, () => {
+  // Counts large enough to pass every cheap check, so only the bound stops a search over two billion map counts.
+  const games = 2_000_000_000;
+  const cell = { games, rate: 50, rounds: { attack: { played: 30 * games, won: 15 * games }, defense: { played: 30 * games, won: 15 * games } } };
+  const errors = validatePublicSummary({ schema_version: 1, kind: "match_record_summary", us: { maps: { bind: cell } }, them: { maps: {} } }, ["bind"]);
+  assert.ok(errors.some((e) => /invalid games/.test(e)), errors.join());
+  assert.equal(roundsFit(cell.rounds, games, 50), false);
+});
+
+test("the release check: won maps have more rounds won than lost, lost maps fewer, and both sides are possible", () => {
+  const sum = (cell) => ({ schema_version: 1, kind: "match_record_summary", us: { maps: { bind: cell } }, them: { maps: {} } });
+  const bad = (cell, why) => assert.notDeepEqual(validatePublicSummary(sum(cell), ["bind"]), [], why);
+  bad({ games: 1, rate: 100, rounds: { attack: { played: 14, won: 6 }, defense: { played: 14, won: 7 } } }, "a 13-15 loss as a 100% map");
+  bad({ games: 2, rate: 100, rounds: { attack: { played: 28, won: 13 }, defense: { played: 28, won: 13 } } }, "two won maps, 26-30 in rounds");
+  bad({ games: 1, rate: 100, rounds: { attack: { played: 12, won: 8 }, defense: { played: 9, won: 6 } } }, "14-7 in one game");
+  bad({ games: 1, rate: 100, rounds: { attack: { played: 20, won: 13 }, defense: { played: 0, won: 0 } } }, "13-7 all on attack");
+  bad({ games: 2, rate: 100, rounds: { attack: { played: 35, won: 25 }, defense: { played: 1, won: 1 } } }, "two games, one defense round");
+  bad({ games: 2, rate: 100, rounds: { attack: { played: 30, won: 20 }, defense: { played: 6, won: 6 } } }, "two games, sides 24 apart");
+  assert.deepEqual(validatePublicSummary(sum({ games: 2, rate: 100, rounds: { attack: { played: 24, won: 16 }, defense: { played: 16, won: 10 } } }), ["bind"]), [], "control");
 });
