@@ -972,7 +972,8 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .screen--scrims { gap: 0.36em; padding-bottom: 0.3em; }
   .screen--scrims .title { font-size: 2.15em; }
   .scrim-notice, .scrim-banner { padding: 0.28em 0.78em; }
-  .scrim-maps tbody th, .scrim-maps tbody td { padding-block: 0.26em; }
+  .scrim-maps tbody th, .scrim-maps tbody td { padding-block: 0.13em; }
+  .scrim-maps .scrim-map-thumb { height: 1.9em; }
   .scrim-list tbody td { padding-block: 0.24em; }
   .scrim-face--map { width: 2rem; height: 2rem; }
   .scrim-slot__pic { height: clamp(11.5em, 39dvh, 17.5em); }
