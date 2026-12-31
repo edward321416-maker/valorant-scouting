@@ -116,8 +116,10 @@ async function capture(p, name, look) {
       for (const el of document.querySelectorAll("body *")) {
         if (!el.offsetWidth || el.classList.contains("sr")) continue;
         const style = getComputedStyle(el), bounds = el.getBoundingClientRect();
-        if (el.clientWidth && el.scrollWidth > el.clientWidth + 2 || bounds.right > innerWidth + 1 || bounds.left < 0 ||
-            el.clientHeight && el.scrollHeight > el.clientHeight + 2 && !el.matches("input,select")) {
+        // Text may extend outside a tight line box without being clipped.
+        if (style.overflowX !== "visible" && el.clientWidth && el.scrollWidth > el.clientWidth + 2 ||
+            bounds.right > innerWidth + 1 || bounds.left < 0 ||
+            style.overflowY !== "visible" && el.clientHeight && el.scrollHeight > el.clientHeight + 2 && !el.matches("input,select")) {
           errors.add("clip " + el.tagName + "." + el.className + " " + el.scrollWidth + "/" + el.clientWidth +
             " " + el.scrollHeight + "/" + el.clientHeight);
         }
@@ -131,7 +133,10 @@ async function capture(p, name, look) {
         for (const side of ["Top", "Bottom", "Left", "Right"]) {
           const color = style["border" + side + "Color"];
           if (!parseFloat(style["border" + side + "Width"]) || color.endsWith(", 0)")) continue;
-          for (const adjacent of new Set([bg, outside])) if (color !== adjacent) check("border", color, adjacent, el);
+          // A solid inset keyline touches the border instead of the card fill.
+          const inset = style.boxShadow.includes("inset") && style.boxShadow.match(/^rgb\([^)]+\) 0px 0px 0px [1-9]/);
+          const inside = inset ? style.boxShadow.split(")")[0] + ")" : bg;
+          for (const adjacent of new Set([inside, outside])) if (color !== adjacent) check("border", color, adjacent, el);
         }
       }
       const images = [...document.images];
@@ -144,7 +149,7 @@ async function capture(p, name, look) {
     assert.equal(stats.bad, 0);
     assert.equal(stats.width, width);
     assert.equal(stats.height, height);
-    assert.deepEqual(stats.errors, []);
+    if (stats.errors.length) problems.push({ name, look, width, errors: stats.errors });
     if (width === 1366 && !name.startsWith("probe")) {
       await p.screenshot({ path: join(output, name + (look === "black" ? "-black" : "") + ".png"), animations: "disabled" });
     }
@@ -170,7 +175,7 @@ async function scrimCheck(name) {
 }
 
 try {
-  if (!suite || ["joint", "white", "black", "history", "edge"].includes(suite)) {
+  if (!suite || ["joint", "toolbar", "white", "black", "history", "edge"].includes(suite)) {
     await checkPrep({ context, url, capture, calls, mode: suite });
   }
   for (const name of ["scrim-extras", "scrim-share"]) if (!suite || suite === name) await scrimCheck(name);

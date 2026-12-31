@@ -1273,9 +1273,11 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
     & .cc-heading { min-height: 5em }
     & .cc-toolbar:has(#locked):has(label + label) { gap: .4em }
     & .cc-toolbar:has(#locked):has(label + label) :is(button, select) { padding-inline: .5em }
-    & .cc-toolbar:has(#locked) label select { max-width: 10em }
     & .cc-toolbar label { font-weight: 600 }
-    & .cc-toolbar select { margin-left: 4px; max-width: 12em }
+    & .cc-toolbar select { field-sizing: content; flex: none; margin-left: 4px; padding-right: 1em }
+    & .cc-toolbar[data-wide="true"]:has(label + label) { font-size: .9em; gap: .35em }
+    & .cc-toolbar[data-wide="true"]:has(label + label) label { display: grid; text-align: center }
+    &[data-page="scout"][data-panel="true"] .cc-heading { padding-bottom: 10px }
     & .cc-toolbar small { display: block; font-size: .84em }
     & .cc-sets { gap: 10px; margin-top: 12px }
     & .cc-sets[data-sets="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)) }
@@ -1291,7 +1293,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 
 @media (min-width: 1001px) {
   .cc {
-    & .choices { display: grid; grid-template-columns: 1fr 1.16fr 1.16fr; gap: 14px; align-items: center; margin: 6px 0 }
+    & .choices { display: grid; grid-template-columns: 1fr 1.16fr 1.16fr; gap: 14px; align-items: center; margin: 12px 0 }
     & .choices .title { font-size: 1.9em; letter-spacing: -.04em; margin: 0 }
     & .choices p { color: var(--soft); font-size: 14px }
     & .choices button { text-align: left; display: grid; gap: 2px; padding: 9px 16px; font-weight: 400; background: var(--card); border-color: var(--cc-green) }
@@ -1361,6 +1363,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
     & .setname h2 { letter-spacing: -.04em; font-size: 22px }
     & .setname strong { font-size: 13px }
     & .brief .mini { margin: 4px 0; height: 36px }
+    & .brief[data-sets="3"] .mini { justify-content: flex-start; gap: 10px }
     & .brief .mini > span { width: 36px; justify-content: center }
     & .brief p { font-size: 15px; line-height: 1.25; white-space: pre-wrap }
     & .brief:has(p[data-long="true"]) .cc-art { height: 7.5vh }

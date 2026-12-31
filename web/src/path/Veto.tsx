@@ -133,7 +133,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
   return <Frame title={them + (panel ? " · " + mapName(panel) : "") + " · Opponent Scout"} kind="veto" entry={entryId}>
     <div className="cc" data-panel={!!panel} data-page={step}>
       <MatchHeader us={us} them={them} series={entry.series} step={step} ready={ready} done={view.done} status={status} />
-      {!scouting && <div className="cc-toolbar">
+      {!scouting && <div className="cc-toolbar" data-wide={Math.max(us.length, them.length) > 14}>
         {(["A", "B"] as const).map((active) =>
           <button key={active} aria-pressed={book.active === active} onClick={() => switchPlan({ ...book, active })}>Plan {active}</button>)}
         <button onClick={() => {

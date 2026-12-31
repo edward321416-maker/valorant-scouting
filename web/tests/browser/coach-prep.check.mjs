@@ -133,6 +133,7 @@ async function scenes({ context, url, capture, calls }, look) {
 export async function checkPrep(options) {
   const mode = options.mode;
   if (!mode || mode === "joint") await joined(options);
+  if (!mode || mode === "toolbar") await checkToolbar(options);
   if (!mode || mode === "edge" || mode === "history") await edgeCases(options);
   for (const look of ["white", "black"]) if (!mode || mode === look) await scenes(options, look);
 }
@@ -423,4 +424,32 @@ async function seedResults(p) {
       localStorage.setItem("c9path.our-scrims:scrim:" + value.id, JSON.stringify({ version: win ? 2 : 1, value }));
     }
   }, ourFive);
+}
+
+async function checkToolbar({ context, url, capture }) {
+  const team = "Northern Example Warriors";
+  const c = await context({ team });
+  const p = await c.newPage();
+  try {
+    await start(p, url, "upper-bo5");
+    for (const label of ["Team A", "Upper bracket"]) await p.getByLabel(label).selectOption("them");
+    for (const locked of [false, true]) {
+      if (locked) {
+        await bans(p);
+        await confirmMap(p, "Pick", "Bind");
+        await side(p, "We start Attack").waitFor();
+      }
+      await capture(p, "probe-wide-" + locked, "white");
+      const selects = await p.getByRole("combobox").evaluateAll(elements => elements.map(el => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        const style = getComputedStyle(el);
+        ctx.font = style.font;
+        const value = el.selectedOptions[0].text;
+        const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 15;
+        return { value, fits: room >= ctx.measureText(value).width - 1 };
+      }));
+      assert.deepEqual(selects.map(s => s.value), ["Upper-bracket Bo5", team, team]);
+      assert.ok(selects.every(s => s.fits), JSON.stringify(selects));
+    }
+  } finally { await c.close(); }
 }
