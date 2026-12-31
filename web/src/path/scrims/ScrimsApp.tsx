@@ -1,5 +1,5 @@
 // Top-level controller for Our scrims (?scrims=...): reads browser storage, watches other tabs, settles routes, handles files.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { DISCORD_LIMIT } from "../../prep/link";
 import { leaveFor, navigate } from "../../prep/nav";
@@ -111,12 +111,18 @@ export function ScrimsScreen({
 
   const editSession = place.view === "edit" && openedEditRef.current?.id === place.id ? openedEditRef.current.scrim : null;
 
+  // A preference change from another tab must not unmount a draft already being edited.
+  const fiveSession = useRef<string | null>(null);
+  if (place.view !== "five") fiveSession.current = null;
+  else if (!display.example) fiveSession.current = entryId;
+  const readOnlyExample = display.example && !editSession && fiveSession.current !== entryId;
+
   const settled = useMemo(
     () => settleScrimPlace(place, {
-      example: display.example,
+      example: readOnlyExample,
       hasScrim: (id) => Boolean(editSession && editSession.id === id) || own.scrims.some((s) => s.id === id),
     }),
-    [place, display.example, own.scrims, editSession],
+    [place, readOnlyExample, own.scrims, editSession],
   );
 
   const isTransient = settled.place.view === "add" || settled.place.view === "edit" || settled.place.view === "five";
@@ -141,7 +147,7 @@ export function ScrimsScreen({
   }, [want, isTransient, entryId]);
 
   // Banner belongs only to the screen returned to and clears on the next navigation step.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settled.gone) {
       setBanner({ kind: "gone", text: reasonText("missing") });
       setLinkCopied(false);
@@ -175,20 +181,24 @@ export function ScrimsScreen({
   const handleCopyLink = useCallback(async () => {
     const seq = ++copySeqRef.current;
     const made = localDay(new Date());
-    const res = await verifiedScrimLink(display.book, made);
+    const prefix = window.location.origin + window.location.pathname;
+    const res = await verifiedScrimLink(display.book, made, DISCORD_LIMIT - prefix.length);
     if (copySeqRef.current !== seq) return;
     if (!res.ok) {
       setLinkCopied(false);
       setBanner({ kind: "error", text: res.error });
       return;
     }
-    const url = `${window.location.origin}${window.location.pathname}${res.hash}`;
-    const extra = url.length > DISCORD_LIMIT ? longLink(url.length) : null;
+    const url = prefix + res.hash;
+    const missing = res.omitted ? "Memos and videos of " + res.omitted + " " +
+      (res.omitted === 1 ? "scrim" : "scrims") + " are left out" +
+      (url.length > DISCORD_LIMIT ? "." : " so it fits in one message.") : "";
+    const extra = [missing, url.length > DISCORD_LIMIT ? longLink(url.length) : ""].filter(Boolean).join(" ") || null;
     try {
       await navigator.clipboard.writeText(url);
       if (copySeqRef.current !== seq) return;
       setLinkCopied(true);
-      setBanner({ kind: "copied", text: LINK_COPIED_BANNER, extra });
+      setBanner({ kind: "copied", text: missing ? "Link copied." : LINK_COPIED_BANNER, extra });
     } catch {
       if (copySeqRef.current !== seq) return;
       setLinkCopied(false);
@@ -203,19 +213,20 @@ export function ScrimsScreen({
 
   const readStoredFive = useCallback((map: ScrimMap) => {
     const res = store.load();
-    return res.ok ? (res.value.wanted[map] ?? null) : null;
+    return res.ok ? (res.value.choices?.[map] ?? null) : null;
   }, [store]);
 
-  const handleStartOwn = useCallback(() => {
-    const res = store.startEmpty();
+  const switchSource = (example: boolean) => {
+    const res = example ? store.show("example") : own.started ? store.show("ours") : store.startEmpty();
     if (!res.saved) {
       setBanner({ kind: "error", text: res.reason === "invalid" ? res.problem.message : reasonTextFor(res.reason, "start") });
       return;
     }
     setBanner(null);
     reload();
-    navigate(hrefOf({ scrims: { view: "maps" } }));
-  }, [store, reload]);
+    if (place.view !== "maps") navigate(hrefOf({ scrims: { view: "maps" } }));
+  };
+  const handleStartOwn = () => switchSource(false);
 
   const handleUndo = useCallback((undo: UndoScrim) => {
     const res = store.undoDelete(undo);
@@ -328,10 +339,10 @@ export function ScrimsScreen({
       <WantedFivePage
         key={`five-${map}-${entryId}`}
         map={map}
-        current={own.wanted[map] ?? null}
+        current={own}
         readStoredFive={readStoredFive}
-        onSave={(five, seen) => {
-          const res = store.setWantedFive(map, five, seen);
+        onSave={(tier, lineup, seen) => {
+          const res = store.setLineup(map, tier, lineup, seen);
           if (res.saved) reload();
           return res;
         }}
@@ -352,6 +363,7 @@ export function ScrimsScreen({
         banner={banner}
         showAll={showAll}
         onShowAll={() => setShowAll(true)}
+        returning={own.started}
         onStartOwn={handleStartOwn}
         onUndo={handleUndo}
         assets={assets}
@@ -368,6 +380,7 @@ export function ScrimsScreen({
         banner={banner}
         showAll={showAll}
         onShowAll={() => setShowAll(true)}
+        returning={own.started}
         onStartOwn={handleStartOwn}
         onUndo={handleUndo}
         assets={assets}
@@ -379,10 +392,12 @@ export function ScrimsScreen({
       <ScrimMaps
         book={display.book}
         example={display.example}
+        onExample={() => switchSource(true)}
         linkCopied={linkCopied}
         unavailableReason={unavailableReason}
         unreadableNotice={unreadableNotice}
         banner={banner}
+        returning={own.started}
         onStartOwn={handleStartOwn}
         onUndo={handleUndo}
         onExport={handleExport}

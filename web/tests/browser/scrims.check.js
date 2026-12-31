@@ -238,7 +238,7 @@ async (page) => {
         await p.reload({ waitUntil: "domcontentloaded" });
         await waitStep(() => p.waitForSelector(".scrim-maps"), "All maps example table did not appear");
         const text = await p.locator("main").textContent();
-        if (!text?.includes("46 example scrims")) bad(`${look}/example`, "missing '46 example scrims'");
+        if (!text?.includes("64 example scrims")) bad(`${look}/example`, "missing '64 example scrims'");
         if (text?.includes("Save a copy to a file")) bad(`${look}/example`, "Save a copy shown on example");
         if (text?.includes("If you closed the page")) bad(`${look}/example`, "load retry hint still on screen");
         await inspect(p, `maps-example-${look}-1440`, { fitHeight: true, shotName: `maps-example-${look}-1440` });
@@ -254,13 +254,20 @@ async (page) => {
           const phoneCheck = await p.evaluate(() => {
             const faces = [...document.querySelectorAll(".scrim-maps tbody tr:first-child .scrim-maps__phone-five .scrim-face")];
             const oneRow = faces.length === 5 && faces.every((f) => Math.abs(f.getBoundingClientRect().top - faces[0].getBoundingClientRect().top) < 3);
-            const noneEl = [...document.querySelectorAll(".scrim-maps__phone-five .quiet")].find((e) => e.textContent?.includes("None chosen"));
-            const noneSoft = noneEl ? parseInt(getComputedStyle(noneEl).fontWeight, 10) < 600 : false;
-            return { oneRow, noneSoft };
+            return { oneRow };
           });
           if (!phoneCheck.oneRow) bad(`${look}/phone-maps`, "five faces not in one row");
-          if (!phoneCheck.noneSoft) bad(`${look}/phone-maps`, "'None chosen' is bold");
           await inspect(p, `maps-example-${look}-390`, { shotName: `maps-example-${look}-390`, fullPage: true });
+          // All example maps now have a Main. Check the empty label on a separate own map.
+          await seedOwn(p, [havenBase("no-wanted")]);
+          await p.reload({ waitUntil: "domcontentloaded" });
+          await p.waitForSelector(".scrim-maps__phone-five .quiet");
+          const noneSoft = await p.evaluate(() => {
+            const noneEl = [...document.querySelectorAll(".scrim-maps__phone-five .quiet")].find((e) => e.textContent?.includes("None chosen"));
+            return noneEl && parseInt(getComputedStyle(noneEl).fontWeight, 10) < 600;
+          });
+          if (!noneSoft) bad(`${look}/phone-maps`, "'None chosen' is bold");
+          await clearScrims(p);
         }
         await p.setViewportSize({ width: 1440, height: 900 });
       });

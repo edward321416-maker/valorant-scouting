@@ -1,0 +1,59 @@
+// Entirely fictional. The match shell comes from the same generator as the other browser checks.
+import { madeUp } from "./made-up.mjs";
+
+export const calls = {
+  "Bind": {
+    "attack": "Take hookah first, then split B",
+    "defense": "Two at short, Cypher holds U-Hall"
+  },
+  "Lotus": {
+    "attack": "Break the A door, keep C smoked",
+    "defense": "Play retake on C, hold A main"
+  },
+  "Haven": {
+    "attack": "Default, then late C split",
+    "defense": "Stack garage after a lost pistol"
+  },
+  "Ascent": {
+    "attack": "Mid control before any site call",
+    "defense": "Hold mid with two, no early peeks"
+  },
+  "Corrode": {
+    "attack": "Slow start, punish the rotate",
+    "defense": ""
+  }
+};
+
+// Each side has games, wins, bans, picks, attack won/played, defense won/played.
+const maps = {
+  ascent: [[4, 3, 1, 2, 21, 43, 26, 44], [3, 1, 3, 0, 14, 34, 17, 34], ["jett", "sova", "kay/o", "omen", "killjoy"]],
+  bind: [[3, 1, 4, 0, 12, 32, 16, 32], [4, 3, 0, 3, 27, 45, 23, 44], ["raze", "skye", "brimstone", "viper", "cypher"]],
+  corrode: [[2, 1, 3, 0, 11, 24, 12, 23], [2, 1, 3, 0, 8, 20, 11, 21], ["neon", "sova", "omen", "viper", "vyse"]],
+  haven: [[5, 3, 0, 2, 31, 56, 26, 56], [7, 4, 0, 4, 37, 78, 42, 78], ["jett", "breach", "sova", "omen", "killjoy"]],
+  icebox: [[0, 0, 5, 0], [4, 2, 1, 1, 20, 45, 24, 45], null],
+  lotus: [[6, 4, 0, 4, 35, 64, 32, 63], [5, 2, 3, 0, 22, 55, 27, 54], ["raze", "fade", "omen", "viper", "killjoy"]],
+  sunset: [[1, 0, 3, 0, 4, 12, 3, 8], [0, 0, 6, 0], ["raze", "breach", "gekko", "omen", "cypher"]],
+};
+
+export function coachScene() {
+  const { entry, files } = madeUp()[0];
+  const prep = files["match_prep.json"];
+  entry.them.name = prep.teams.them.name = "Emberline";
+  entry.habits = 0;
+  entry.maps = prep.pool.maps = Object.keys(maps);
+  const summary = { schema_version: 1, kind: "match_record_summary", us: { maps: {} }, them: { maps: {} } };
+  prep.maps = entry.maps.map((map, i) => {
+    const row = { ...prep.maps[i], map };
+    const [them, us, composition] = maps[map];
+    for (const [team, stats] of Object.entries({ them, us })) {
+      const [games, wins, banned, picked, aw, ap, dw, dp] = stats;
+      Object.assign(row.veto_this_stage[team], { banned, picked, vetoes_seen: 8 });
+      const cell = { games, rate: games ? Math.round(wins * 100 / games) : null };
+      if (games) cell.rounds = { attack: { won: aw, played: ap }, defense: { won: dw, played: dp } };
+      if (team === "them" && composition) cell.composition = composition;
+      summary[team].maps[map] = cell;
+    }
+    return row;
+  });
+  return { entry, prep, summary };
+}

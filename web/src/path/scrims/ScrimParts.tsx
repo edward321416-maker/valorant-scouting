@@ -1,5 +1,5 @@
 // Shared UI building blocks for the Our scrims screens.
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { agentName } from "../names";
 import { Go } from "../parts";
@@ -51,23 +51,23 @@ export function AgentFace({
 }
 
 export function ExampleNotice({
+  returning,
   unavailableReason,
   onStartOwn,
 }: {
   unavailableReason: string | null;
+  returning?: boolean;
   onStartOwn: () => void;
 }) {
   return (
     <div className="scrim-notice">
+      <span>Example scrims.</span>
       {unavailableReason ? (
         <span>{unavailableReason}</span>
       ) : (
-        <>
-          <span>Example scrims.</span>
-          <button type="button" className="link" onClick={onStartOwn}>
-            Start with your own.
-          </button>
-        </>
+        <button type="button" className="link" onClick={onStartOwn}>
+          {returning ? "Back to your own." : "Start with your own."}
+        </button>
       )}
     </div>
   );
@@ -124,6 +124,26 @@ function CopyFallbackBar({ banner }: { banner: Extract<ScrimBanner, { kind: "cop
   );
 }
 
+function ScrimMemo({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const measure = () => setLong(el.scrollHeight > parseFloat(getComputedStyle(el).lineHeight) * 2 + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
+  return <>
+    <span ref={ref} className="scrim-memo" data-expanded={expanded}>{text}</span>
+    {long && <button className="link" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? "Show less" : "Show all"}
+    </button>}
+  </>;
+}
+
 const PAGE_LIMIT = 200;
 
 export function ScrimListTable({
@@ -167,8 +187,9 @@ export function ScrimListTable({
               row.scrim.defense ? `Defense ${row.defenseText}` : null,
             ].filter(Boolean);
             const hasMeta = sideParts.length > 0 || row.differentFive;
-            return (
-              <tr key={row.scrim.id}>
+            const { memo, video } = row.scrim;
+            return <Fragment key={row.scrim.id}>
+              <tr>
                 <td className="scrim-list__date">{row.dateText}</td>
                 <td className="scrim-list__opp">{row.scrim.opponent}</td>
                 {showMap ? (
@@ -209,7 +230,17 @@ export function ScrimListTable({
                   </td>
                 ) : null}
               </tr>
-            );
+              {(memo || video) && <tr className="scrim-list__extra">
+                <td colSpan={6 + Number(showMap) + Number(editable)}>
+                  <div className="scrim-details">
+                    {memo && <ScrimMemo text={memo} />}
+                    {video && <a className="link scrim-video" href={video} target="_blank" rel="noopener noreferrer">
+                      Watch video · <bdi>{new URL(video).host}</bdi><span aria-hidden="true"> ↗</span><span className="sr"> (opens a new tab)</span>
+                    </a>}
+                  </div>
+                </td>
+              </tr>}
+            </Fragment>;
           })}
         </tbody>
       </table>

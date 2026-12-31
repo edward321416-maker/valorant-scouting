@@ -1,5 +1,5 @@
 // Add a scrim (?scrims=add) / Edit this scrim (?scrims=edit&id=<id>) form screen.
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { Frame } from "../Frame";
 import { MapThumb } from "../MapPicture";
@@ -10,10 +10,11 @@ import {
   buildScrimInput, chooseFormMap, emptyScrimForm, nextVersionConflict, pickFormAgent, resetFormForAnother,
   scrimFormFromScrim, selectFormSlot, type FormField, type FormProblems, type ScrimFormState,
 } from "./form";
-import { SCRIM_MAPS, type OwnScrims, type Scrim, type ScrimInput, type ScrimMap } from "./model";
+import { MEMO_LIMIT, SCRIM_MAPS, type OwnScrims, type Scrim, type ScrimInput, type ScrimMap } from "./model";
 import type { SaveResult, UndoScrim } from "./store";
 import { knownOpponents } from "./view";
 import { EXAMPLE_FORM_HINT, fiveSourceLine, formatScrimDate, reasonTextFor } from "./words";
+import { RoleCounts } from "./RoleCounts";
 import { FivePicker } from "./FivePicker";
 
 type ScrimConflict =
@@ -79,7 +80,14 @@ export function ScrimFormPage({
   const theirsRef = useRef<HTMLInputElement>(null);
   const atkRef = useRef<HTMLInputElement>(null);
   const defRef = useRef<HTMLInputElement>(null);
+  const memoRef = useRef<HTMLTextAreaElement>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
   const firstSlotRef = useRef<HTMLButtonElement>(null);
+
+  // Focus the reset map selection before paint, even in a throttled tab.
+  useLayoutEffect(() => {
+    if (status?.kind === "saved") firstMapRef.current?.focus();
+  }, [status]);
 
   const focusField = (field: FormField) => {
     const map: Record<FormField, HTMLElement | null> = {
@@ -91,6 +99,8 @@ export function ScrimFormPage({
       attack: atkRef.current,
       defense: defRef.current,
       sides: atkRef.current,
+      memo: memoRef.current,
+      video: videoRef.current,
       five: firstSlotRef.current,
     };
     map[field]?.focus();
@@ -140,7 +150,6 @@ export function ScrimFormPage({
       setProblems({});
       setStatus({ kind: "saved", text: "Saved." });
       onAnnounce?.("Saved.");
-      requestAnimationFrame(() => firstMapRef.current?.focus());
     } else {
       leavingRef.current = true;
       onSavedBack();
@@ -209,7 +218,7 @@ export function ScrimFormPage({
         <div className="scrim-form__left">
           <div className="scrim-form__top">
             <Title>{heading}</Title>
-            {example && mode === "add" ? <p className="lead">{EXAMPLE_FORM_HINT}</p> : null}
+            {example && mode === "add" ? <p className="lead">{own.started ? "Saving returns to your own scrims." : EXAMPLE_FORM_HINT}</p> : null}
             {status ? (
               <div className={statusCls} role={status.kind === "error" ? "alert" : undefined}>
                 {status.text}
@@ -291,7 +300,7 @@ export function ScrimFormPage({
                     onClick={() => { clearProblem("map", "five"); setForm((f) => chooseFormMap(f, map, own)); }}
                   >
                     <span className="scrim-map-btn__pic">
-                      <MapThumb map={map} kind="board" assets={assets} local={false} />
+                      <MapThumb map={map} kind="board" assets={assets} local />
                     </span>
                     <span className="scrim-map-btn__name">{mapName(map)}</span>
                   </button>
@@ -404,6 +413,7 @@ export function ScrimFormPage({
             firstSlotRef={firstSlotRef}
             describedBy={problems.five ? "scrim-err-five" : undefined}
           />
+          <RoleCounts slots={form.five.slots} />
           {problems.five ? <p id="scrim-err-five" className="scrim-err" role="alert">{problems.five}</p> : null}
         </div>
 
@@ -420,6 +430,25 @@ export function ScrimFormPage({
               Delete this scrim
             </button>
           ) : null}
+        </div>
+        {/* Keep the original keyboard path to both save actions. CSS puts these just below the score. */}
+        <div className="scrim-form__pair scrim-form__extra">
+          <div className="scrim-field">
+            <label htmlFor="scrim-memo">Memo <span className="quiet">· optional</span></label>
+            <textarea ref={memoRef} id="scrim-memo" rows={1} maxLength={MEMO_LIMIT}
+              value={form.memo ?? ""} placeholder="Add a note"
+              aria-invalid={problems.memo ? true : undefined} aria-describedby={problems.memo ? "scrim-err-memo" : undefined}
+              onChange={(e) => { clearProblem("memo"); setForm((f) => ({ ...f, memo: e.target.value })); }} />
+            {problems.memo && <p id="scrim-err-memo" className="scrim-err" role="alert">{problems.memo}</p>}
+          </div>
+          <div className="scrim-field">
+            <label htmlFor="scrim-video">Video link <span className="quiet">· optional</span></label>
+            <input ref={videoRef} id="scrim-video" type="text" inputMode="url" placeholder="https://"
+              value={form.video ?? ""} aria-invalid={problems.video ? true : undefined}
+              aria-describedby={problems.video ? "scrim-err-video" : undefined}
+              onChange={(e) => { clearProblem("video"); setForm((f) => ({ ...f, video: e.target.value })); }} />
+            {problems.video && <p id="scrim-err-video" className="scrim-err" role="alert">{problems.video}</p>}
+          </div>
         </div>
       </form>
     </Frame>

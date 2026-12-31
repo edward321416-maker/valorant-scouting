@@ -38,7 +38,7 @@ export function Landscape({ map, assets }: { map: string; assets: PrepAssets | n
 }
 
 export function Turns({ view }: { view: Simulation }) {
-  return <ol className="cc-turns" aria-label="Bo3 order">
+  return <ol className="cc-turns" aria-label="Riot veto order">
     {view.turns.map((t, i) => <li key={i} aria-current={view.current === i ? "step" : undefined}>
       <span>{i + 1} &nbsp; {i === 6 ? "Decider" : (t.team === "us" ? "Our " : "Their ") + t.action.toLowerCase()}</span>
       <b>{t.map ? mapName(t.map) : view.current === i ? "Choosing…" : "—"}</b>
@@ -47,8 +47,8 @@ export function Turns({ view }: { view: Simulation }) {
 }
 
 export function SetStrip({ view, plan, change }: { view: Simulation; plan: Plan; change?: (p: Plan) => void }) {
-  return <div className="cc-sets">{view.sets.map((s, i) => {
-    const content = <><span>Set {i + 1}</span><b>{s.map ? mapName(s.map) : ["First pick", "Second pick", "Decider"][i]}</b>
+  return <div className="cc-sets" data-sets={view.sets.length}>{view.sets.map((s, i) => {
+    const content = <><span>Set {i + 1}</span><b>{s.map ? mapName(s.map) : !s.picker ? "Decider" : s.picker === "us" ? "Our pick" : "Their pick"}</b>
       <span>{s.ours ? "We start " + s.ours : s.map ? "Side pending" : "Open"}</span></>;
     return change ? <button key={i} aria-pressed={plan.set === i} onClick={() => change({ ...plan, set: i })}>{content}</button>
       : <div key={i}>{content}</div>;

@@ -33,6 +33,8 @@ export function ScrimMaps({
   unavailableReason,
   unreadableNotice,
   banner,
+  onExample,
+  returning,
   onStartOwn,
   onUndo,
   onExport,
@@ -50,6 +52,8 @@ export function ScrimMaps({
   unavailableReason: string | null;
   unreadableNotice: string | null;
   banner: ScrimBanner | null;
+  onExample?: () => void;
+  returning?: boolean;
   onStartOwn?: () => void;
   onUndo?: (undo: UndoScrim) => void;
   onExport?: () => void;
@@ -62,7 +66,8 @@ export function ScrimMaps({
   const rows = countMaps(book);
   const { lines, empty } = partitionMaps(rows);
   const headline = allMapsHeadline(rows, viewOnly);
-  const nothingWritten = !example && lines.length === 0;
+  const subOnly = lines.length === 0 && Object.values(book.choices ?? {}).some(choice => choice?.sub);
+  const nothingWritten = !example && !subOnly && lines.length === 0;
   const hasWinRate = lines.some((row) => row.winRate !== null);
   const showCopyButton = canCopyScrimLink({ example, viewOnly, hasContent: !nothingWritten }) && Boolean(onCopyLink);
 
@@ -93,9 +98,12 @@ export function ScrimMaps({
         {!viewOnly ? (
           <div className="scrim-head__actions">
             {showCopyButton ? (
-              <button type="button" className="btn btn--light" onClick={onCopyLink}>
-                {linkCopied ? "Link copied" : "Copy view-only link"}
-              </button>
+              <>
+                <span className="scrim-share-note" id="scrim-share-note">Anyone with this link can see results, memos, videos and player names.</span>
+                <button type="button" className="btn btn--light" aria-describedby="scrim-share-note" onClick={onCopyLink}>
+                  {linkCopied ? "Link copied" : "Copy view-only link"}
+                </button>
+              </>
             ) : null}
             <Go className="btn" href={linkTo({ view: "add", map: null })}>
               Add a scrim
@@ -104,7 +112,13 @@ export function ScrimMaps({
         ) : null}
       </div>
 
-      {!viewOnly && example && onStartOwn ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {!viewOnly && example && onStartOwn ? <ExampleNotice returning={returning} unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {!viewOnly && nothingWritten && onExample && <div className="scrim-notice">
+        <span>Nothing written yet.</span>
+        <button type="button" className="link" onClick={onExample}>See the example again</button>
+        <span className="quiet">Only a view. Your own scrims stay unchanged.</span>
+      </div>}
+      {viewOnly && banner && <p className="scrim-notice">{banner.text}</p>}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
       {!viewOnly ? (
         <input ref={fileRef} type="file" accept=".json,application/json" className="sr" tabIndex={-1} onChange={onFileChosen} aria-label="Choose a scrim backup file" />
@@ -118,7 +132,7 @@ export function ScrimMaps({
             {SCRIM_MAPS.map((map) => (
               <Go key={map} className="scrim-map-btn" href={linkTo({ view: "five", map })}>
                 <span className="scrim-map-btn__pic">
-                  <MapThumb map={map} kind="board" assets={assets} local={false} />
+                  <MapThumb map={map} kind="board" assets={assets} local />
                 </span>
                 <span className="scrim-map-btn__name">{mapName(map)}</span>
               </Go>
@@ -133,7 +147,7 @@ export function ScrimMaps({
         )
       ) : (
         <>
-          <section className="scrim-card" aria-label="Scrims by map">
+          {!subOnly && <section className="scrim-card" aria-label="Scrims by map">
             <table className="scrim-maps">
               <thead>
                 <tr>
@@ -150,7 +164,7 @@ export function ScrimMaps({
                     <th scope="row" className="scrim-maps__map">
                       <Go className="scrim-map-link" href={linkTo({ view: "map", map: row.map })}>
                         <span className="scrim-map-thumb">
-                          <MapThumb map={row.map} kind="board" assets={assets} local={false} />
+                          <MapThumb map={row.map} kind="board" assets={assets} local />
                         </span>
                         <span className="scrim-map-body">
                           <span className="scrim-map-title">
@@ -219,7 +233,7 @@ export function ScrimMaps({
                 ))}
               </tbody>
             </table>
-          </section>
+          </section>}
 
           {empty.length > 0 ? (
             <p className="scrim-empty-maps">
@@ -228,7 +242,7 @@ export function ScrimMaps({
                 <Fragment key={map}>
                   {idx > 0 ? ", " : null}
                   <Go className="link" href={linkTo({ view: "map", map })}>
-                    {mapName(map)}
+                    {mapName(map)}{book.choices?.[map]?.sub && " (Sub)"}
                   </Go>
                 </Fragment>
               ))}
@@ -260,6 +274,8 @@ export function ScrimMaps({
                   Load a file
                 </button>
               ) : null}
+              {!viewOnly && !example && onExample &&
+                <button type="button" className="why" onClick={onExample}>See the example</button>}
             </div>
           </div>
         </>

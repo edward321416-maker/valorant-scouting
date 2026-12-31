@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LoadError } from "../src/prep/loadState.ts";
 import { readRecordSummary, summaryOn, SUMMARY_FILE } from "../src/path/summary.ts";
+import { sideRoundsShare } from "../src/path/sideRounds.ts";
+import { adaptSummary } from "../src/path/summaryRecord.ts";
 import { summaryFetcher } from "../src/path/summaryFetch.ts";
 import { createSummaryStore, summaryNotice } from "../src/path/summaryStore.ts";
 import { syntheticSummary } from "./summary-fixture.ts";
@@ -256,7 +258,7 @@ test("store: the same key asked for again with a ready answer does not change th
 // ---- no detail, anywhere in this path
 
 const PATH_DIR = new URL("../src/path/", import.meta.url);
-const SOURCES = ["summary.ts", "summaryFetch.ts", "summaryStore.ts", "useSummary.ts"];
+const SOURCES = ["summary.ts", "summaryFetch.ts", "summaryStore.ts", "useSummary.ts", "sideRounds.ts", "roundRules.ts"];
 /** The detail the path must not touch: its file, its readers and fetchers, the load of the whole match, and its field names. */
 const DETAIL = [/match_record\.json/, /from "\.\/record(Fetch|Store)?\.ts"/, /from "\.\/load\.ts"/, /\bfive\b/, /\blineup\b/, /\bleft_out\b/, /\bplayers?\b/, /\bagent\b/, /\bopponent\b/, /\bgames:\s*\[/];
 const hits = (src: string) => DETAIL.filter((re) => re.test(src.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""))).map(String);
@@ -295,4 +297,157 @@ test("only opponent map cells with games can carry a catalog composition or a po
   assert.throws(() => read(sample(names, 0)), LoadError);
   assert.throws(() => read(sample("tie", 1)), LoadError);
   assert.throws(() => read(good({ us: { maps: { bind: { games: 2, rate: 0, composition: names } } } })), LoadError);
+});
+
+// ---- attack and defense rounds (optional per cell, both sides of the match). Invented numbers.
+
+const R = { attack: { played: 26, won: 14 }, defense: { played: 22, won: 13 } };
+const withRounds = (rounds: unknown, games = 2, rate: number | null = 50) => good({ us: { maps: { ascent: { games, rate, rounds } } } });
+
+test("rounds are read next to games and rate on either side; a summary without rounds still opens", () => {
+  const s = read(good({ us: { maps: { ascent: { games: 2, rate: 50, rounds: R } } }, them: { maps: { ascent: { games: 2, rate: 50, rounds: R, composition: "tie" } } } }));
+  assert.deepEqual(summaryOn(s.us, "ascent"), { games: 2, rate: 50, rounds: R, known: true });
+  assert.deepEqual(summaryOn(s.them, "ascent").rounds, R);
+  assert.equal(summaryOn(read(good()).us, "ascent").rounds, undefined);
+  assert.deepEqual(sideRoundsShare(summaryOn(s.us, "ascent").rounds, 2), {
+    games: 2,
+    attack: { pct: 54, won: 14, played: 26 },
+    defense: { pct: 59, won: 13, played: 22 },
+  });
+  assert.equal(sideRoundsShare(undefined, 2), null, "no rounds: not known");
+  assert.equal(sideRoundsShare(R, 0), null, "no games: no rounds, never 0%");
+  assert.deepEqual(sideRoundsShare({ attack: { played: 1, won: 0 }, defense: { played: 0, won: 0 } }, 1)?.defense, { pct: null, won: 0, played: 0 });
+});
+
+const badRounds: [string, unknown, number?][] = [
+  ["won greater than played", { attack: { played: 10, won: 11 }, defense: R.defense }],
+  ["negative played", { attack: { played: -1, won: 0 }, defense: R.defense }],
+  ["negative won", { attack: R.attack, defense: { played: 22, won: -2 } }],
+  ["fractional played", { attack: { played: 26.5, won: 14 }, defense: R.defense }],
+  ["fractional won", { attack: R.attack, defense: { played: 22, won: 12.5 } }],
+  ["text count", { attack: { played: "26", won: 14 }, defense: R.defense }],
+  ["NaN count", { attack: { played: Number.NaN, won: 14 }, defense: R.defense }],
+  ["one side missing", { attack: R.attack }],
+  ["an extra side", { ...R, overtime: { played: 2, won: 1 } }],
+  ["an extra field in a side", { attack: { ...R.attack, pct: 54 }, defense: R.defense }],
+  ["a side as a list", { attack: [26, 14], defense: R.defense }],
+  ["rounds as a list", [R.attack, R.defense]],
+  ["null rounds", null],
+  ["fewer rounds than games", { attack: { played: 1, won: 1 }, defense: { played: 0, won: 0 } }],
+  ["absurdly many rounds", { attack: { played: 400, won: 13 }, defense: R.defense }],
+  ["rounds on a map with no games", R, 0],
+];
+for (const [name, rounds, games] of badRounds) {
+  test(`rejected rounds: ${name}`, () => {
+    assert.throws(() => read(withRounds(rounds, games ?? 2, games === 0 ? null : 50)), LoadError);
+  });
+}
+
+test("rounds on a map with no games are refused on the opponent's side too, and composition is still only theirs", () => {
+  assert.throws(() => read(good({ them: { maps: { haven: { games: 0, rate: null, rounds: R } } } })), LoadError);
+  assert.throws(() => read(good({ us: { maps: { ascent: { games: 2, rate: 50, rounds: R, composition: "tie" } } } })), LoadError);
+});
+
+test("side percents round halves up: 5 of 8 is 63%, 3 of 8 is 38%", () => {
+  const s = sideRoundsShare({ attack: { played: 8, won: 5 }, defense: { played: 8, won: 3 } }, 1);
+  assert.equal(s?.attack.pct, 63);
+  assert.equal(s?.defense.pct, 38);
+  assert.equal(sideRoundsShare({ attack: { played: 3, won: 2 }, defense: { played: 3, won: 1 } }, 1)?.attack.pct, 67);
+});
+
+test("the reader compares rounds with games and rate: 13 rounds won per map won and 13 lost per map lost", () => {
+  const one = (rate: number, rounds: unknown) => read(good({ us: { maps: { ascent: { games: 1, rate, rounds } } } }));
+  // A one-game 100% map with zero rounds won across 13 rounds (tampered) is refused; the real shape of a 13-0 is read.
+  assert.throws(() => one(100, { attack: { played: 12, won: 0 }, defense: { played: 1, won: 0 } }), LoadError);
+  assert.ok(one(100, { attack: { played: 12, won: 12 }, defense: { played: 1, won: 1 } }));
+  assert.throws(() => one(0, { attack: { played: 12, won: 12 }, defense: { played: 1, won: 1 } }), LoadError);
+  assert.ok(one(100, { attack: { played: 49, won: 25 }, defense: { played: 49, won: 25 } }), "50-48: the longest finished game under the limit");
+  assert.throws(() => one(100, { attack: { played: 50, won: 26 }, defense: { played: 50, won: 25 } }), LoadError); // 100 rounds
+  // 2 of 3 maps (67%): at least 26 won and 13 lost.
+  const three = (rounds: unknown) => read(good({ us: { maps: { ascent: { games: 3, rate: 67, rounds } } } }));
+  assert.ok(three({ attack: { played: 30, won: 16 }, defense: { played: 26, won: 13 } }));
+  assert.throws(() => three({ attack: { played: 30, won: 15 }, defense: { played: 26, won: 10 } }), LoadError); // 25 won
+  assert.throws(() => three({ attack: { played: 30, won: 24 }, defense: { played: 26, won: 20 } }), LoadError); // 12 lost
+});
+
+test("the public adapter gives each team its own side rounds, and null where they are not known", () => {
+  // Two clearly different teams: us 67%/63%, them 38%/33%, as invented figures.
+  const us = { attack: { played: 12, won: 8 }, defense: { played: 8, won: 5 } };
+  const them = { attack: { played: 8, won: 3 }, defense: { played: 12, won: 4 } };
+  const record = adaptSummary(read(good({
+    us: { maps: { ascent: { games: 1, rate: 100, rounds: us }, bind: { games: 2, rate: 50 }, haven: { games: 0, rate: null } } },
+    them: { maps: { ascent: { games: 1, rate: 0, rounds: them }, bind: { games: 2, rate: 50 }, haven: { games: 0, rate: null } } },
+  })));
+  assert.deepEqual(record.us.sideRounds("ascent"), { games: 1, attack: { pct: 67, won: 8, played: 12 }, defense: { pct: 63, won: 5, played: 8 } });
+  assert.deepEqual(record.them.sideRounds("ascent"), { games: 1, attack: { pct: 38, won: 3, played: 8 }, defense: { pct: 33, won: 4, played: 12 } });
+  assert.deepEqual(record.us.sideRounds("Ascent"), record.us.sideRounds("ascent"), "map names in any case");
+  for (const side of [record.us, record.them]) {
+    assert.equal(side.sideRounds("bind"), null, "games without rounds");
+    assert.equal(side.sideRounds("haven"), null, "no games");
+    assert.equal(side.sideRounds("lotus"), null, "not in the file");
+    assert.equal(side.sideRounds("nowhere"), null, "not a map of the match");
+  }
+});
+
+test("the reader refuses rounds no finished games can have: a loss as a won map, an unfinished score, impossible sides", () => {
+  const cell = (games: number, rate: number, rounds: unknown) => good({ us: { maps: { ascent: { games, rate, rounds } } } });
+  const refused: [string, unknown][] = [
+    ["a 13-15 loss as a 100% map", cell(1, 100, { attack: { played: 14, won: 6 }, defense: { played: 14, won: 7 } })],
+    ["two won maps, 26-30 in rounds", cell(2, 100, { attack: { played: 28, won: 13 }, defense: { played: 28, won: 13 } })],
+    ["14-7 in one game", cell(1, 100, { attack: { played: 12, won: 8 }, defense: { played: 9, won: 6 } })],
+    ["13-7 all on attack", cell(1, 100, { attack: { played: 20, won: 13 }, defense: { played: 0, won: 0 } })],
+    ["two games, one defense round", cell(2, 100, { attack: { played: 35, won: 25 }, defense: { played: 1, won: 1 } })],
+  ];
+  const refuses = (raw: unknown) => {
+    try {
+      read(raw);
+      return false;
+    } catch (e) {
+      return e instanceof LoadError;
+    }
+  };
+  for (const [name, raw] of refused) assert.ok(refuses(raw), name);
+  assert.ok(read(cell(2, 100, { attack: { played: 24, won: 16 }, defense: { played: 16, won: 10 } })), "control");
+});
+
+/** Side rounds of one finished game for this team: every final score (overtime up to seven pairs), either starting side. */
+function finishedGames() {
+  const scores: [number, number][] = [];
+  for (let l = 0; l <= 11; l++) scores.push([13, l], [l, 13]);
+  for (let k = 12; k <= 18; k++) scores.push([k + 2, k], [k, k + 2]);
+  const out: { won: boolean; rounds: { attack: { played: number; won: number }; defense: { played: number; won: number } } }[] = [];
+  for (const [own, opp] of scores) {
+    const total = own + opp;
+    const [start, other] = total <= 24 ? [12, total - 12] : [total / 2, total / 2];
+    for (const startsOnAttack of [true, false]) {
+      const a = startsOnAttack ? start : other;
+      const d = startsOnAttack ? other : start;
+      const aw = Math.min(a, own);
+      out.push({ won: own > opp, rounds: { attack: { played: a, won: aw }, defense: { played: d, won: own - aw } } });
+    }
+  }
+  return out;
+}
+
+test("every cell of one or two finished games is read (all scores, both starting sides, overtime)", () => {
+  const games = finishedGames();
+  const cellOf = (list: ReturnType<typeof finishedGames>) => {
+    const n = list.length;
+    const wins = list.filter((g) => g.won).length;
+    const add = (k: "attack" | "defense", f: "played" | "won") => list.reduce((s, g) => s + g.rounds[k][f], 0);
+    const rounds = { attack: { played: add("attack", "played"), won: add("attack", "won") }, defense: { played: add("defense", "played"), won: add("defense", "won") } };
+    return good({ us: { maps: { ascent: { games: n, rate: Math.floor((200 * wins + n) / (2 * n)), rounds } } } });
+  };
+  let read1 = 0;
+  for (const g of games) { read(cellOf([g])); read1++; }
+  let read2 = 0;
+  for (const g of games) for (const h of games) { read(cellOf([g, h])); read2++; }
+  assert.equal(read1, games.length);
+  assert.equal(read2, games.length ** 2);
+});
+
+test("the reader refuses two 13-0 games with 14 attack and 12 defense rounds", () => {
+  const two = (a: number) => good({ us: { maps: { ascent: { games: 2, rate: 100, rounds: { attack: { played: a, won: a }, defense: { played: 26 - a, won: 26 - a } } } } } });
+  assert.throws(() => read(two(14)), LoadError);
+  for (const a of [2, 13, 24]) assert.ok(read(two(a)));
 });

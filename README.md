@@ -2,7 +2,9 @@
 
 A tactical scouting tool for VALORANT: it turns pro match data into opponent reports that coaches can act on. Built for the **Sky's The Limit 2026 – Cloud9 x JetBrains Hackathon** (Category 1: VALORANT).
 
-> Work in progress.
+In **Opponent Scout**, compare official map wins and attack and defense round win rates, then rehearse a Bo3, Bo5 or upper-bracket Bo5 veto. Save two plans per match in this browser. Each set shows both agent lineups, counts by role in set prep, and attack and defense calls in the brief.
+
+Try the fictional example scrims or log your own results with optional memos and video links. Track Main and Sub lineups, status and player assignments. A view-only link shares a snapshot with anyone who has it. [What gets shared and how to run the app](web/README.md#the-new-path-screens-pathhtml).
 
 ## Repository layout
 

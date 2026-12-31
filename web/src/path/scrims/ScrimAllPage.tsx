@@ -21,6 +21,7 @@ export function ScrimAllPage({
   banner,
   showAll,
   onShowAll,
+  returning,
   onStartOwn,
   onUndo,
   assets,
@@ -36,6 +37,7 @@ export function ScrimAllPage({
   banner: ScrimBanner | null;
   showAll: boolean;
   onShowAll: () => void;
+  returning?: boolean;
   onStartOwn?: () => void;
   onUndo?: (undo: UndoScrim) => void;
   assets: PrepAssets | null;
@@ -62,7 +64,8 @@ export function ScrimAllPage({
         ) : null}
       </div>
 
-      {!viewOnly && example && onStartOwn ? <ExampleNotice unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {!viewOnly && example && onStartOwn ? <ExampleNotice returning={returning} unavailableReason={unavailableReason} onStartOwn={onStartOwn} /> : null}
+      {viewOnly && banner && <p className="scrim-notice">{banner.text}</p>}
       {!viewOnly ? <BannerBar banner={banner} unreadableNotice={unreadableNotice} onUndo={onUndo} /> : null}
 
       <section className="scrim-card" aria-label="All scrims by date">

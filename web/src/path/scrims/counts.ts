@@ -1,5 +1,5 @@
 
-import { SCRIM_MAPS, type Five, type Rounds, type Scrim, type ScrimAgent, type ScrimBook, type ScrimMap } from "./model.ts";
+import { SCRIM_MAPS, validateFive, type Lineup, type Tier, type Players, type Five, type Rounds, type Scrim, type ScrimAgent, type ScrimBook, type ScrimMap } from "./model.ts";
 
 export const MAP_LEVEL_LIMITS = { minGames: 3, strong: 60, weak: 40 } as const;
 export type MapLevel = "few" | "strong" | "weak" | "even";
@@ -35,6 +35,19 @@ export function countRecord(scrims: readonly Scrim[]): RecordCount {
   }
   const games = scrims.length;
   return { games, won, lost, drawn: games - won - lost, winRate: games ? Math.round((100 * won) / games) : null };
+}
+
+export function wantedLineup(book: ScrimBook, map: ScrimMap, tier: Tier): Lineup | null {
+  const choice = book.choices?.[map];
+  if (tier === "Sub") return choice?.sub ?? null;
+  const five = book.wanted[map];
+  if (!five) return null;
+  return { five, ...(choice?.players && { players: choice.players }), ...(choice?.status && { status: choice.status }) };
+}
+
+export function playersFor(slots: readonly (ScrimAgent | null)[], wanted: Lineup | null): Players | null {
+  const checked = validateFive(slots);
+  return checked.ok && wanted && sameFive(checked.value, wanted.five) ? wanted.players ?? null : null;
 }
 
 export function mapLevel({ games, winRate }: RecordCount): MapLevel {

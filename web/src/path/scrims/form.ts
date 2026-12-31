@@ -22,6 +22,8 @@ export interface FivePickerState {
 export type FiveSource = "wanted" | "last" | "manual" | "empty";
 
 export interface ScrimFormState {
+  readonly memo?: string;
+  readonly video?: string;
   readonly date: string;
   readonly opponent: string;
   readonly map: ScrimMap | null;
@@ -37,7 +39,7 @@ export interface ScrimFormState {
 }
 
 export const FORM_FIELD_ORDER = [
-  "date", "opponent", "map", "ours", "theirs", "attack", "defense", "sides", "five",
+  "date", "opponent", "map", "ours", "theirs", "attack", "defense", "sides", "memo", "video", "five",
 ] as const;
 export type FormField = (typeof FORM_FIELD_ORDER)[number];
 
@@ -124,6 +126,8 @@ export function emptyScrimForm(now = new Date(), presetMap: ScrimMap | null = nu
 /** Populate the form from an existing scrim for editing. */
 export function scrimFormFromScrim(scrim: Scrim): ScrimFormState {
   return {
+    ...(scrim.memo !== undefined && { memo: scrim.memo }),
+    ...(scrim.video !== undefined && { video: scrim.video }),
     date: scrim.date,
     opponent: scrim.opponent,
     map: scrim.map,
@@ -272,7 +276,10 @@ export function buildScrimInput(state: ScrimFormState, now = new Date()): FormBu
   const firstField = FORM_FIELD_ORDER.find((field) => problems[field] !== undefined);
   if (firstField) return { ok: false, problems, firstField };
 
+  const video = state.video?.trim();
   const checked = validateScrimInput({
+    ...(state.memo && { memo: state.memo }),
+    ...(video && { video }),
     date,
     opponent,
     map: state.map,

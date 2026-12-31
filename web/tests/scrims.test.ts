@@ -156,15 +156,15 @@ test("give the earliest date and show the newest entries first overall and by ma
   assert.deepEqual(countAll([]), { firstDate: null, games: 0, won: 0, lost: 0, drawn: 0, winRate: null });
 });
 
-test("the 46 fictional scrims validate and match every supplied expected total", () => {
+test("the 64 fictional scrims validate and match every supplied expected total", () => {
   const book = EXAMPLE_SCRIMS;
   const rows = countMaps(book);
   const record = (row: ReturnType<typeof countRecord> | null) => row && [row.won, row.lost];
-  assert.equal(book.scrims.length, 46);
-  assert.equal(new Set(book.scrims.map((s) => s.id)).size, 46);
+  assert.equal(book.scrims.length, 64);
+  assert.equal(new Set(book.scrims.map((s) => s.id)).size, 64);
   assert.ok(book.scrims.every((s) => validateScrim(s).ok));
-  assert.deepEqual(countAll(book.scrims), { firstDate: "2026-12-01", games: 46, won: 25, lost: 21, drawn: 0, winRate: 54 });
-  assert.equal(rows.reduce((sum, row) => sum + row.games, 0), 46);
+  assert.deepEqual(countAll(book.scrims), { firstDate: "2026-12-01", games: 64, won: 33, lost: 31, drawn: 0, winRate: 52 });
+  assert.equal(rows.reduce((sum, row) => sum + row.games, 0), 64);
   for (const [map, expected] of Object.entries(expectedExampleCounts)) {
     const row = rows.find((s) => s.map === map);
     assert.ok(row);

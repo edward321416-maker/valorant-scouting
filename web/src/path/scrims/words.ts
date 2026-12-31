@@ -8,6 +8,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const EN_DASH = "\u2013";
 
 export const LOAD_RETRY_HINT = "If you closed the page while loading, load the file again.";
+export const LINEUP_STATUS = { planning: "Planning", testing: "Testing in scrims", ready: "Match ready" } as const;
 export const EXAMPLE_BANNER = "Example scrims. Start with your own.";
 export const EXAMPLE_FORM_HINT = "The example goes away when you save your first scrim.";
 export const DIFFERENT_FIVE_LABEL = "Different five";

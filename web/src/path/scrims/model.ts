@@ -14,7 +14,19 @@ export interface Rounds {
   readonly lost: number;
 }
 
+export const MEMO_LIMIT = 1000;
+
+export function cleanMemo(value: string | undefined): string | undefined {
+  return value?.replace(/\r\n?/g, "\n").replace(/\t/g, " ")
+    .replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, "") || undefined;
+}
+
+export const VIDEO_LIMIT = 2048;
+export const PLAYER_LIMIT = 40;
+
 export interface ScrimInput {
+  readonly memo?: string;
+  readonly video?: string;
   readonly date: string;
   readonly opponent: string;
   readonly map: ScrimMap;
@@ -31,11 +43,14 @@ export interface Scrim extends ScrimInput {
 }
 
 export interface ScrimBook {
+  readonly choices?: WantedChoices;
   readonly scrims: readonly Scrim[];
   readonly wanted: WantedFives;
 }
 
+export type ScrimSource = "example" | "ours";
 export interface OwnScrims extends ScrimBook {
+  readonly showing?: ScrimSource;
   readonly started: boolean;
 }
 
@@ -44,7 +59,17 @@ export interface Deletion {
   readonly deletedAt: string;
 }
 
-export interface WantedChoice {
+export type Players = Readonly<Partial<Record<ScrimAgent, string>>>;
+export type Tier = "Main" | "Sub";
+export interface Lineup {
+  readonly five: Five;
+  readonly status?: "planning" | "testing" | "ready";
+  readonly players?: Players;
+}
+
+// Main retains its original "five" field. Both tiers share a map revision.
+export interface WantedChoice extends Omit<Lineup, "five"> {
+  readonly sub?: Lineup;
   readonly five: Five | null;
   readonly changedAt: string;
 }
@@ -105,6 +130,19 @@ function readRounds(value: unknown, field: "attack" | "defense", ours: number, t
   return valid({ won: value.won, lost: value.lost });
 }
 
+export function validVideo(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > VIDEO_LIMIT ||
+      !/^https?:\/\/[^/?#\\]/i.test(value) || /[\s\\\p{Cc}]/u.test(value)) return false;
+  // URL normalizes empty credentials away, including the misleading :@ form.
+  if (/^https?:\/\/[^/?#]*@/i.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password && !!url.hostname && (url.protocol === "http:" || url.protocol === "https:");
+  } catch {
+    return false;
+  }
+}
+
 export function checkInput(value: unknown): Checked<ScrimInput, Field> {
   if (!isObj(value)) return invalid("scrim", "Enter a scrim.");
   const { date, opponent, map, ours, theirs } = value;
@@ -129,7 +167,14 @@ export function checkInput(value: unknown): Checked<ScrimInput, Field> {
   }
   const five = validateFive(value.five);
   if (!five.ok) return five;
-  return valid({ date, opponent: trimmed, map, ours, theirs, attack: attack.value, defense: defense.value, five: five.value });
+  const { memo: raw, video } = value;
+  if (raw !== undefined && (typeof raw !== "string" || raw.length > MEMO_LIMIT)) {
+    return invalid("memo", "Use up to 1000 characters.");
+  }
+  const memo = cleanMemo(raw);
+  if (video !== undefined && !validVideo(video)) return invalid("video", "Enter an HTTP or HTTPS link up to 2048 characters.");
+  return valid({ ...(memo !== undefined && { memo }), ...(video !== undefined && { video }),
+    date, opponent: trimmed, map, ours, theirs, attack: attack.value, defense: defense.value, five: five.value });
 }
 
 export function localDay(date: Date): string {

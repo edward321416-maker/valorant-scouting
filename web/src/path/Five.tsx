@@ -1,5 +1,6 @@
 // Five-agents screen and its "Why we say this" recent-games view for one map.
-import { useEffect } from "react";
+import { MapAgents } from "./MapAgents";
+import { useEffect, useSyncExternalStore } from "react";
 import { dayOf } from "../matchLink";
 import type { PrepAssets } from "../prep/assets";
 import type { Habit } from "../prep/habit";
@@ -18,6 +19,12 @@ import { Crumb, Faces, Go, Stand, Steps, Title } from "./parts";
 import { eligibleFive } from "./eligible";
 import { hrefOf } from "./route";
 import { stepAfter, type Walk } from "./walk";
+
+const desktop = window.matchMedia("(min-width: 1001px)");
+function subscribe(change: () => void) {
+  desktop.addEventListener("change", change);
+  return () => desktop.removeEventListener("change", change);
+}
 
 export function Five({
   walk,
@@ -66,13 +73,16 @@ export function Five({
     });
   }, [showWhy, view.cards.length, mapHabits.length, model, map]);
 
+  const wide = useSyncExternalStore(subscribe, () => desktop.matches);
+  const coach = match && !showWhy && wide;
   const pageTitle = showWhy
     ? `${mapLabel}: why these five · ${them} · Opponent Scout`
     : `${mapLabel}: the five · ${them} · Opponent Scout`;
 
   return (
     <Frame title={pageTitle} kind="five" entry={entryId}>
-      {match && !showWhy ? (
+      {coach ? <MapAgents key={map} match={match} map={map} assets={assets} recent={!!mapData?.recent.length} />
+      : match && !showWhy ? (
         <Composition match={match} map={map} pathFive={mapData?.recent[0]?.five} assets={assets} links={mapHabits} note={view.note} />
       ) : <div className="split">
         <div className="say">
@@ -159,12 +169,12 @@ export function Five({
           <BareMap map={map} assets={assets} />
         )}
       </div>}
-      <Steps
+      {(!coach || !!next) && <Steps
         back={["Maps", hrefOf({ ...walk.at, open: map })]}
         restoreBack
         next={next}
         faces={<Faces at={walk.at} map={map} habits={mapHabits} current={null} assets={assets} />}
-      />
+      />}
     </Frame>
   );
 }

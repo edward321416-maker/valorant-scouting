@@ -1,4 +1,4 @@
-// Receiver's view-only scrims page (#s=1.<payload>): decodes the hash and draws the three read-only screens.
+// Receiver's view-only scrims page (#s=<version>.<payload>): decodes the hash and draws the three read-only screens.
 // Never imports the scrim store or reads/writes saved scrims.
 import { useCallback, useEffect, useState } from "react";
 import { usePrepAssets } from "../../prep/assets";
@@ -82,7 +82,11 @@ export function ScrimLinkPage({ hash }: { hash: string }) {
     );
   }
 
-  const { book, made } = result.payload;
+  const { book, made, omitted } = result.payload;
+  const notice = omitted ? {
+    kind: "saved" as const,
+    text: "Memos and videos of " + omitted + " " + (omitted === 1 ? "scrim" : "scrims") + " are not in this link.",
+  } : null;
 
   if (place.view === "map") {
     return (
@@ -94,7 +98,7 @@ export function ScrimLinkPage({ hash }: { hash: string }) {
         linkTo={linkTo}
         unavailableReason={null}
         unreadableNotice={null}
-        banner={null}
+        banner={notice}
         showAll={showAll}
         onShowAll={() => setShowAll(true)}
         assets={assets}
@@ -113,7 +117,7 @@ export function ScrimLinkPage({ hash }: { hash: string }) {
         linkTo={linkTo}
         unavailableReason={null}
         unreadableNotice={null}
-        banner={null}
+        banner={notice}
         showAll={showAll}
         onShowAll={() => setShowAll(true)}
         assets={assets}
@@ -131,7 +135,7 @@ export function ScrimLinkPage({ hash }: { hash: string }) {
       linkTo={linkTo}
       unavailableReason={null}
       unreadableNotice={null}
-      banner={null}
+      banner={notice}
       assets={assets}
       entryId={entryId}
     />

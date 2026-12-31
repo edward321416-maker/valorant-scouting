@@ -1,0 +1,194 @@
+// node web/tests/browser/run-coach.mjs <public build with --base /scout/> <capture folder> [suite]
+// Resolve playwright-core from the caller, or set PLAYWRIGHT_MODULE to its absolute index.mjs.
+// CHROME_PATH and ART_CACHE are optional. Never serve a real data directory.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import vm from "node:vm";
+import { coachScene, calls } from "./coach-scene.mjs";
+import { checkPrep } from "./coach-prep.check.mjs";
+
+const [, , build, output, suite] = process.argv;
+if (!build || !output) throw Error("Supply a public build folder and a capture folder");
+fs.mkdirSync(output, { recursive: true });
+const { PLAYWRIGHT_MODULE, CHROME_PATH, ART_CACHE } = process.env;
+const { chromium } = await import(PLAYWRIGHT_MODULE ? pathToFileURL(resolve(PLAYWRIGHT_MODULE)) : "playwright-core");
+const browser = await chromium.launch({ executablePath: CHROME_PATH, args: ["--disable-background-networking", "--disable-sync"] });
+const origin = "https://prep.test";
+const url = origin + "/scout/?match=900001";
+const problems = [], hosts = new Set();
+
+async function context({ blocked = false, missing = false, roundProbe = false, team } = {}) {
+  const { entry, prep, summary } = coachScene();
+  if (team) entry.them.name = prep.teams.them.name = team;
+  if (missing) {
+    delete summary.them.maps.bind.rounds;
+    summary.them.maps.bind.composition = "tie";
+  }
+  if (roundProbe) for (const map of ["bind", "lotus", "corrode"]) {
+    Object.assign(summary.them.maps[map], { games: 2, rate: 50, rounds: {
+      attack: { won: 8, played: 20 }, defense: { won: 14, played: 24 },
+    } });
+    Object.assign(summary.us.maps[map], { games: 3, rate: 67, rounds: {
+      attack: { won: 24, played: 34 }, defense: { won: 13, played: 33 },
+    } });
+  }
+  const c = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: "block" });
+  c.setDefaultTimeout(8000);
+  c.on("page", p => p.on("pageerror", e => problems.push(e.message)));
+  if (blocked) await c.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw Error("blocked"); } });
+  });
+  await c.route("**/*", async route => {
+    const u = new URL(route.request().url());
+    hosts.add(u.hostname);
+    if (u.protocol === "https:" && ["valorant-api.com", "media.valorant-api.com"].includes(u.hostname)) {
+      if (!ART_CACHE) return route.continue();
+      const file = join(ART_CACHE, encodeURIComponent(u.href));
+      if (!fs.existsSync(file)) {
+        problems.push("Missing art " + u.pathname);
+        return route.abort();
+      }
+      return route.fulfill({ body: fs.readFileSync(file), contentType: u.pathname.endsWith(".png") ? "image/png" : "application/json",
+        headers: { "access-control-allow-origin": "*" } });
+    }
+    if (u.origin !== origin || !u.pathname.startsWith("/scout/")) {
+      problems.push(u.origin);
+      return route.abort();
+    }
+    const file = u.pathname.slice(7) || "index.html";
+    if (file === "prep-data/matches.json") return route.fulfill({ json: [entry] });
+    if (file.endsWith("/match_prep.json")) return route.fulfill({ json: prep });
+    if (file.endsWith("/match_record_summary.json")) return route.fulfill({ json: summary });
+    if (!/^(?:index\.html|path\.html|assets\/[\w.-]+)$/.test(file)) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ path: join(build, file) });
+  });
+  return c;
+}
+
+async function switchLook(page, desired) {
+  const toggle = page.getByRole("button", { name: "Black mode" });
+  await toggle.waitFor();
+  const check = async () => {
+    const state = await toggle.evaluate(b => ({
+      look: document.documentElement.dataset.look, selected: b.getAttribute("aria-pressed"),
+      lit: [...b.querySelectorAll("svg")].filter(s => getComputedStyle(s).fill !== "none" && getComputedStyle(s).opacity === "1")
+        .map(s => s.classList.contains("look__moon") ? "black" : "white"),
+    }));
+    assert.deepEqual(state.lit, [state.look]);
+    assert.equal(state.selected, String(state.look === "black"));
+    return state.look;
+  };
+  const initial = await check();
+  await toggle.click();
+  assert.notEqual(await check(), initial);
+  if (desired === initial) await toggle.click();
+  assert.equal(await check(), desired);
+}
+
+async function capture(p, name, look) {
+  await switchLook(p, look);
+  await p.waitForFunction(() => !document.querySelector(".cc-art svg, .scrim-face > span")
+    && [...document.images].every(i => i.naturalWidth > 0));
+  await p.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode())); });
+  for (const [width, height] of [[1366, 768], [1440, 900]]) {
+    await p.setViewportSize({ width, height });
+    await p.mouse.move(2, 2);
+    const stats = await p.evaluate(async () => {
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const errors = new Set(), ratios = { text: 99, border: 99 };
+      function lum(c) {
+        const [r, g, b] = c.match(/[\d.]+/g).map(x => Number(x) / 255)
+          .map(a => a <= .04045 ? a / 12.92 : ((a + .055) / 1.055) ** 2.4);
+        return r * .2126 + g * .7152 + b * .0722;
+      }
+      function background(el) {
+        const color = getComputedStyle(el).backgroundColor;
+        return el.parentElement && color.endsWith(", 0)") ? background(el.parentElement) : color;
+      }
+      function check(type, color, bg, el) {
+        const a = lum(color), b = lum(bg);
+        const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        ratios[type] = Math.min(ratios[type], ratio);
+        if (ratio < (type === "text" ? 4.5 : 3)) errors.add(type + " " + el.className + " " + color + " / " + bg);
+      }
+      for (const el of document.querySelectorAll("body *")) {
+        if (!el.offsetWidth || el.classList.contains("sr")) continue;
+        const style = getComputedStyle(el), bounds = el.getBoundingClientRect();
+        // Full character art is deliberately zoomed to show the upper body.
+        // Measure the portrait frame and ensure its image covers it in both axes.
+        if (el.matches(".scrim-slot__pic img")) {
+          const frame = el.parentElement.getBoundingClientRect();
+          if (bounds.left > frame.left || bounds.top > frame.top || bounds.right < frame.right || bounds.bottom < frame.bottom) {
+            errors.add("portrait does not cover its frame");
+          }
+          continue;
+        }
+        const portrait = el.matches(".scrim-slot__pic");
+        // Text may extend outside a tight line box without being clipped.
+        if (!portrait && style.overflowX !== "visible" && el.clientWidth && el.scrollWidth > el.clientWidth + 2 ||
+            bounds.right > innerWidth + 1 || bounds.left < 0 ||
+            !portrait && style.overflowY !== "visible" && el.clientHeight && el.scrollHeight > el.clientHeight + 2 && !el.matches("input,select")) {
+          errors.add("clip " + el.tagName + "." + el.className + " " + el.scrollWidth + "/" + el.clientWidth +
+            " " + el.scrollHeight + "/" + el.clientHeight);
+        }
+        const bg = background(el), outside = background(el.parentElement);
+        if (el.matches(".win-track > span,.cc-turns li[aria-current],.cc-action:not(:disabled),.cc-example")) {
+          check("border", bg, outside, el);
+        }
+        if ([...el.childNodes].some(t => t.nodeType === 3 && t.textContent.trim()) || el.matches("input,select,textarea")) {
+          check("text", style.color, bg, el);
+        }
+        for (const side of ["Top", "Bottom", "Left", "Right"]) {
+          const color = style["border" + side + "Color"];
+          if (!parseFloat(style["border" + side + "Width"]) || color.endsWith(", 0)")) continue;
+          // A solid inset keyline touches the border instead of the card fill.
+          const inset = style.boxShadow.includes("inset") && style.boxShadow.match(/^rgb\([^)]+\) 0px 0px 0px [1-9]/);
+          const inside = inset ? style.boxShadow.split(")")[0] + ")" : bg;
+          for (const adjacent of new Set([inside, outside])) if (color !== adjacent) check("border", color, adjacent, el);
+        }
+      }
+      const images = [...document.images];
+      return {
+        width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight,
+        ratios, errors: [...errors], images: images.length, bad: images.filter(i => !i.src.includes("media.valorant-api.com")).length,
+      };
+    });
+    console.log(name, look, JSON.stringify(stats));
+    assert.equal(stats.bad, 0);
+    assert.equal(stats.width, width);
+    assert.equal(stats.height, height);
+    if (stats.errors.length) problems.push({ name, look, width, errors: stats.errors });
+    if (width === 1366 && !name.startsWith("probe")) {
+      await p.screenshot({ path: join(output, name + (look === "black" ? "-black" : "") + ".png"), animations: "disabled" });
+    }
+  }
+  await p.setViewportSize({ width: 1366, height: 768 });
+}
+
+async function scrimCheck(name) {
+  const c = await context();
+  try {
+    globalThis.PATH_BASE = origin + "/scout";
+    globalThis.PATH_CAPTURE = async (page, scene) => {
+      if (!/^(1[0-3]-|reader-map)/.test(scene)) return;
+      await capture(page, scene, "white");
+      await capture(page, scene, "black");
+      await switchLook(page, "white");
+    };
+    const file = new URL(name + ".check.js", import.meta.url);
+    const run = vm.runInThisContext(fs.readFileSync(file, "utf8"), { filename: file.pathname });
+    assert.equal(await run(await c.newPage()), "passed");
+    console.log(name, "passed");
+  } finally { await c.close(); }
+}
+
+try {
+  if (!suite || ["joint", "toolbar", "white", "black", "history", "edge"].includes(suite)) {
+    await checkPrep({ context, url, capture, calls, mode: suite });
+  }
+  for (const name of ["scrim-extras", "scrim-share"]) if (!suite || suite === name) await scrimCheck(name);
+  console.log("hosts", [...hosts]);
+  assert.deepEqual(problems, []);
+} finally { await browser.close(); }
