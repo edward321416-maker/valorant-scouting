@@ -27,6 +27,7 @@ export interface Place {
   scrims?: ScrimPlace;
   /** View only. Draft values never go in a URL. */
   coach?: "veto" | "prep" | "brief";
+  slot?: string;
 }
 
 /** What exists for a match or a team, so that a wrong address can be corrected. */
@@ -99,6 +100,8 @@ export function readPlace(search: string): Place {
   // Keep the selection as a return address on the reasons screen.
   const coach = q.get("coach");
   if (match && !map && !show && (coach === "veto" || coach === "prep" || coach === "brief")) {
+    const slot = q.get("slot");
+    if (coach === "prep" && slot && /^(our|their)-[1-5]$/.test(slot)) return { ...NONE, match, coach, slot };
     return { ...NONE, match, coach, open: coach === "veto" ? open : null };
   }
   return { ...NONE, match, team, map, open, habit, show, clip };
@@ -116,6 +119,7 @@ export function hrefOf(p: Partial<Place>): string {
   const clip = (show === "clip" || show === "tell") && p.clip ? p.clip : null;
   let out = p.match ? `?match=${p.match}` : `?team=${p.team}`;
   if (p.match && !map && !show && p.coach) out += `&coach=${p.coach}`;
+  if (p.coach === "prep" && p.slot) out += `&slot=${p.slot}`;
   if (p.match && !map && p.open) out += `&open=${p.open.toLowerCase()}`;
   if (map) out += `&map=${map}`;
   if (habit) out += `&habit=${habit}`;
@@ -148,7 +152,7 @@ export function settle(p: Place, match: MatchFacts | null): Place {
   if (!p.map) {
     const why = p.show === "why" && !p.habit && (match.numbers ?? match.maps.length > 0);
     // An unknown map in open= is dropped: the veto screen without a panel, as with a good record (5.10).
-    return at({ ...(p.coach && p.match && !why ? { coach: p.coach } : {}), show: why ? "why" : null, open: p.open && match.maps.includes(p.open) ? p.open : null });
+    return at({ ...(p.coach === "prep" && p.slot ? { slot: p.slot } : {}), ...(p.coach && p.match && !why ? { coach: p.coach } : {}), show: why ? "why" : null, open: p.open && match.maps.includes(p.open) ? p.open : null });
   }
   const { map, habit } = p;
   if (!match.maps.includes(map)) return at({});

@@ -442,6 +442,7 @@ function MatchReady({
   return (
     <Veto
       coach={settled.coach}
+      slot={settled.slot}
       entry={entry}
       prep={data.prep}
       open={settled.open}

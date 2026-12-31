@@ -1,7 +1,7 @@
-import { scrimsForDisplay } from "./scrims/example.ts";
-import { countRecord, sameFive, wantedLineup } from "./scrims/counts.ts";
+import { exampleFive, scrimsForDisplay } from "./scrims/example.ts";
+import { countRecord, listScrims, sameFive, wantedLineup } from "./scrims/counts.ts";
 import { isScrimMap, validateFive, type OwnScrims, type Tier, type ScrimBook } from "./scrims/model.ts";
-import { editNotes, type Plan, type Slots } from "./coachPlan.ts";
+import { editNotes, emptyFive, type Book, type Plan, type Slots } from "./coachPlan.ts";
 
 // Only the explicitly selected book. No writer or fallback to official results.
 export function practiceOn(book: ScrimBook, map: string, slots: Slots) {
@@ -24,4 +24,30 @@ export function practiceLineup(own: OwnScrims, map: string, tier: Tier) {
 export function applyPractice(plan: Plan, pool: readonly string[], choice: NonNullable<ReturnType<typeof practiceLineup>>) {
   const { tier, map, five, example } = choice;
   return editNotes(plan, pool, map, { tier, [tier]: [...five] }, example ? "example" : "ours");
+}
+
+/** Determine available actions without exposing practice results. */
+export function practiceOptions(own: OwnScrims, map: string, tier: Tier) {
+  if (!isScrimMap(map)) return null;
+  const wanted = wantedLineup(own, map, tier);
+  const latest = listScrims(own.scrims, map)[0];
+  if (wanted || latest) return { example: false, five: wanted?.five ?? latest.five };
+  if (own.scrims.length || Object.values(own.wanted).some(Boolean) ||
+      Object.values(own.choices ?? {}).some(c => c?.sub)) return null;
+  const sample = exampleFive(map, tier);
+  return sample && { example: true, five: sample };
+}
+
+/** Keep calls, opponent choices and unmarked fives, including notes hidden by Undo. */
+export function removeExamples(book: Book): Book {
+  function clean(plan: Plan): Plan {
+    const notes = { ...plan.notes };
+    for (const [key, note] of Object.entries(notes)) {
+      if (!note.example) continue;
+      const { example, ...rest } = note;
+      notes[key] = { ...rest, Main: example.Main ? emptyFive() : rest.Main, Sub: example.Sub ? emptyFive() : rest.Sub };
+    }
+    return { ...plan, notes };
+  }
+  return { active: book.active, A: clean(book.A), B: clean(book.B) };
 }

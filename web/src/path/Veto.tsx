@@ -45,7 +45,7 @@ function Meetings({ record, map, team }: { record: ScreenRecord; map: string; te
   );
 }
 
-export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, entryId, coach }: {
+export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, entryId, coach, slot }: {
   entry: MatchEntry;
   prep: MatchPrep;
   open: string | null;
@@ -55,6 +55,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
   assets: PrepAssets | null;
   entryId: string;
   coach?: Place["coach"];
+  slot?: string;
 }) {
   const them = shortTeam(entry.them.name);
   const us = shortTeam(entry.us.name);
@@ -89,7 +90,8 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
     select(null);
     focusTurn.current = true;
     save(next);
-    if (panel || (!inVeto && !simulate(next[next.active], pool).done)) navigate(link("veto"));
+    if (slot && simulate(next[next.active], pool).done) navigate(link("prep"));
+    else if (panel || (!inVeto && !simulate(next[next.active], pool).done)) navigate(link("veto"));
   };
   const move = (value: Move) => {
     if (!inVeto || panel) return;
@@ -190,7 +192,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
             {turn.action} {selected ? mapName(selected) : "a map"} →</button>}
       </div>}
       {step === "prep" && <CoachPrep key={book.active + revision} plan={plan} view={view} record={record} pending={pending} assets={assets}
-        opponent={them} change={change} brief={link("brief")} />}
+        opponent={them} change={change} brief={link("brief")} series={entry.series} slot={slot} book={book} save={save} />}
       {step === "brief" && <CoachBrief plan={plan} view={view} record={record} pending={pending} assets={assets}
         opponent={them} label={label} back={link("prep")} />}
       {(scouting || inVeto) && <Cards prep={prep} record={record} pending={pending} assets={assets} selected={inVeto ? selected : null}

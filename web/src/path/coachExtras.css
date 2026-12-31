@@ -41,3 +41,37 @@
     & .vline { margin: .45em 0 0 }
   }
 }
+
+@media (min-width: 1001px) {
+  .cc {
+    & .cc-pair section, & .cc-calls { padding: 14px 17px }
+    & .cc-calls { margin-top: 11px }
+    & .cc-agents { margin: 11px 0 }
+    & .cc-agents > div { display: grid; gap: 5px; text-align: center; overflow-wrap: anywhere }
+    & .cc-agents :is(button, .cc-static) { display: grid; justify-items: center; width: 100%; padding: 9px 0; gap: 4px }
+    & .cc-static { border: 1px solid var(--cc-border); border-radius: 6px; font-weight: 600 }
+    & .cc-agents :is(img, span) { height: 54px; width: 54px }
+    & .counts { display: flex; align-items: center; gap: 1.3em; color: var(--soft) }
+    & .counts b { color: var(--ink); font-size: 1.15em }
+    & .cc-status { min-height: 1.5em }
+    & .cc-status strong { padding: 2px 9px; border-radius: 4px; color: white; background: var(--plan); margin-right: 7px }
+    & .footnote { margin-top: 10px; border-top: 1px solid var(--cc-border); padding-top: 9px }
+    & .cc-blank { display: grid; justify-items: center; align-content: center; gap: 10px; min-height: 246px }
+    & .cc-quiet, & .cc-pair a, & .cc-links a.link, & .cc-heading a.link { border: none; text-decoration: underline; text-underline-offset: 3px; color: var(--cc-green); font-weight: 600 }
+    & .cc-pair > section { display: flex; flex-direction: column }
+    & .cc-pair > section:first-child .footnote { margin-top: auto; min-height: 50px; padding-top: 20px }
+    & .selection { background: var(--card); padding: 14px 20px; border: 1px solid var(--cc-border); border-radius: 9px }
+    & .selection .mini [data-new="true"] { color: var(--cc-green) }
+    & .mini, & .mini span, & .selection { display: flex; align-items: center; justify-content: space-between; gap: 6px }
+    & .mini img, & .picker img { height: 36px; width: 36px; border-radius: 50%; background: var(--light) }
+    & .selection .mini span { margin-right: 13px; font-weight: 600 }
+    & .picktitle button:first-of-type { margin-left: auto }
+    & .picktitle button:last-child { margin-left: 0 }
+    & .picker section { display: grid; grid-template-columns: 130px 1fr; align-items: center; border-bottom: 1px solid var(--cc-border); padding: 12px 0 }
+    & .picker section > div { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px }
+    & .picker h2 { font-size: 18px }
+    & .picker button { display: grid; justify-items: center; gap: 3px; padding: 6px 0; font-size: 14px }
+    & .picker img { width: 42px; height: 42px }
+    & .picker button[aria-pressed="true"] { background: var(--cc-green); color: var(--page) }
+  }
+}
