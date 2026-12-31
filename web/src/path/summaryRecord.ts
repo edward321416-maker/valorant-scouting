@@ -1,6 +1,6 @@
 // The screen record of a read public summary: map rates, the opponent's five and side rounds per map. Pure (no fetch, no
 // React), used by publicRecordAdapter.ts. Never touches detail loaders, scores, dates or rosters.
-import type { RateShare, RateWord, ScreenRecord, ScreenSide } from "./screenRecord.ts";
+import type { OpponentAgents, RateShare, RateWord, ScreenRecord, ScreenSide } from "./screenRecord.ts";
 import { sideRoundsShare } from "./sideRounds.ts";
 import { summaryOn, type RecordSummary } from "./summary.ts";
 
@@ -48,9 +48,21 @@ function summarySide(side: RecordSummary["us"]): ScreenSide {
   };
 }
 
+/** Agents of the opponent on one map, most games first, then by name; null when the whole summary carries no agent counts. */
+export function agentsOf(them: RecordSummary["them"], map: string): OpponentAgents | null {
+  if (!Object.values(them.maps).some((c) => c.agents)) return null;
+  const cell = summaryOn(them, map);
+  if (cell.known && cell.games === 0) return { state: "none" };
+  if (!cell.known || !cell.agents) return { state: "unavailable" };
+  const agents = Object.entries(cell.agents).map(([agent, games]) => ({ agent, games }))
+    .sort((a, b) => b.games - a.games || (a.agent < b.agent ? -1 : a.agent > b.agent ? 1 : 0));
+  return { state: "list", games: cell.games, agents };
+}
+
 export function adaptSummary(summary: RecordSummary): ScreenRecord {
   return {
     mode: "summary",
+    opponentAgents: (map) => agentsOf(summary.them, map),
     opponentFive: (map) => {
       const cell = summaryOn(summary.them, map);
       return cell.known && !cell.games ? "empty" : cell.composition ?? null;

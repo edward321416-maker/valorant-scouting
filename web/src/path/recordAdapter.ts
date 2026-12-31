@@ -35,6 +35,7 @@ function adaptDetail(record: MatchRecord): ScreenRecord {
         (record.them.lineup && !leftOutOn(record.them, map)) ? "empty" : null;
       return frequentFive(games.map((g) => canonical(g.five.map((p) => p.agent))));
     },
+    opponentAgents: () => null,
     us: detailSide(record.us),
     them: detailSide(record.them),
     word: (map) => wordOf(record.us, record.them, map),

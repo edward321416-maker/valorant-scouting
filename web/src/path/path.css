@@ -1390,3 +1390,22 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
     & > .cc-art { height: 9vh }
   }
 }
+
+/* Veto: the opponent's agents on the selected map. One fixed-height line; the box is always there while a ban or pick is chosen. */
+.cc-vagents { display: flex; align-items: center; gap: 1em; box-sizing: border-box; height: 2.9em; margin-top: .5em; padding: 0 .9em; border: 1px solid var(--cc-border); border-radius: .5em; overflow: hidden; white-space: nowrap; }
+.cc-vagents > p:not(.sr) { margin: 0; color: var(--soft); }
+.cc-vagents__who { display: grid; flex: none; line-height: 1.25; }
+.cc-vagents__who > b { color: var(--cc-rival); }
+.cc-vagents__who > span { color: var(--soft); font-size: .88em; }
+.cc-vagents__list { display: flex; flex: 1 1 0; min-width: 0; justify-content: flex-end; gap: .5em 1em; margin: 0; padding: 0; list-style: none; }
+.cc-vagents__list > li { display: flex; flex: 0 1 auto; align-items: center; gap: .4em; min-width: 0; }
+.cc-vagents__list img, .cc-vagents__list li > span[aria-hidden] { flex: none; width: 2.1em; height: 2.1em; border-radius: 50%; background: var(--them-tint); display: grid; place-items: center; font-size: .8em; font-weight: 700; color: var(--ink); object-fit: cover; }
+.cc-vagents__list li > span:not([aria-hidden]) { display: grid; line-height: 1.2; }
+.cc-vagents__list li > span:not([aria-hidden]) > span { color: var(--soft); font-size: .88em; }
+.cc-vagents__list li > span:not([aria-hidden]) > b { font-size: .95em; }
+@media (max-width: 1000px) { .cc-vagents { height: auto; flex-wrap: wrap; white-space: normal; padding-block: .5em; } .cc-vagents__list { flex-wrap: wrap; justify-content: flex-start; } }
+/* Agents page, no single most used five: the agents used, in the tiles of a five. */
+.cc-agents--counts { padding: 0; list-style: none; }
+.cc-agents--counts > li { display: grid; gap: 5px; text-align: center; }
+.cc-agents--counts .cc-static { display: grid; place-items: center; gap: .45em; padding: .75em .2em; border: 1px solid var(--cc-border); border-radius: 6px; font-weight: 600; }
+.cc-agents--counts strong { font-weight: 600; font-variant-numeric: tabular-nums; }

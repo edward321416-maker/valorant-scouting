@@ -17,6 +17,8 @@ import { adviceOf, titleOf } from "./veto.ts";
 import { RecordPanel, SideChoice } from "./CoachStats";
 import { momentOf } from "./eligible";
 import { useCoachDraft } from "./useCoachDraft";
+import { VetoAgents } from "./VetoAgents";
+import { agentsRow } from "./agentsRow";
 
 
 const formats = { bo3: "Bo3", bo5: "Bo5", "upper-bo5": "Upper-bracket Bo5" };
@@ -187,6 +189,8 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
         opponent={them} us={us} change={change} label={label} back={link("prep")} />}
       {(scouting || inVeto) && <Cards prep={prep} record={record} pending={pending} assets={assets} selected={inVeto ? selected : null}
         view={inVeto ? view : null} open={panel} select={select} href={(m) => link(inVeto ? "veto" : undefined, m)} />}
+      {inVeto && !view.done && !panel && !side && record && record.opponentAgents(selected ?? pool[0]) !== null &&
+        <VetoAgents row={agentsRow(them, selected, selected ? record.opponentAgents(selected) : null)} opponent={them} assets={assets} />}
       {panel && <section className="vpanel" key={panel} id="vpanel" data-scroll="" aria-label={them + " on " + mapName(panel)}>
         <RecordPanel record={record} map={panel} names={team} next={hrefOf({ match: entry.series, map: panel })} />
         {record ? <Meetings record={record} map={panel} team={them} /> : retryAs("panel")}

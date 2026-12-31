@@ -8,24 +8,26 @@ import { pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { coachScene, calls } from "./coach-scene.mjs";
 import { checkPrep } from "./coach-prep.check.mjs";
+import { checkAgentsPage, checkOlderSummary, checkVetoAgents } from "./veto-agents.check.mjs";
 
 const [, , build, output, suite] = process.argv;
 if (!build || !output) throw Error("Supply a public build folder and a capture folder");
 fs.mkdirSync(output, { recursive: true });
 const { PLAYWRIGHT_MODULE, CHROME_PATH, ART_CACHE } = process.env;
 const { chromium } = await import(PLAYWRIGHT_MODULE ? pathToFileURL(resolve(PLAYWRIGHT_MODULE)) : "playwright-core");
-const browser = await chromium.launch({ executablePath: CHROME_PATH, args: ["--disable-background-networking", "--disable-sync"] });
+const browser = await chromium.launch({ executablePath: CHROME_PATH, args: ["--disable-gpu", "--disable-background-networking", "--disable-sync"] });
 const origin = "https://prep.test";
 const url = origin + "/scout/?match=900001";
 const problems = [], hosts = new Set();
 
-async function context({ blocked = false, missing = false, roundProbe = false, team } = {}) {
+async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, team } = {}) {
   const { entry, prep, summary } = coachScene();
   if (team) entry.them.name = prep.teams.them.name = team;
   if (missing) {
     delete summary.them.maps.bind.rounds;
     summary.them.maps.bind.composition = "tie";
   }
+  if (noAgents) for (const cell of Object.values(summary.them.maps)) delete cell.agents;
   if (roundProbe) for (const map of ["bind", "lotus", "corrode"]) {
     Object.assign(summary.them.maps[map], { games: 2, rate: 50, rounds: {
       attack: { won: 8, played: 20 }, defense: { won: 14, played: 24 },
@@ -187,6 +189,13 @@ async function scrimCheck(name) {
 try {
   if (!suite || ["joint", "toolbar", "white", "black", "history", "edge"].includes(suite)) {
     await checkPrep({ context, url, capture, calls, mode: suite });
+  }
+  if (!suite || suite === "agents") {
+    for (const look of ["white", "black"]) {
+      await checkVetoAgents({ context, url, capture }, look);
+      await checkAgentsPage({ context, url, capture }, look);
+    }
+    await checkOlderSummary({ context, url });
   }
   for (const name of ["scrim-extras", "scrim-share"]) if (!suite || suite === name) await scrimCheck(name);
   console.log("hosts", [...hosts]);

@@ -3,7 +3,7 @@ import type { PrepAssets } from "../prep/assets";
 import { leaveFor, navigate } from "../prep/nav";
 import { blankNotes, emptyFive, noteKey, editNotes, type Notes, type Plan, type Book, type Slots, type Simulation } from "./coachPlan";
 import { removeExamples } from "./coachPractice";
-import { AgentPicker, FacesRow, Portrait } from "./CoachAgents";
+import { AgentCounts, AgentPicker, FacesRow, Portrait } from "./CoachAgents";
 import { roleOrder } from "./coachPicker";
 import { PracticeCard } from "./PracticeCard";
 import { Go, Title } from "./parts";
@@ -29,12 +29,15 @@ function lineup(record: ScreenRecord | null, map: string, note: Notes, pending: 
   return { auto, slots, label };
 }
 
-export function OpponentCard({ opponent, assets, map, record, pending, notes = blankNotes(), open, restore }: {
+export function OpponentCard({ opponent, assets, map, record, pending, notes = blankNotes(), open, restore, counts }: {
   opponent: string; assets: PrepAssets | null; map: string; record: ScreenRecord | null; pending: boolean;
   notes?: Notes; open?: (index: number) => void; restore?: () => void;
+  /** Only the agents page asks for it: with a tie, list the agents used instead of leaving the space empty. A tie never fills a five. */
+  counts?: boolean;
 }) {
   const { auto, slots, label } = lineup(record, map, notes, pending);
   const rate = record?.them.rate(map);
+  const used = counts && !auto && !notes.opponent && record?.opponentFive(map) === "tie" ? record.opponentAgents(map) : null;
   return <section>
     <div className="cc-row">
       <h2>{opponent} · {auto || notes.opponent ? label : "Agents"}</h2>
@@ -44,6 +47,7 @@ export function OpponentCard({ opponent, assets, map, record, pending, notes = b
       record?.them.missing(map) ?? (pending ? "Loading…" : "Unavailable")}</p>
     {!auto && !notes.opponent && <p>{label}{open && !pending ? ". Choose agents manually." : ""}</p>}
     {(open || auto) && <FacesRow team="their" slots={slots} assets={assets} open={open} />}
+    {used?.state === "list" && <AgentCounts games={used.games} agents={used.agents} assets={assets} />}
     <p className="footnote">{open ? "Changing agents keeps the official map record." : "From official games on " + mapName(map) + "."}</p>
   </section>;
 }
