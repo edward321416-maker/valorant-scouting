@@ -429,3 +429,15 @@ test("nextVersionConflict keeps the headline on the same version and switches to
   const fAfterNone = nextVersionConflict(fFromNone, other, sameWantedFive);
   assert.deepEqual(fAfterNone, { stored: other, again: true });
 });
+
+test("optional scrim fields focus their own error and clear after Save and add another", () => {
+  const form = scrimFormFromScrim(makeScrim("edit", { memo: "a\nb", video: "https://example.org/" }));
+  for (const patch of [{ video: "/relative" }, { memo: "x".repeat(1001) }]) {
+    const result = buildScrimInput({ ...form, ...patch }, now);
+    assert.ok(!result.ok);
+    assert.equal(result.firstField, Object.keys(patch)[0]);
+  }
+  const next = resetFormForAnother(form);
+  assert.equal(next.memo, undefined);
+  assert.equal(next.video, undefined);
+});
