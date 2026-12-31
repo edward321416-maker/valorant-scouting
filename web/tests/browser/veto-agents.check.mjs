@@ -195,6 +195,96 @@ export async function checkCrowded({ context, url }) {
   } finally { await c.close(); }
 }
 
+// More agents than the smallest sizes fit on one line: nothing is cut off. The list wraps and the box grows (8 px, 34 px); when the window
+// is wide again the approved sizes and one line come back. Geometry: every tile lies inside the box, every name is read to its last letter.
+async function wrapGeometry(p) {
+  return p.evaluate(() => {
+    const section = document.querySelector(".cc-vagents"), list = section.querySelector(".cc-vagents__list");
+    const box = section.getBoundingClientRect(), lis = [...list.querySelectorAll(":scope > li")];
+    const inside = r => r.left >= box.left - .5 && r.right <= box.right + .5 && r.top >= box.top - .5 && r.bottom <= box.bottom + .5;
+    const pic = list.querySelector("img, li > span[aria-hidden]").getBoundingClientRect().width;
+    const texts = [...list.querySelectorAll("li > span b, li > span > span")];
+    return { wrap: section.dataset.wrap === "true", lines: new Set(lis.map(li => Math.round(li.getBoundingClientRect().top))).size, count: lis.length,
+      outside: lis.filter(li => !inside(li.getBoundingClientRect())).length, cut: texts.filter(t => t.scrollWidth > t.clientWidth).length,
+      textOutside: texts.filter(t => !inside(t.getBoundingClientRect())).length, scrollbar: section.scrollHeight - section.clientHeight, scrollW: section.scrollWidth - section.clientWidth,
+      em: parseFloat(getComputedStyle(section).fontSize), gap: parseFloat(getComputedStyle(list).columnGap), pic, overflow: getComputedStyle(list).overflow, height: box.height, page: document.documentElement.scrollHeight,
+      sidewards: document.documentElement.scrollWidth - innerWidth, lastRight: lis.length ? lis[lis.length - 1].getBoundingClientRect().right : 0, boxRight: box.right };
+  });
+}
+function assertShown(m, count) {
+  assert.equal(m.count, count);
+  assert.deepEqual({ outside: m.outside, cut: m.cut, textOutside: m.textOutside, scrollbar: m.scrollbar <= 0, scrollW: m.scrollW <= 0, sidewards: m.sidewards <= 0 },
+    { outside: 0, cut: 0, textOutside: 0, scrollbar: true, scrollW: true, sidewards: true }, JSON.stringify(m));
+  assert.ok(m.lastRight <= m.boxRight, "the last agent is inside the box");
+}
+
+export async function checkWrapped({ context, url }) {
+  // Ten of the longest names at 1200x768: too wide even at the smallest sizes.
+  let c = await context({ stress: true, team: "Leviatán Esports" });
+  let p = await c.newPage();
+  try {
+    await p.setViewportSize({ width: 1366, height: 768 });
+    await p.goto(url + "&coach=veto");
+    await p.getByLabel("Format", { exact: true }).waitFor();
+    await button(p, "Select Lotus").click();
+    await p.locator(".cc-vagents").waitFor();
+    const one = await wrapGeometry(p);
+    assert.equal(one.wrap, false);
+    assert.equal(one.lines, 1);
+    assertShown(one, 10);
+    await p.setViewportSize({ width: 1200, height: 768 });
+    await p.waitForTimeout(400); // the fit runs after the resize
+    const narrow = await wrapGeometry(p);
+    console.log("wrapped-ten", JSON.stringify(narrow));
+    assertShown(narrow, 10);
+    assert.ok(narrow.lines >= 2, "the list wraps");
+    assert.ok(Math.abs(narrow.gap - 8 * narrow.em / 15) < .2 && Math.abs(narrow.pic - 34 * narrow.em / 15) < .2, "8 px and the full portrait (at 15 px text): " + narrow.gap + " " + narrow.pic + " " + narrow.em);
+    assert.notEqual(narrow.overflow, "hidden");
+    assertShown(narrow, 10);
+    // And wide again: the same as a fresh load.
+    await p.setViewportSize({ width: 1366, height: 768 });
+    await p.waitForFunction(() => document.querySelector(".cc-vagents").dataset.wrap !== "true");
+    const back = await wrapGeometry(p);
+    assert.deepEqual({ wrap: back.wrap, lines: back.lines, gap: back.gap, pic: back.pic, height: back.height, page: back.page },
+      { wrap: one.wrap, lines: one.lines, gap: one.gap, pic: one.pic, height: one.height, page: one.page });
+    assertShown(back, 10);
+  } finally { await c.close(); }
+  // Fifteen agents (three different fives) in six games at 1366x768.
+  c = await context({ fifteen: true });
+  p = await c.newPage();
+  try {
+    await p.setViewportSize({ width: 1366, height: 768 });
+    await p.goto(url + "&coach=veto");
+    await p.getByLabel("Format", { exact: true }).waitFor();
+    await button(p, "Select Lotus").click();
+    await p.locator(".cc-vagents").waitFor();
+    await p.waitForTimeout(400); // the fit runs after the resize
+    const fifteen = await wrapGeometry(p);
+    console.log("wrapped-fifteen", JSON.stringify(fifteen));
+    assertShown(fifteen, 15);
+    assert.ok(fifteen.lines >= 2);
+    assertShown(fifteen, 15);
+    await p.setViewportSize({ width: 900, height: 768 }); // narrow window: the old wrapping
+    await p.waitForTimeout(150);
+    assertShown(await wrapGeometry(p), 15);
+    await p.setViewportSize({ width: 2000, height: 1000 }); // wide: one line at the approved gap
+    await p.waitForFunction(() => document.querySelector(".cc-vagents").dataset.wrap !== "true");
+    const wide = await wrapGeometry(p);
+    assert.equal(wide.lines, 1);
+    assert.ok(wide.gap > 8, "the approved gap is back: " + wide.gap);
+    assertShown(wide, 15);
+    await p.setViewportSize({ width: 1366, height: 768 }); // and narrow again
+    await p.waitForTimeout(400); // the fit runs after the resize
+    assertShown(await wrapGeometry(p), 15);
+    // Another map without so many agents: the box is the fixed one again.
+    await button(p, "Select Haven").click();
+    await p.waitForFunction(() => document.querySelector(".cc-vagents").dataset.wrap !== "true");
+    const haven = await wrapGeometry(p);
+    assert.equal(haven.lines, 1);
+    assert.equal(haven.page, 768);
+  } finally { await c.close(); }
+}
+
 // A map with games but no agents in the file: the sentence, with the team and map before it for a screen reader, so that choosing
 // two such maps one after the other is announced.
 export async function checkUnavailable({ context, url }) {

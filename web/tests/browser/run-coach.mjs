@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { coachScene, calls } from "./coach-scene.mjs";
 import { checkPrep } from "./coach-prep.check.mjs";
-import { checkAgentsPage, checkCrowded, checkOlderSummary, checkUnavailable, checkVetoAgents } from "./veto-agents.check.mjs";
+import { checkAgentsPage, checkCrowded, checkWrapped, checkOlderSummary, checkUnavailable, checkVetoAgents } from "./veto-agents.check.mjs";
 
 const [, , build, output, suite] = process.argv;
 if (!build || !output) throw Error("Supply a public build folder and a capture folder");
@@ -20,7 +20,7 @@ const origin = "https://prep.test";
 const url = origin + "/scout/?match=900001";
 const problems = [], hosts = new Set();
 
-async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, partial = false, team } = {}) {
+async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, fifteen = false, partial = false, team } = {}) {
   const { entry, prep, summary } = coachScene();
   if (team) entry.them.name = prep.teams.them.name = team;
   if (missing) {
@@ -32,6 +32,10 @@ async function context({ blocked = false, missing = false, roundProbe = false, n
   if (stress) { // ten agents with the ten longest names on a long team name
     summary.them.maps.lotus.composition = "tie";
     summary.them.maps.lotus.agents = Object.fromEntries(["breach", "brimstone", "chamber", "cypher", "deadlock", "harbor", "killjoy", "phoenix", "reyna", "waylay"].map(a => [a, 3]));
+  }
+  if (fifteen) { // fifteen agents in six games (a tie of three different fives)
+    summary.them.maps.lotus.composition = "tie";
+    summary.them.maps.lotus.agents = Object.fromEntries(["breach", "brimstone", "chamber", "cypher", "deadlock", "fade", "harbor", "jett", "killjoy", "omen", "phoenix", "reyna", "sova", "viper", "waylay"].map(a => [a, 2]));
   }
   if (partial) for (const map of ["sunset", "haven"]) delete summary.them.maps[map].agents; // games, but no agents for these maps
   if (noAgents) for (const cell of Object.values(summary.them.maps)) delete cell.agents;
@@ -206,6 +210,7 @@ try {
     }
     await checkOlderSummary({ context, url });
     await checkCrowded({ context, url });
+    await checkWrapped({ context, url });
     await checkUnavailable({ context, url });
   }
   for (const name of ["scrim-extras", "scrim-share"]) if (!suite || suite === name) await scrimCheck(name);

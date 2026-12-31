@@ -1422,4 +1422,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .cc-vagents__list li > span:not([aria-hidden]) > span { color: var(--soft); font-size: .865em; }
 .cc-vagents__list li > span:not([aria-hidden]) > span > b { color: var(--ink); }
 .cc-vagents + .cc-sets { margin-top: .8em; }
+/* Not even the smallest sizes fit on one line: nothing is hidden, the list wraps and the box grows. */
+.cc-vagents[data-wrap="true"] { height: auto; padding-block: .6em; }
+.cc-vagents[data-wrap="true"] .cc-vagents__list { flex-wrap: wrap; overflow: visible; }
 @media (max-width: 1000px) { .cc-vagents { grid-template-columns: 1fr; white-space: normal; height: auto; padding-block: .6em; row-gap: .3em; } .cc-vagents__list { flex-wrap: wrap; } }

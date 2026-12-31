@@ -11,8 +11,10 @@ const GAP_MIN = 8;
 const PIC = 34;
 const PIC_MIN = 28;
 
-/** The approved sizes whenever the agents fit; otherwise the space between agents shrinks first (to 8 px), then the portraits (to 28 px). */
-function fit(list: HTMLElement) {
+/** The approved sizes whenever the agents fit; otherwise the space between agents shrinks first (to 8 px), then the portraits (to 28 px).
+ *  If even that does not fit on one line, no agent is hidden: the list wraps and the box grows, at 8 px and 34 px. */
+function fit(section: HTMLElement, list: HTMLElement) {
+  section.removeAttribute("data-wrap"); // measure on one line (a window up to 1000 px wraps by itself and always fits)
   const n = list.children.length;
   const set = (gap: number, pic: number) => {
     list.style.setProperty("--gap", gap / EM + "em");
@@ -21,22 +23,28 @@ function fit(list: HTMLElement) {
   };
   for (let gap = GAP_FROM(n); gap >= GAP_MIN; gap -= 2) if (set(gap, PIC)) return;
   for (let pic = PIC - 1; pic >= PIC_MIN; pic -= 1) if (set(GAP_MIN, pic)) return;
+  set(GAP_MIN, PIC);
+  section.setAttribute("data-wrap", "true");
 }
 
 /** One line under the veto cards: the opponent's agents on the selected map. Always the same box, so nothing moves.
  *  `titles` are the labels of every map of the match: the label column is as wide as the longest, so the list never shifts. */
 export function VetoAgents({ row, opponent, assets, titles }: { row: AgentsRow; opponent: string; assets: PrepAssets | null; titles: readonly string[] }) {
   const section = useRef<HTMLElement>(null);
+  // What is measured: the agents and their counts. A new row object with the same agents does not restart the effect.
+  const measured = row.kind === "list" ? row.items.map((i) => i.agent + " " + i.name + " " + i.count).join("|") : "";
   useLayoutEffect(() => {
-    const list = section.current?.querySelector<HTMLElement>(".cc-vagents__list");
-    if (!list) return;
-    const run = () => fit(list);
+    const box = section.current;
+    const list = box?.querySelector<HTMLElement>(".cc-vagents__list");
+    if (!box || !list) { box?.removeAttribute("data-wrap"); return; }
+    let gone = false;
+    const run = () => { if (!gone) fit(box, list); };
     run();
     const observer = new ResizeObserver(run);
     observer.observe(list);
     void document.fonts?.ready.then(run);
-    return () => observer.disconnect();
-  }, [row]);
+    return () => { gone = true; observer.disconnect(); };
+  }, [measured]);
   const titleId = useId();
   // The live region is one element that stays mounted; only its content changes, so each choice is announced once.
   // The label copies and the list are outside it.
