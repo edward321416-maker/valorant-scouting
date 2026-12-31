@@ -36,6 +36,7 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       await p.goto(url + "&coach=veto");
       await p.getByLabel("Format", { exact: true }).waitFor();
       // Nothing selected: same box, one line.
+      await row(p).waitFor();
       const none = await box(p);
       assert.ok(none.row, "the box is there before a map is chosen");
       assert.equal(await row(p).locator("[role=status] p").innerText(), "Select a map to see Emberline's agents there.");
