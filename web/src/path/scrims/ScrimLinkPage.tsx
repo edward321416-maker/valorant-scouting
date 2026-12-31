@@ -85,7 +85,7 @@ export function ScrimLinkPage({ hash }: { hash: string }) {
   const { book, made, omitted } = result.payload;
   const notice = omitted ? {
     kind: "saved" as const,
-    text: "Memos and videos of " + omitted + " older " + (omitted === 1 ? "scrim" : "scrims") + " are not in this link.",
+    text: "Memos and videos of " + omitted + " " + (omitted === 1 ? "scrim" : "scrims") + " are not in this link.",
   } : null;
 
   if (place.view === "map") {

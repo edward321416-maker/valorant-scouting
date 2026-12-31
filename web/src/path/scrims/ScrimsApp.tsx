@@ -190,7 +190,7 @@ export function ScrimsScreen({
       return;
     }
     const url = prefix + res.hash;
-    const missing = res.omitted ? "Memos and videos of " + res.omitted + " older " +
+    const missing = res.omitted ? "Memos and videos of " + res.omitted + " " +
       (res.omitted === 1 ? "scrim" : "scrims") + " are left out" +
       (url.length > DISCORD_LIMIT ? "." : " so it fits in one message.") : "";
     const extra = [missing, url.length > DISCORD_LIMIT ? longLink(url.length) : ""].filter(Boolean).join(" ") || null;

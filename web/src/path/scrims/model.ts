@@ -15,6 +15,12 @@ export interface Rounds {
 }
 
 export const MEMO_LIMIT = 1000;
+
+export function cleanMemo(value: string | undefined): string | undefined {
+  return value?.replace(/\r\n?/g, "\n").replace(/\t/g, " ")
+    .replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, "") || undefined;
+}
+
 export const VIDEO_LIMIT = 2048;
 export const PLAYER_LIMIT = 40;
 
@@ -161,10 +167,11 @@ export function checkInput(value: unknown): Checked<ScrimInput, Field> {
   }
   const five = validateFive(value.five);
   if (!five.ok) return five;
-  const { memo, video } = value;
-  if (memo !== undefined && (typeof memo !== "string" || memo.length > MEMO_LIMIT)) {
+  const { memo: raw, video } = value;
+  if (raw !== undefined && (typeof raw !== "string" || raw.length > MEMO_LIMIT)) {
     return invalid("memo", "Use up to 1000 characters.");
   }
+  const memo = cleanMemo(raw);
   if (video !== undefined && !validVideo(video)) return invalid("video", "Enter an HTTP or HTTPS link up to 2048 characters.");
   return valid({ ...(memo !== undefined && { memo }), ...(video !== undefined && { video }),
     date, opponent: trimmed, map, ours, theirs, attack: attack.value, defense: defense.value, five: five.value });

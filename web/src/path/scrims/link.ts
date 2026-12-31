@@ -10,6 +10,7 @@ import { hasOnly, readWanted } from "./file.ts";
 import { listScrims, wantedLineup } from "./counts.ts";
 import {
   checkInput,
+  cleanMemo,
   MEMO_LIMIT,
   validVideo,
   type WantedChoice,
@@ -198,7 +199,8 @@ function extras(book: ScrimBook) {
     if (players || status || sub) lineups[map] = { players, status, sub };
   }
   const notes: Note[] = [];
-  listScrims(book.scrims).forEach(({ memo, video }, index) => {
+  listScrims(book.scrims).forEach(({ memo: raw, video }, index) => {
+    const memo = cleanMemo(raw);
     if (memo || video) notes.push([index, memo ?? null, video ?? null]);
   });
   return { lineups, notes };
@@ -213,10 +215,10 @@ function checkChar(text: string) {
   return alphabet[sum % 64];
 }
 
-async function pack(results: PackedScrims, details: ReturnType<typeof extras>, keep: number) {
+async function pack(results: PackedScrims, details: ReturnType<typeof extras>, keep = details.notes) {
   const { lineups, notes } = details;
   const v2 = notes.length > 0 || Object.keys(lineups).length > 0;
-  const value = v2 ? { results, lineups, notes: notes.slice(0, keep), omitted: notes.length - keep } : results;
+  const value = v2 ? { results, lineups, notes: keep, omitted: notes.length - keep.length } : results;
   const json = new TextEncoder().encode(JSON.stringify(value));
   const packed = await pump(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip")), Infinity);
   const body = toB64url(packed!);
@@ -225,7 +227,7 @@ async function pack(results: PackedScrims, details: ReturnType<typeof extras>, k
 
 export async function encodeScrimLink(book: ScrimBook, made: string): Promise<string> {
   const details = extras(book);
-  return (await pack(packBook(book, made), details, details.notes.length)).hash;
+  return (await pack(packBook(book, made), details)).hash;
 }
 
 // ---------- reading, untrusted ----------
@@ -409,7 +411,7 @@ function unpackDetails(value: unknown): ScrimLinkPayload | null {
   for (const note of notes) {
     if (!Array.isArray(note) || note.length !== 3) return null;
     const [i, memo, video] = note;
-    if (!isIndex(i, scrims.length - omitted) || i <= previous || (!memo && !video)) return null;
+    if (!isIndex(i, scrims.length) || i <= previous || (!memo && !video)) return null;
     if (memo !== null && (typeof memo !== "string" || memo.length > MEMO_LIMIT ||
       /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(memo))) return null;
     if (video !== null && !validVideo(video)) return null;
@@ -498,29 +500,32 @@ export async function verifiedScrimLink(
   try {
     const results = packBook(book, made);
     const details = extras(book);
-    const total = details.notes.length;
-    // Search newest-first prefixes. An oversized results-only link keeps the existing warning.
-    const attempt = (n: number) => pack(results, details, n);
-    let keep = total;
-    let best = await attempt(keep);
-    if (total && (best.hash.length > budget || best.bytes > MAX_JSON_BYTES)) {
-      let high = total;
-      keep = 0;
-      best = await attempt(0);
-      while (keep + 1 < high) {
-        const mid = Math.floor((keep + high) / 2);
-        const candidate = await attempt(mid);
-        if (candidate.hash.length <= budget && candidate.bytes <= MAX_JSON_BYTES) {
-          best = candidate;
-          keep = mid;
-        } else high = mid;
+    const fits = (candidate: Awaited<ReturnType<typeof pack>>) =>
+      candidate.hash.length <= budget && candidate.bytes <= MAX_JSON_BYTES;
+    const removed = new Set<number>();
+    let best = await pack(results, details);
+    if (details.notes.length && !fits(best)) {
+      // Keep every result and lineup. A long note must not displace smaller, older ones.
+      const kept: Note[] = [];
+      best = await pack(results, details, kept);
+      const roomForNotes = fits(best);
+      for (const note of details.notes) {
+        if (roomForNotes) {
+          const candidate = await pack(results, details, [...kept, note]);
+          if (fits(candidate)) {
+            best = candidate;
+            kept.push(note);
+            continue;
+          }
+        }
+        removed.add(note[0]);
       }
     }
-    const omitted = total - keep;
+    const omitted = removed.size;
     const { hash } = best;
     const back = await decodeScrimLink(hash);
-    const removed = new Set(details.notes.slice(keep).map(([i]) => i));
-    const scrims = listScrims(book.scrims).map((row, i) => removed.has(i) ? { ...row, memo: undefined, video: undefined } : row);
+    const scrims = listScrims(book.scrims).map((row, i) => removed.has(i)
+      ? { ...row, memo: undefined, video: undefined } : { ...row, memo: cleanMemo(row.memo) });
     if (back.ok && back.payload.made === made && (back.payload.omitted ?? 0) === omitted &&
         sameBookContent({ ...book, scrims }, back.payload.book)) return { ok: true, hash, omitted };
   } catch {

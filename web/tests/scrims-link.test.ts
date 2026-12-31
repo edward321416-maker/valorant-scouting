@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DAMAGED, DISCORD_LIMIT, MAX_JSON_BYTES, toB64url } from "../src/prep/link.ts";
+import { DAMAGED, DISCORD_LIMIT, MAX_JSON_BYTES, fromB64url, toB64url } from "../src/prep/link.ts";
 import { countMaps, listScrims } from "../src/path/scrims/counts.ts";
 import { EXAMPLE_SCRIMS } from "../src/path/scrims/example.ts";
 import {
@@ -505,6 +505,18 @@ test("a synthetic link from 085e074 still opens as a plain Main and one result",
   assert.equal(res.payload.book.choices, undefined);
 });
 
+// Build a valid envelope around deliberately invalid fields without using the writer's sanitization.
+async function rawV2(link: string, change: (data: { notes: [number, string, string | null][] }) => void) {
+  const bytes = fromB64url(link.slice(6))!;
+  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const value = JSON.parse(await new Response(stream).text());
+  change(value);
+  const body = (await packRaw(value)).slice(SCRIM_LINK_PREFIX.length);
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const check = [...body].reduce((n, ch) => n + alphabet.indexOf(ch), 0) % 64;
+  return "#s=2." + alphabet[check] + body;
+}
+
 test("validly packed but unsafe V2 details fail closed", async () => {
   const b = makeSeason(1);
   const made = "2026-12-28";
@@ -517,7 +529,7 @@ test("validly packed but unsafe V2 details fail closed", async () => {
     assert.equal((await decodeScrimLink(hash)).ok, false);
   }
   for (const memo of ["m".repeat(1001), "a\u0000b"]) {
-    const hash = await encodeScrimLink({ ...b, scrims: [{ ...b.scrims[0], memo }] }, made);
+    const hash = await rawV2(normal, data => { data.notes[0][1] = memo; });
     assert.equal((await decodeScrimLink(hash)).ok, false);
   }
   for (const details of [
@@ -531,7 +543,7 @@ test("validly packed but unsafe V2 details fail closed", async () => {
   }
 });
 
-test("a limited link drops only the oldest annotated rows, keeping both tiers and every result", async () => {
+test("a limited link tries each annotated row in descending order, keeping both tiers and every result", async () => {
   const base = makeSeason(60);
   const scrims = base.scrims.map((row, i) => i % 3 ? {
     ...row, memo: "Review " + row.id + row.opponent, video: "https://youtu.be/" + i,
@@ -545,7 +557,46 @@ test("a limited link drops only the oldest annotated rows, keeping both tiers an
   const res = await decodeScrimLink(link.hash);
   assert.ok(res.ok);
   assert.equal(res.payload.omitted, link.omitted);
-  let keep = 40 - link.omitted;
-  const expected = listScrims(scrims).map(row => !row.memo || keep-- > 0 ? row : { ...row, memo: undefined, video: undefined });
+  const kept = new Set<number>();
+  const annotated = listScrims(scrims);
+  for (const [i, row] of annotated.entries()) {
+    if (!row.memo) continue;
+    const candidate = await rawV2(full, data => {
+      data.notes = data.notes.filter(([index]) => kept.has(index) || index === i);
+      Object.assign(data, { omitted: 40 - data.notes.length });
+    });
+    if (candidate.length <= budget) kept.add(i);
+  }
+  const expected = annotated.map((row, i) => kept.has(i) ? row : { ...row, memo: undefined, video: undefined });
+  assert.equal(link.omitted, 40 - kept.size);
   assert.ok(sameBookContent({ ...book, scrims: expected }, res.payload.book));
+});
+
+test("skip an oversized newest, second or only note, never its result or smaller notes", async () => {
+  const made = "2026-12-28";
+  const rnd = mulberry32(23);
+  const long = Array.from({ length: 1000 }, () => String.fromCharCode(33 + Math.floor(90 * rnd()))).join("");
+  for (const [count, index] of [[10, 0], [10, 1], [1, 0]]) {
+    const base = makeSeason(count);
+    const scrims = listScrims(base.scrims).map((row, i) => ({ ...row, memo: i === index ? long : "brief",
+      video: "https://example.test/" + i }));
+    const budget = (await encodeScrimLink(base, made)).length + 240;
+    const link = await verifiedScrimLink({ ...base, scrims }, made, budget);
+    assert.ok(link.ok && link.hash.length <= budget);
+    assert.equal(link.omitted, 1);
+    const back = await decodeScrimLink(link.hash);
+    assert.ok(back.ok && back.payload.omitted === 1);
+    const expected = scrims.map((row, i) => i === index ? { ...row, memo: undefined, video: undefined } : row);
+    assert.ok(sameBookContent({ ...base, scrims: expected }, back.payload.book));
+    const short = await verifiedScrimLink({ ...base, scrims }, made, 1);
+    assert.ok(short.ok && short.hash.length > 1 && short.omitted === count);
+    const all = await decodeScrimLink(short.hash);
+    assert.ok(all.ok && sameBookContent(base, all.payload.book));
+  }
+});
+
+test("overlong input stops before unpacking even when the leading hash is valid", async () => {
+  const hash = await encodeScrimLink(makeSeason(1), "2026-12-28");
+  assert.ok((await decodeScrimLink(hash + ".")).ok);
+  assert.deepEqual(await decodeScrimLink(hash.padEnd(MAX_SCRIM_LINK_CHARS + 65, ".")), { ok: false, error: DAMAGED });
 });

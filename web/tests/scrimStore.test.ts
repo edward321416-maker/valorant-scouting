@@ -649,3 +649,18 @@ test("every own write exits examples, and failure changing the source rolls back
   assert.deepEqual(store.addScrim(base), { saved: false, reason: "storage" });
   assert.deepEqual(env.data, before);
 });
+
+test("a memo is normalized on save, import and direct packing from an older store", async () => {
+  const memo = "a\r\nb\rc\td\u0000\u000b\u001b\u007f\u0085";
+  const expected = "a\nb\nc d";
+  const store = setup().tab();
+  assert.equal(success(store.addScrim({ ...base, memo })).memo, expected);
+  const old = record("older", later, { memo });
+  success(store.importFile(backup([old])));
+  assert.equal(readable(store.load()).scrims.find(s => s.id === old.id)?.memo, expected);
+  const link = await verifiedScrimLink({ scrims: [old], wanted: {} }, "2026-12-28");
+  assert.ok(link.ok);
+  const back = await decodeScrimLink(link.hash);
+  assert.ok(back.ok);
+  assert.equal(back.payload.book.scrims[0].memo, expected);
+});

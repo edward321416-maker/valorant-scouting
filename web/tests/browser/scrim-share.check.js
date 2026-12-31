@@ -30,14 +30,16 @@ async (page) => {
     }, count);
     await page.goto(base + "?scrims=");
     await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.testCopy = value; }; });
+    await page.getByText("Anyone with this link can see results, memos, videos and player names.", {exact:true}).waitFor();
     await page.getByRole("button", {name:"Copy view-only link"}).click();
     await page.waitForFunction(() => window.testCopy);
     const url = await page.evaluate(() => window.testCopy);
     const hash = new URL(url).hash;
     check(url.startsWith(base + "#s=2.") && url.length <= 1900, "Link budget");
     const banner = await page.locator(".scrim-banner").innerText();
-    const omitted = Number(banner.match(/(\d+) older scrim/)?.[1] || 0);
+    const omitted = Number(banner.match(/(\d+) scrim/)?.[1] || 0);
     check(count > 1 ? omitted > 0 : omitted === 0, "Wrong omission notice");
+    if (omitted) check(banner.includes("Memos and videos of " + omitted + " scrims are left out so it fits in one message."), "Coach notice");
     await capture(count > 1 ? "copy-shortened" : "copy-complete");
     const saved = await page.evaluate(() => JSON.stringify(localStorage));
     await page.goto(base + "?scrims=map&map=bind" + hash);
@@ -46,7 +48,7 @@ async (page) => {
     check(await page.locator(".scrim-memo").count() === count - omitted, "Wrong number of notes");
     check((await page.locator(".scrim-video").first().innerText()).includes("www.youtube.com"), "No host");
     check(await page.locator(".scrim-wanted-grid bdi").count() === 6, "Missing names");
-    if (omitted) check((await page.locator(".scrim-notice").innerText()).includes(omitted + " older scrims"), "Reader notice");
+    if (omitted) check((await page.locator(".scrim-notice").innerText()).includes(omitted + " scrims are not in this link."), "Reader notice");
     check(await page.evaluate(() => JSON.stringify(localStorage)) === saved, "Reader modified storage");
     if (!omitted) await capture("reader-map");
   }
