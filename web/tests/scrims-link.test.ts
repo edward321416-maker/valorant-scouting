@@ -111,7 +111,7 @@ function makeSeason(count: number, seed = 11): ScrimBook {
 
 test("example scrims round-trip unchanged in order and counts", async () => {
   const hash = await encodeScrimLink(EXAMPLE_SCRIMS, "2026-12-29");
-  assert.ok(hash.startsWith(SCRIM_LINK_PREFIX));
+  assert.ok(hash.startsWith("#s=2."));
   assert.ok(/^[A-Za-z0-9_-]+$/.test(hash.slice(SCRIM_LINK_PREFIX.length)));
   const res = await decodeScrimLink(hash);
   assert.ok(res.ok);
@@ -494,4 +494,58 @@ test("receiver all-maps headline says No scrims yet when a link holds no scrims,
   assert.equal(allMapsHeadline(onlyWanted, false), "Write down your first scrim.");
   assert.equal(allMapsHeadline(empty, false), "Write down your first scrim.");
   assert.equal(allMapsHeadline(countMaps(EXAMPLE_SCRIMS), true), "We win most on Haven and Lotus.");
+});
+
+test("a synthetic link from 085e074 still opens as a plain Main and one result", async () => {
+  const legacy = "#s=1.H4sIAAAAAAAACk2PsW7DMAxEf6W4-QLYchMHWrv3BwQPTMzEBirZkFUHaZB_L5h66ETiHXmHeyBKr_BwlTvsardrKhBR5gU-4DSmHsQgqyZ0hFw1lT8lq5wHEKc8xqVMSUGc7_OgGcTFPImkUwIxRbWR5cfgMq0CYh1nzeZZVOLL8nO8DuXtQ8pi-DKuajjUPLLhga5j2NOxZcX3riNukgp8qFnZeZ7ivxauBdHLHT6YGmW2yy1tg5aw0W9LqhvTBzX9aGVv8KG15Qs-7Duif30-fwFJtWjoNAEAAA";
+  const res = await decodeScrimLink(legacy);
+  assert.ok(res.ok);
+  assert.equal(res.payload.book.scrims.length, 1);
+  assert.equal(res.payload.book.wanted.bind?.length, 5);
+  assert.equal(res.payload.book.choices, undefined);
+});
+
+test("validly packed but unsafe V2 details fail closed", async () => {
+  const b = makeSeason(1);
+  const made = "2026-12-28";
+  const main = b.wanted.bind!;
+  const normal = await encodeScrimLink({ ...b, scrims: [{ ...b.scrims[0], memo: "hello" }] }, made);
+  const changed = normal.slice(0, 8) + (normal[8] === "a" ? "b" : "a") + normal.slice(9);
+  assert.equal((await decodeScrimLink(changed)).ok, false);
+  for (const video of ["//example.test", "javascript:void(0)", "https://a:b@example.test", "https://x/" + "v".repeat(2048)]) {
+    const hash = await encodeScrimLink({ ...b, scrims: [{ ...b.scrims[0], video }] }, made);
+    assert.equal((await decodeScrimLink(hash)).ok, false);
+  }
+  for (const memo of ["m".repeat(1001), "a\u0000b"]) {
+    const hash = await encodeScrimLink({ ...b, scrims: [{ ...b.scrims[0], memo }] }, made);
+    assert.equal((await decodeScrimLink(hash)).ok, false);
+  }
+  for (const details of [
+    { status: "unknown" }, { players: { [main[0]]: "x".repeat(41) } },
+    { players: { [main[0]]: "a\nb" } }, { players: { invalid: "outside" } },
+    { sub: { five: main, players: { invalid: "outside" } } },
+  ]) {
+    const book = { ...b, choices: { bind: { five: main, changedAt: made + "T00:00:00.000Z", ...details } } };
+    const hash = await encodeScrimLink(book as ScrimBook, made);
+    assert.equal((await decodeScrimLink(hash)).ok, false);
+  }
+});
+
+test("a limited link drops only the oldest annotated rows, keeping both tiers and every result", async () => {
+  const base = makeSeason(60);
+  const scrims = base.scrims.map((row, i) => i % 3 ? {
+    ...row, memo: "Review " + row.id + row.opponent, video: "https://youtu.be/" + i,
+  } : row);
+  const book = { ...base, scrims, choices: EXAMPLE_SCRIMS.choices };
+  const made = "2026-12-28";
+  const full = await encodeScrimLink(book, made);
+  const budget = full.length - 120;
+  const link = await verifiedScrimLink(book, made, budget);
+  assert.ok(link.ok && link.hash.length <= budget && link.omitted > 0 && link.omitted < 40);
+  const res = await decodeScrimLink(link.hash);
+  assert.ok(res.ok);
+  assert.equal(res.payload.omitted, link.omitted);
+  let keep = 40 - link.omitted;
+  const expected = listScrims(scrims).map(row => !row.memo || keep-- > 0 ? row : { ...row, memo: undefined, video: undefined });
+  assert.ok(sameBookContent({ ...book, scrims: expected }, res.payload.book));
 });

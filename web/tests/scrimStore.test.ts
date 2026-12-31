@@ -459,7 +459,7 @@ test("watch scrim changes once per burst, browser clear and history return, and 
   assert.equal(changes, 3);
 });
 
-test("private scrim fields survive edits and backups, never the view-only payload", async () => {
+test("scrim details survive edits, backups and view-only sharing", async () => {
   const env = setup(), a = env.tab(), b = env.tab();
   const row = success(a.addScrim({ ...base, memo: "<plain>\ntext", video: "https://example.test/watch" }));
   const reloaded = readable(env.tab().load()).scrims[0];
@@ -492,12 +492,13 @@ test("private scrim fields survive edits and backups, never the view-only payloa
   const publicBook = { wanted: loaded.wanted, scrims: loaded.scrims.map(({ memo, video, ...rest }) => rest) };
   const clean = await verifiedScrimLink(publicBook, made);
   assert.ok(clean.ok);
-  assert.equal(shared.hash, clean.hash);
+  assert.ok(shared.hash !== clean.hash);
   const decoded = await decodeScrimLink(shared.hash);
   assert.ok(decoded.ok);
-  assert.equal(decoded.payload.book.choices, undefined);
-  assert.equal(decoded.payload.book.scrims[0].memo, undefined);
-  assert.equal(decoded.payload.book.scrims[0].video, undefined);
+  assert.deepEqual(wantedLineup(decoded.payload.book, "haven", "Main"), main);
+  assert.deepEqual(wantedLineup(decoded.payload.book, "haven", "Sub"), sub);
+  assert.equal(decoded.payload.book.scrims[0].memo, row.memo);
+  assert.equal(decoded.payload.book.scrims[0].video, "http://example.test");
   success(a.setLineup("haven", "Main", { ...main, five: other, status: "ready" }, loaded.choices!.haven!.changedAt));
   assert.deepEqual(readable(a.load()).choices!.haven!.players, { omen: "B" });
   success(a.setWantedFive("haven", five, other));
