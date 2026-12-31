@@ -1,4 +1,4 @@
-// View-only link for Our scrims: #s=1.<payload>, where payload = base64url(gzip(JSON)).
+// View-only scrims. V1 holds results and Main. V2 adds lineup details and optional notes.
 // Packed with gzip rather than deflate: the browser verifies gzip's trailing CRC-32, whereas deflate's Adler-32
 // let a single changed character alter a score through an equal-spacing (+1, -2, +1) collision.
 // The part after # never reaches a server. JSON is stored by column so repeated maps, opponents and fives compress
@@ -6,9 +6,13 @@
 // and every scrim and five checked through model.ts. Pure, so it can be tested.
 import { DAMAGED, fromB64url, MAX_JSON_BYTES, pump, toB64url } from "../../prep/link.ts";
 import { isObj } from "../../prep/store.ts";
-import { listScrims } from "./counts.ts";
+import { hasOnly, readWanted } from "./file.ts";
+import { listScrims, wantedLineup } from "./counts.ts";
 import {
   checkInput,
+  MEMO_LIMIT,
+  validVideo,
+  type WantedChoice,
   isDay,
   isScrimMap,
   REGULATION_ROUNDS,
@@ -28,6 +32,7 @@ export const MAX_SCRIM_LINK_CHARS = 12_000;
 export const SCRIM_NOT_COPIED = "This link would not open, so it was not copied. Save a copy to a file instead.";
 
 export interface ScrimLinkPayload {
+  readonly omitted?: number;
   readonly made: string; // YYYY-MM-DD
   readonly book: ScrimBook;
 }
@@ -181,10 +186,46 @@ function packBook(book: ScrimBook, made: string): PackedScrims {
   return { made, maps, agents, teams, fives, want, from, day, map, team, five, us, them, aw, al, d };
 }
 
-export async function encodeScrimLink(book: ScrimBook, made: string): Promise<string> {
-  const json = new TextEncoder().encode(JSON.stringify(packBook(book, made)));
+const V2 = "#s=2.";
+type Note = [number, string | null, string | null];
+
+function extras(book: ScrimBook) {
+  const lineups: Partial<Record<ScrimMap, Omit<WantedChoice, "five" | "changedAt">>> = {};
+  for (const map of SCRIM_MAPS) {
+    const choice = book.choices?.[map];
+    if (!choice) continue;
+    const { players, status, sub } = choice;
+    if (players || status || sub) lineups[map] = { players, status, sub };
+  }
+  const notes: Note[] = [];
+  listScrims(book.scrims).forEach(({ memo, video }, index) => {
+    if (memo || video) notes.push([index, memo ?? null, video ?? null]);
+  });
+  return { lineups, notes };
+}
+
+// Catch a single changed character even in gzip header bytes or base64 padding.
+// This detects typing mistakes only. Every decoded field is still untrusted.
+function checkChar(text: string) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let sum = 0;
+  for (const ch of text) sum += alphabet.indexOf(ch);
+  return alphabet[sum % 64];
+}
+
+async function pack(results: PackedScrims, details: ReturnType<typeof extras>, keep: number) {
+  const { lineups, notes } = details;
+  const v2 = notes.length > 0 || Object.keys(lineups).length > 0;
+  const value = v2 ? { results, lineups, notes: notes.slice(0, keep), omitted: notes.length - keep } : results;
+  const json = new TextEncoder().encode(JSON.stringify(value));
   const packed = await pump(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip")), Infinity);
-  return `${SCRIM_LINK_PREFIX}${toB64url(packed!)}`;
+  const body = toB64url(packed!);
+  return { hash: v2 ? V2 + checkChar(body) + body : SCRIM_LINK_PREFIX + body, bytes: json.length };
+}
+
+export async function encodeScrimLink(book: ScrimBook, made: string): Promise<string> {
+  const details = extras(book);
+  return (await pack(packBook(book, made), details, details.notes.length)).hash;
 }
 
 // ---------- reading, untrusted ----------
@@ -348,14 +389,46 @@ function unpackPayload(v: unknown): ScrimLinkPayload | null {
   return { made, book: { scrims, wanted } };
 }
 
+function unpackDetails(value: unknown): ScrimLinkPayload | null {
+  if (!isObj(value) || !exactKeys(value, ["lineups", "notes", "omitted", "results"])) return null;
+  const { results, lineups, notes, omitted } = value;
+  const base = unpackPayload(results);
+  if (!base || !isObj(lineups) || !Array.isArray(notes) || typeof omitted !== "number" ||
+      !Number.isInteger(omitted) || omitted < 0 || omitted + notes.length > base.book.scrims.length) return null;
+
+  const choices: Partial<Record<ScrimMap, WantedChoice>> = {};
+  for (const [map, extra] of Object.entries(lineups)) {
+    if (!isScrimMap(map) || !isObj(extra) || !hasOnly(extra, ["players", "status", "sub"])) return null;
+    const choice = readWanted({ ...extra, five: base.book.wanted[map] ?? null, changedAt: base.made + "T00:00:00.000Z" });
+    if (!choice) return null;
+    choices[map] = choice;
+  }
+
+  const scrims = [...base.book.scrims];
+  let previous = -1;
+  for (const note of notes) {
+    if (!Array.isArray(note) || note.length !== 3) return null;
+    const [i, memo, video] = note;
+    if (!isIndex(i, scrims.length - omitted) || i <= previous || (!memo && !video)) return null;
+    if (memo !== null && (typeof memo !== "string" || memo.length > MEMO_LIMIT ||
+      /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(memo))) return null;
+    if (video !== null && !validVideo(video)) return null;
+    scrims[i] = { ...scrims[i], ...(memo !== null && { memo }), ...(video !== null && { video }) };
+    previous = i;
+  }
+  return { made: base.made, book: { ...base.book, choices, scrims }, omitted };
+}
+
 /** Reads a hash such as "#s=1.xxxx". Returns the payload or the one plain error message. */
 export async function decodeScrimLink(hash: string): Promise<{ ok: true; payload: ScrimLinkPayload } | { ok: false; error: string }> {
   const bad = { ok: false as const, error: DAMAGED };
-  if (!hash.startsWith("#s=")) return bad;
-  const dot = hash.indexOf(".");
-  if (dot < 0 || hash.slice(3, dot) !== String(SCRIM_LINK_VERSION)) return bad;
+  if (hash.length > MAX_SCRIM_LINK_CHARS + 64) return bad;
+  const v2 = hash.startsWith(V2);
+  if (!v2 && !hash.startsWith(SCRIM_LINK_PREFIX)) return bad;
   // Chat apps often stick punctuation to the end of a link. Read only the leading base64url run.
-  const body = /^[A-Za-z0-9_-]*/.exec(hash.slice(dot + 1))![0];
+  const encoded = /^[A-Za-z0-9_-]*/.exec(hash.slice(SCRIM_LINK_PREFIX.length))![0];
+  const body = v2 ? encoded.slice(1) : encoded;
+  if (v2 && encoded[0] !== checkChar(body)) return bad;
   if (body.length === 0 || body.length > MAX_SCRIM_LINK_CHARS) return bad;
   const bytes = fromB64url(body);
   if (!bytes || bytes.length === 0) return bad;
@@ -363,7 +436,7 @@ export async function decodeScrimLink(hash: string): Promise<{ ok: true; payload
     const json = await pump(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip")), MAX_JSON_BYTES);
     if (!json) return bad;
     const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
-    const payload = unpackPayload(value);
+    const payload = v2 ? unpackDetails(value) : unpackPayload(value);
     return payload ? { ok: true, payload } : bad;
   } catch {
     return bad;
@@ -386,7 +459,11 @@ function sameFiveExact(a: Five | null | undefined, b: Five | null | undefined): 
 
 export function sameBookContent(a: ScrimBook, b: ScrimBook): boolean {
   for (const m of SCRIM_MAPS) {
-    if (!sameFiveExact(a.wanted[m], b.wanted[m])) return false;
+    for (const tier of ["Main", "Sub"] as const) {
+      const x = wantedLineup(a, m, tier), y = wantedLineup(b, m, tier);
+      if (!sameFiveExact(x?.five, y?.five) || x?.status !== y?.status ||
+          x?.five.some(agent => x.players?.[agent] !== y?.players?.[agent])) return false;
+    }
   }
   const sa = listScrims(a.scrims);
   const sb = listScrims(b.scrims);
@@ -395,6 +472,7 @@ export function sameBookContent(a: ScrimBook, b: ScrimBook): boolean {
     const x = sa[i];
     const y = sb[i];
     if (
+      x.memo !== y.memo || x.video !== y.video ||
       x.date !== y.date ||
       x.opponent !== y.opponent ||
       x.map !== y.map ||
@@ -414,14 +492,37 @@ export function sameBookContent(a: ScrimBook, b: ScrimBook): boolean {
 export async function verifiedScrimLink(
   book: ScrimBook,
   made: string,
-): Promise<{ ok: true; hash: string } | { ok: false; error: string }> {
+  budget = Infinity,
+): Promise<{ ok: true; hash: string; omitted: number } | { ok: false; error: string }> {
   if (!isDay(made)) return { ok: false, error: SCRIM_NOT_COPIED };
   try {
-    const hash = await encodeScrimLink(book, made);
-    const back = await decodeScrimLink(hash);
-    if (back.ok && back.payload.made === made && sameBookContent(book, back.payload.book)) {
-      return { ok: true, hash };
+    const results = packBook(book, made);
+    const details = extras(book);
+    const total = details.notes.length;
+    // Search newest-first prefixes. An oversized results-only link keeps the existing warning.
+    const attempt = (n: number) => pack(results, details, n);
+    let keep = total;
+    let best = await attempt(keep);
+    if (total && (best.hash.length > budget || best.bytes > MAX_JSON_BYTES)) {
+      let high = total;
+      keep = 0;
+      best = await attempt(0);
+      while (keep + 1 < high) {
+        const mid = Math.floor((keep + high) / 2);
+        const candidate = await attempt(mid);
+        if (candidate.hash.length <= budget && candidate.bytes <= MAX_JSON_BYTES) {
+          best = candidate;
+          keep = mid;
+        } else high = mid;
+      }
     }
+    const omitted = total - keep;
+    const { hash } = best;
+    const back = await decodeScrimLink(hash);
+    const removed = new Set(details.notes.slice(keep).map(([i]) => i));
+    const scrims = listScrims(book.scrims).map((row, i) => removed.has(i) ? { ...row, memo: undefined, video: undefined } : row);
+    if (back.ok && back.payload.made === made && (back.payload.omitted ?? 0) === omitted &&
+        sameBookContent({ ...book, scrims }, back.payload.book)) return { ok: true, hash, omitted };
   } catch {
     // fall through: never hand out a link that was not read back
   }
