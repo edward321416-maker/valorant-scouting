@@ -18,7 +18,6 @@ import { RecordPanel, SideChoice } from "./CoachStats";
 import { momentOf } from "./eligible";
 import { useCoachDraft } from "./useCoachDraft";
 
-import "./coachExtras.css";
 
 const formats = { bo3: "Bo3", bo5: "Bo5", "upper-bo5": "Upper-bracket Bo5" };
 

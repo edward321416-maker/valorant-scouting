@@ -212,7 +212,6 @@ nav + .title { margin-top: 0.12em; }
 .app:has(.screen--scrims, .screen--table) :focus-visible { outline-color: var(--cc-green); }
 :is(.screen--scrims, .screen--table) .why { text-decoration-color: currentColor; }
 :is(.screen--scrims, .screen--table) input::placeholder, .scrim-field textarea::placeholder { color: var(--soft); opacity: 1; }
-.screen--table .square--even { background: var(--behind); box-shadow: none; }
 .screen--table .find input, .screen--scrims .btn--light { box-shadow: inset 0 0 0 1px var(--cc-border); }
 .screen--scrims :is(.scrim-slot--active, .scrim-roster__btn--picked, .scrim-map-btn--chosen) {
   box-shadow: 0 0 0 1px var(--cc-green), inset 0 0 0 1px var(--cc-green);
@@ -1264,4 +1263,126 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .cc-heading { min-height: 6em; }
   .cc-rate { padding-block: .82em; }
   .cc-agents button { padding-block: 1.2em; }
+}
+
+/* Match preparation on desktop. Keep the original narrow-screen rules. */
+@media (min-width: 1001px) {
+  .cc {
+    & .cc-toolbar { min-height: 3.75em; gap: .55em; flex-wrap: wrap }
+    & .title { line-height: 1.2 }
+    & .cc-heading { min-height: 5em }
+    & .cc-toolbar:has(#locked):has(label + label) { gap: .4em }
+    & .cc-toolbar:has(#locked):has(label + label) :is(button, select) { padding-inline: .5em }
+    & .cc-toolbar:has(#locked) label select { max-width: 10em }
+    & .cc-toolbar label { font-weight: 600 }
+    & .cc-toolbar select { margin-left: 4px; max-width: 12em }
+    & .cc-toolbar small { display: block; font-size: .84em }
+    & .cc-sets { gap: 10px; margin-top: 12px }
+    & .cc-sets[data-sets="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+    & .cc-sets > * { padding: 0 10px; gap: 7px; min-height: 48px }
+    & .cc-sets span { font-size: 14px }
+    & .cc-sets b { font-size: 16px }
+    & .cc-sets[data-sets="5"] span:last-child { font-size: 13px }
+    & .cc-deck .cc-rate { padding-block: .46em }
+    & .cc-deck .cc-art { height: 9vh }
+    & .cc-stats { padding: .33em }
+  }
+}
+
+@media (min-width: 1001px) {
+  .cc {
+    & .choices { display: grid; grid-template-columns: 1fr 1.16fr 1.16fr; gap: 14px; align-items: center; margin: 6px 0 }
+    & .choices .title { font-size: 1.9em; letter-spacing: -.04em; margin: 0 }
+    & .choices p { color: var(--soft); font-size: 14px }
+    & .choices button { text-align: left; display: grid; gap: 2px; padding: 9px 16px; font-weight: 400; background: var(--card); border-color: var(--cc-green) }
+    & .choices button > span { display: flex; justify-content: space-between }
+    & .choices strong { color: var(--cc-green); font-size: 1.18em }
+    & .cc-outline { font-weight: 600; color: var(--ink); background: var(--page); border: 1px solid var(--cc-border); border-radius: 6px; padding: .55em .85em }
+    & .cc-outline:hover { color: var(--cc-green); border-color: currentColor }
+    & .cc-record { display: grid; grid-template-columns: auto 1fr auto; gap: 2em; align-items: center }
+    & .cc-record p { color: var(--soft) }
+    & .cc-record table { width: 100%; border-collapse: collapse; text-align: left }
+    & .cc-record :is(td, th) { padding: 10px }
+    & .cc-record tr { border-bottom: 1px solid var(--cc-border) }
+    & .cc-record tbody tr:last-child { border: none }
+    & .cc-record .link { display: inline-block; margin-left: 10px; color: var(--cc-green) }
+    & .vpanel { margin-top: 16px; flex: 0 1 auto; padding: 12px 20px }
+    &[data-panel="true"] .cc-deck:not(:has(li:nth-child(8))) .cc-art { display: block }
+    &[data-panel="true"] .cc-rate { padding-block: .38em }
+    & .vline { margin: .45em 0 0 }
+  }
+}
+
+@media (min-width: 1001px) {
+  .cc {
+    & .cc-pair section, & .cc-calls { padding: 14px 17px }
+    & .cc-calls { margin-top: 11px }
+    & .cc-calls input[data-long="true"] { font-size: 13px }
+    & .cc-agents[data-long-names="true"] strong { font-size: 13px; line-height: 1.12 }
+    & .cc-agents { margin: 11px 0 }
+    & .cc-agents > div { display: grid; gap: 5px; text-align: center; overflow-wrap: anywhere }
+    & .cc-agents :is(button, .cc-static) { display: grid; justify-items: center; width: 100%; padding: 9px 0; gap: 4px }
+    & .cc-static { border: 1px solid var(--cc-border); border-radius: 6px; font-weight: 600 }
+    & .cc-agents :is(img, span) { height: 54px; width: 54px }
+    & .cc-status { min-height: 1.5em }
+    :root[data-look="black"] & .cc-status strong { outline: 1px solid var(--cc-border) }
+    & .cc-status strong { padding: 2px 9px; border-radius: 4px; color: white; background: var(--plan); margin-right: 7px }
+    & .footnote { margin-top: 10px; border-top: 1px solid var(--cc-border); padding-top: 9px }
+    & .cc-blank { display: grid; justify-items: center; align-content: center; gap: 10px; min-height: 246px }
+    & .cc-quiet, & .cc-pair a, & .cc-links a.link, & .cc-heading a.link { border: none; text-decoration: underline; text-underline-offset: 3px; color: var(--cc-green); font-weight: 600 }
+    & .cc-pair > section { display: flex; flex-direction: column }
+    & .cc-pair > section:first-child .footnote { margin-top: auto; min-height: 50px; padding-top: 20px }
+    & .selection { background: var(--card); padding: 14px 20px; border: 1px solid var(--cc-border); border-radius: 9px }
+    & .selection .mini [data-new="true"] { color: var(--cc-green) }
+    & .mini, & .mini span, & .selection { display: flex; align-items: center; justify-content: space-between; gap: 6px }
+    & .mini img, & .picker img { height: 36px; width: 36px; border-radius: 50%; background: var(--light) }
+    & .selection .mini span { margin-right: 13px; font-weight: 600 }
+    & .picktitle button:first-of-type { margin-left: auto }
+    & .picktitle button:last-child { margin-left: 0 }
+    & .picker section { display: grid; grid-template-columns: 130px 1fr; align-items: center; border-bottom: 1px solid var(--cc-border); padding: 12px 0 }
+    & .picker section > div { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px }
+    & .picker h2 { font-size: 18px }
+    & .picker button { display: grid; justify-items: center; gap: 3px; padding: 6px 0; font-size: 14px }
+    & .picker img { width: 42px; height: 42px }
+    & .picker button[aria-pressed="true"] { background: var(--cc-green); color: var(--page) }
+  }
+}
+
+@media (min-width: 1001px) {
+  .cc[data-page="brief"] {
+    & .cc-heading { min-height: 3.6em }
+    & .brief { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+    & .brief[data-sets="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+    & .brief article { display: grid; grid-row: span 6; grid-template-rows: subgrid; row-gap: 0; border: 1px solid var(--cc-border); border-radius: 9px; overflow-wrap: anywhere }
+    & .brief article > div { margin: 0 12px; padding: 5px 0; border-bottom: 1px solid var(--cc-border); font-size: 14px; min-height: 65px }
+    & .brief article > div:last-child { border: none }
+    & .brief .setname { display: grid; grid-template-columns: 1fr auto; align-items: center; min-height: 61px }
+    & .setname span { grid-column: 1/-1; color: var(--soft) }
+    & .setname h2 { letter-spacing: -.04em; font-size: 22px }
+    & .setname strong { font-size: 13px }
+    & .brief .mini { margin: 4px 0; height: 36px }
+    & .brief .mini > span { width: 36px; justify-content: center }
+    & .brief p { font-size: 15px; line-height: 1.25; white-space: pre-wrap }
+    & .brief:has(p[data-long="true"]) .cc-art { height: 7.5vh }
+    & .brief p[data-long="true"] { font-size: 14px; line-height: 1.14 }
+    & .brief .cc-quiet { padding: 0 }
+    & .ours { color: var(--cc-green) }
+    & .rival { color: var(--cc-rival) }
+    & .cc-example { margin-left: .6em; background: var(--ink); color: var(--page); padding: 0 5px; font-size: 13px; border-radius: 3px }
+  }
+}
+
+@media (min-width: 1001px) {
+  .cc-map-agents > .cc-art { height: 13vh; border-radius: 9px; margin-bottom: 1em }
+  .cc-map-agents .cc-links { justify-content: space-between }
+}
+
+@media (min-width: 1001px) and (max-height: 840px) {
+  .cc:has([data-long-names="true"]) {
+    & .cc-heading { min-height: 3.7em }
+    & .cc-pair section, & .cc-calls { padding-block: 8px }
+    & .cc-agents { margin: 6px 0 }
+    & .cc-agents :is(button, .cc-static) { padding-block: 5px }
+    & > .cc-art { height: 9vh }
+  }
 }
