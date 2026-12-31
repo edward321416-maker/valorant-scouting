@@ -1184,7 +1184,6 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .cc-deck:has(li:nth-child(8)) .cc-name { grid-column: 1 / -1; padding-block: .27em; }
 .cc-deck:has(li:nth-child(8)) .cc-art { display: none; }
 .cc-deck:has(li:nth-child(8)) .cc-rate { margin-inline: .5em; padding-block: .32em; }
-.cc[data-panel="true"] .cc-deck:has(li:nth-child(8)) { max-height: 24vh; }
 .cc[data-page="brief"] .cc-heading { min-height: 4.3em; }
 .cc[data-page="brief"] .cc-brief p { padding-top: .38em; margin-top: .45em; }
 .cc-deck > li { border: 1px solid var(--cc-border); border-radius: .6em; min-width: 0; }
