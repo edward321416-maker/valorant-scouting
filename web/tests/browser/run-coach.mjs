@@ -116,10 +116,20 @@ async function capture(p, name, look) {
       for (const el of document.querySelectorAll("body *")) {
         if (!el.offsetWidth || el.classList.contains("sr")) continue;
         const style = getComputedStyle(el), bounds = el.getBoundingClientRect();
+        // Full character art is deliberately zoomed to show the upper body.
+        // Measure the portrait frame and ensure its image covers it in both axes.
+        if (el.matches(".scrim-slot__pic img")) {
+          const frame = el.parentElement.getBoundingClientRect();
+          if (bounds.left > frame.left || bounds.top > frame.top || bounds.right < frame.right || bounds.bottom < frame.bottom) {
+            errors.add("portrait does not cover its frame");
+          }
+          continue;
+        }
+        const portrait = el.matches(".scrim-slot__pic");
         // Text may extend outside a tight line box without being clipped.
-        if (style.overflowX !== "visible" && el.clientWidth && el.scrollWidth > el.clientWidth + 2 ||
+        if (!portrait && style.overflowX !== "visible" && el.clientWidth && el.scrollWidth > el.clientWidth + 2 ||
             bounds.right > innerWidth + 1 || bounds.left < 0 ||
-            style.overflowY !== "visible" && el.clientHeight && el.scrollHeight > el.clientHeight + 2 && !el.matches("input,select")) {
+            !portrait && style.overflowY !== "visible" && el.clientHeight && el.scrollHeight > el.clientHeight + 2 && !el.matches("input,select")) {
           errors.add("clip " + el.tagName + "." + el.className + " " + el.scrollWidth + "/" + el.clientWidth +
             " " + el.scrollHeight + "/" + el.clientHeight);
         }
