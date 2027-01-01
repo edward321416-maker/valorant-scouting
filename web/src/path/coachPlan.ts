@@ -45,19 +45,21 @@ export function playable(pool: { status: string; maps: readonly string[] }, maps
     maps.every((m) => isScrimMap(m) && pool.maps.includes(m));
 }
 
-export const formatOf = (plan: Plan) => plan.format ?? "bo3";
+export const formatOf = (plan: Pick<Plan, "format">) => plan.format ?? "bo3";
+
+/** The settings with a patch applied. The upper team exists only for the upper-bracket format. */
+export function withSettings<T extends Pick<Plan, "first" | "format" | "upper">>(plan: T, updates: Partial<Pick<Plan, "first" | "format" | "upper">>): T {
+  const next = { ...plan, ...updates };
+  if (formatOf(next) === "upper-bo5") next.upper ??= "us";
+  else delete next.upper;
+  return next;
+}
 
 export function configure(book: Book, patch: Partial<Pick<Plan, "first" | "format" | "upper">>): Book {
   const key = book.active, peer = key === "A" ? "B" : "A";
   if (book[key].moves.length) return book;
-  function change(plan: Plan, updates: typeof patch): Plan {
-    const next = { ...plan, ...updates };
-    if (formatOf(next) === "upper-bo5") next.upper ??= "us";
-    else delete next.upper;
-    return next;
-  }
-  const next = { ...book, [key]: change(book[key], patch) };
-  if (patch.format && !book[peer].moves.length) next[peer] = change(book[peer], { format: patch.format });
+  const next = { ...book, [key]: withSettings(book[key], patch) };
+  if (patch.format && !book[peer].moves.length) next[peer] = withSettings(book[peer], { format: patch.format });
   return next;
 }
 
@@ -105,7 +107,8 @@ export function advance(plan: Plan, pool: readonly string[], move: Move): Plan {
   return { ...plan, moves: [...plan.moves, move] };
 }
 
-export function copyToOther(book: Book): Book {
+/** Also for the books of answer sheets: a copy is the whole of one plan. */
+export function copyToOther<P>(book: { active: "A" | "B"; A: P; B: P }): { active: "A" | "B"; A: P; B: P } {
   const active = book.active === "A" ? "B" : "A";
   return { ...book, active, [active]: structuredClone(book[book.active]) };
 }
