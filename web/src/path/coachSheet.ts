@@ -38,6 +38,11 @@ export const startSheets = (): SheetBook => ({ active: "A", A: freshSheet(), B: 
 export const orderId = (s: Settings): OrderId =>
   (formatOf(s) === "upper-bo5" ? `upper-bo5:${s.first}:${s.upper}` : `${formatOf(s)}:${s.first}`) as OrderId;
 
+export function orderSettings(id: OrderId): Settings {
+  const [format, first, upper] = id.split(":") as [Settings["format"], Team, Team | undefined];
+  return upper ? { first, format, upper } : { first, format };
+}
+
 export interface Shape {
   /** Turns 0 to 5. */
   turns: readonly { team: Team; action: string }[];
