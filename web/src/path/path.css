@@ -1578,6 +1578,7 @@ li[data-on] .vrow__answer { background: var(--page); border-color: var(--cc-gree
 @media (max-width: 1000px) {
   .cc .vsheet { grid-template-columns: minmax(0, 1fr); }
   .cc .vsheet > section + section { border-left: 0; border-top: 1px solid var(--cc-border); }
+  .cc .vsheet header { height: auto; min-height: 40px; padding-block: 3px; }
   .cc .vcards { grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); }
   .cc .vslot > .vpanel { position: static; }
   .cc .vslot[data-panel] .vsheet { display: none; }
