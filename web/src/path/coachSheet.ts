@@ -116,6 +116,14 @@ export function chooseRow(sheet: Sheet, turn: number, theirs: readonly string[],
     { ...o, rows: { ...o.rows, [key]: [map, ...(o.rows[key] ?? []).filter((m) => m !== map)] } });
 }
 
+/** Puts a suggested row at the END of its list: a row the coach chose stays in front of it (coachSheetView.ts). */
+export function addRow(sheet: Sheet, turn: number, theirs: readonly string[], map: string): Sheet {
+  const shape = shapeOf(sheet);
+  if (!fits(shape, turn, theirs, "them") || theirs.includes(map)) return sheet;
+  const key = situationKey(shape, turn, theirs);
+  return edit(sheet, (o) => o.rows[key]?.includes(map) ? o : { ...o, rows: { ...o.rows, [key]: [...(o.rows[key] ?? []), map] } });
+}
+
 export function setSide(sheet: Sheet, set: number, map: string, ours: Start): Sheet {
   if (!shapeOf(sheet).sets[set] || (ours !== "Attack" && ours !== "Defense")) return sheet;
   const key = noteKey(set, map);
