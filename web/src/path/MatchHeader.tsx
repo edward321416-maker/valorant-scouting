@@ -1,12 +1,15 @@
+import { PrepSteps } from "./PrepSteps";
 import { Crumb, Go } from "./parts";
 import { hrefOf, type Place } from "./route";
 
-export function MatchHeader({ us, them, series, step, ready, done, status }: {
+export function MatchHeader({ us, them, series, step, ready, done, status, back }: {
   us: string; them: string; series: string; step: "scout" | Place["coach"];
-  ready: boolean; done: boolean; status: string;
+  ready: boolean; done: boolean; status: string; back?: [string, string];
 }) {
   const link = (coach?: Place["coach"]) => hrefOf({ match: series, coach });
   return (
+    <>
+      {step && step !== "veto" && <PrepSteps step={step} series={series} them={them} done={done} ready={ready} back={back} />}
       <div className="cc-top">
         <Crumb items={[["Opponents", hrefOf({})], [us + " vs " + them, null]]} />
         <nav aria-label="Match prep">
@@ -18,5 +21,6 @@ export function MatchHeader({ us, them, series, step, ready, done, status }: {
         </nav>
         <span role="status">{status}</span>
       </div>
+    </>
   );
 }

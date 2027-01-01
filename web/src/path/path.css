@@ -1426,3 +1426,42 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .cc-vagents[data-wrap="true"] { height: auto; padding-block: .6em; }
 .cc-vagents[data-wrap="true"] .cc-vagents__list { flex-wrap: wrap; overflow: visible; }
 @media (max-width: 1000px) { .cc-vagents { grid-template-columns: 1fr; white-space: normal; height: auto; padding-block: .6em; row-gap: .3em; } .cc-vagents__list { flex-wrap: wrap; } }
+
+/* Match prep on desktop. The old header stays on narrow screens and during the legacy veto. */
+.prep-steps, .prep-save { display: none; }
+@media (min-width: 1001px) {
+  .prep-steps + .cc-top, .prep-legacy, .screen:has(> .prep-steps) :is(nav:has(> .crumb), .steps__back, .steps:not(:has(.btn))),
+  .cc:has(> .prep-steps) .cc-heading > :last-child, .cc-map-agents .cc-links > :first-child { display: none; }
+  .prep-save { display: block; font-size: .93em; }
+  .cc[data-page="prep"] .cc-heading { min-height: calc(8.3em - 58px); }
+  .prep-steps, .prep-button { font-size: clamp(15px, 1.1vw, 17px); }
+  .prep-steps { display: grid; grid-template-columns: 200px 1fr 200px; align-items: center; flex: none; height: 58px; border-block: 1px solid var(--cc-border); }
+  .prep-steps ol, .prep-steps li, .prep-steps li > *, .prep-steps > div { display: flex; align-items: center; }
+  .prep-steps ol { justify-content: center; }
+  .prep-steps li { color: var(--soft); font-weight: 600; white-space: nowrap; }
+  .prep-steps li > * { gap: 8px; }
+  .prep-steps li + li::before { content: ""; width: 26px; height: 2px; background: var(--cc-border); opacity: .55; margin: 0 18px 0 12px; }
+  .prep-steps i { font-style: normal; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--cc-border); font-size: 14px; font-weight: 700; }
+  .prep-steps a { color: var(--ink); }
+  .prep-steps [data-state="done"] i { background: var(--us-tint); border-color: var(--cc-green); color: var(--cc-green); }
+  .prep-steps [aria-current] > * { color: var(--cc-green); font-weight: 800; font-size: 1.16em; }
+  .prep-steps [aria-current] i { background: var(--cc-green); border-color: var(--cc-green); color: var(--page); width: 30px; height: 30px; font-size: 16px; }
+  .prep-steps > div:last-child { justify-content: end; gap: 10px; }
+  .prep-steps small { text-align: right; font-size: 12.5px; line-height: 1.2; color: var(--soft); }
+  .prep-button { display: inline-flex; align-items: center; white-space: nowrap; font-weight: 600; padding-inline: .85em; height: 37px; border-radius: 6px; border: 1px solid var(--cc-border); }
+  .prep-button[aria-disabled] { border-style: dashed; color: var(--soft); }
+  .prep-steps .prep-next { background: var(--cc-green); color: var(--page); border-color: var(--cc-green); }
+  .prep-steps a:hover, a.prep-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .prep-steps a:focus-visible, a.prep-button:focus-visible { outline-color: var(--cc-green); }
+}
+@media (min-width: 1001px) and (max-width: 1260px) {
+  .prep-steps { grid-template-columns: 165px 1fr 165px; font-size: 14px; }
+  .prep-steps li + li::before { width: 12px; margin-inline: 6px; }
+  .prep-steps li > * { gap: 4px; }
+  .prep-steps .prep-button { padding-inline: .45em; font-size: 14px; }
+}
+@media (min-width: 1001px) and (max-height: 800px) {
+  .cc[data-page="prep"] .vline:has(.retry) { margin-top: 2px; }
+  .cc[data-page="prep"] .retry__btn { padding-block: .08em; }
+  .cc-map-agents:has(.retry) .cc-heading { min-height: 4em; }
+}

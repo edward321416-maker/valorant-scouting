@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import type { MatchEntry } from "../matchLink";
 import type { MatchPrep } from "../prep/model";
+import { ScoutSteps } from "./PrepSteps";
 import { Frame } from "./Frame";
 import { mapName, shortTeam } from "./names";
 import { Crumb, Retry, Steps, Title } from "./parts";
@@ -106,6 +107,7 @@ export function VetoWhy({ entry, prep, entryId, open }: { open: string | null; e
   const vetoHref = hrefOf({ match: entry.series, open });
   return (
     <Frame title={`${them}: why these maps · Opponent Scout`} kind="rates" entry={entryId}>
+      <ScoutSteps entry={entry} prep={prep} back={["Scout", vetoHref]} />
       <Crumb items={[["Opponents", hrefOf({})], [them, vetoHref], ["Why we say this", null]]} />
       <Title>Map win rates</Title>
       {record ? <Table entry={entry} prep={prep} record={record} /> : notice ? <Retry text={notice.text} retry={notice.retry || busy ? retry : null} busy={busy} role={notice.role} slot="why" series={entry.series} /> : null}

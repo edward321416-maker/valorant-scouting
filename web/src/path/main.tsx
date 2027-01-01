@@ -373,6 +373,7 @@ function MatchReady({
   if (settled.view === "after-maps" && look && look.advice) {
     return (
       <AfterMaps
+        prep={data.prep}
         entry={entry}
         after={look.after}
         advice={look.advice}

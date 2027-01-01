@@ -29,13 +29,12 @@ export function MapAgents({ match: { entry, prep }, map, assets, recent }: {
   const [tier, setTier] = useState<Tier>("Main");
   return <div className="cc cc-map-agents">
     <MatchHeader us={shortTeam(entry.us.name)} them={opponent} series={series} step="scout" ready={ready}
-      done={simulate(book[book.active], pool).done} status={status} />
+      done={simulate(book[book.active], pool).done} status={status} back={["Scout", hrefOf({ match: series, open: map })]} />
     <div className="cc-heading">
       <Title>{mapName(map)} · Agents</Title>
       <span>Official games and local scrims</span>
-      {ready ? <Go className="cc-action" href={hrefOf({ match: series, coach: "veto" })}
-        onClick={() => { if (book.active !== "A") save({ ...book, active: "A" }); }}>
-        {vetoActionLabel(book.A, "A")} →
+      {ready ? <Go className="cc-action" href={hrefOf({ match: series, coach: "veto" })}>
+        {vetoActionLabel(book[book.active], book.active)} →
       </Go> : <strong>Simulation needs a confirmed seven-map pool.</strong>}
     </div>
     <Landscape assets={assets} map={map} />

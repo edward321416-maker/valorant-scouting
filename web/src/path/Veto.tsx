@@ -146,7 +146,8 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
           if (window.confirm(`Replace Plan ${other} with a copy of ${label}, including agents and calls? This cannot be undone.`))
             switchPlan(copyToOther(book));
         }}>Copy to Plan {other}</button>
-        <span>Riot veto order{locked && inVeto && <small id="locked">Reset the plan to change the format</small>}</span>
+        {!inVeto && <span className="prep-save" role="status">{status}</span>}
+        <span className={inVeto ? undefined : "prep-legacy"}>Riot veto order{locked && inVeto && <small id="locked">Reset the plan to change the format</small>}</span>
         {inVeto ? <>
           <select aria-label="Format" disabled={locked || !!panel} value={format}
             aria-describedby={locked ? "locked" : undefined}
