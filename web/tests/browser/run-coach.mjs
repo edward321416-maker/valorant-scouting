@@ -126,7 +126,8 @@ async function switchLook(page, desired) {
   assert.equal(await check(), desired);
 }
 
-async function capture(p, name, look) {
+// `hold` puts back what moving the mouse and switching the look take away, a card that is pointed at.
+async function capture(p, name, look, hold) {
   await switchLook(p, look);
   if (!NO_ART) await p.waitForFunction(() => !document.querySelector(".cc-art svg, .scrim-face > span")
     && [...document.images].every(i => i.naturalWidth > 0));
@@ -134,6 +135,7 @@ async function capture(p, name, look) {
   for (const [width, height] of [[1366, 768], [1440, 900]]) {
     await p.setViewportSize({ width, height });
     await p.mouse.move(2, 2);
+    if (hold) await hold();
     const stats = await p.evaluate(async () => {
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const errors = new Set(), ratios = { text: 99, border: 99 };

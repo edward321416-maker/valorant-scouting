@@ -152,7 +152,8 @@ export async function checkBar({ context, url, capture }) {
     assert.equal(p.url(), url + "&open=bind");
     await link(p, "Set prep").click();
     await checkStep(p, 3, "Map veto", "Brief");
-    await p.locator(".cc-toolbar").getByRole("status").filter({ hasText: "Saved" }).waitFor();
+    // An old draft counts as saved in this browser; the sheet's own entry is written with the first edit.
+    await p.locator(".cc-toolbar").getByRole("status").filter({ hasText: "This browser" }).waitFor();
     await shot("prep");
     await link(p, "Brief →").click();
     await checkStep(p, 4, "Set prep");
@@ -198,9 +199,10 @@ export async function checkBar({ context, url, capture }) {
     assert.equal(await q.getByRole("navigation", { name: "Steps" }).count(), 0);
     await capture(q, "bar-record-habits", "white");
     await capture(q, "bar-record-habits", "black");
-    // Map veto keeps its step line.
+    // Map veto has the bar too, so its step line is not shown.
     await q.goto(url + "&coach=veto&open=bind");
-    await q.getByRole("navigation", { name: "Steps" }).waitFor();
+    await checkStep(q, 2, "Scout");
+    assert.equal(await q.getByRole("navigation", { name: "Steps" }).count(), 0);
 
     // Our scrims from the sheet for the players: the widest back button stays clear of the title.
     const s = await withHabits.newPage();
@@ -258,8 +260,7 @@ export async function checkBar({ context, url, capture }) {
         await q.keyboard.press("Escape");
         await link(q, "Map veto →").click();
         await q.locator(".vline").getByText(foot, { exact: true }).waitFor();
-        await q.getByRole("button", { name: "Select Bind" }).click();
-        await q.getByRole("button", { name: "Ban Bind →" }).click();
+        await q.getByRole("button", { name: "Choose Bind" }).click();
         await q.getByRole("button", { name: "Undo", disabled: false }).waitFor();
       }
     } finally { await env.close(); }
