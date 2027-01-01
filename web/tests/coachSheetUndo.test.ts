@@ -168,6 +168,73 @@ test("undo does not touch a plan that chose another format since", () => {
   assert.equal(draft.snapshot().book.B.format, "upper-bo5");
 });
 
+/** Team A and format of one plan. */
+const settings = (draft: Draft, key: "A" | "B") => {
+  const { first, format, upper } = draft.snapshot().book[key];
+  return [first, format, upper];
+};
+
+// A step holds only the settings its press changed, so what came from the other plan stays.
+test("undoing Team A on B keeps the format B has since taken from A", () => {
+  const draft = createSheetDraft(f, memory());
+  show(draft, "B");
+  draft.configure({ first: "them" });
+  show(draft, "A");
+  draft.configure({ format: "bo5" });
+  assert.deepEqual(settings(draft, "B"), ["them", "bo5", undefined]);
+  show(draft, "B");
+  draft.undo();
+  assert.deepEqual(settings(draft, "B"), ["us", "bo5", undefined]);
+  assert.deepEqual(settings(draft, "A"), ["us", "bo5", undefined]);
+  assert.equal(draft.snapshot().canUndo, false);
+});
+
+test("undoing Team A on B does not bring back a format that A has taken back since", () => {
+  const draft = createSheetDraft(f, memory());
+  draft.configure({ format: "bo5" });
+  show(draft, "B");
+  draft.configure({ first: "them" });
+  show(draft, "A");
+  draft.undo();
+  assert.deepEqual(settings(draft, "B"), ["them", undefined, undefined], "B keeps its own Team A");
+  assert.ok(!("format" in draft.snapshot().book.B));
+  show(draft, "B");
+  draft.undo();
+  assert.deepEqual(settings(draft, "B"), ["us", undefined, undefined]);
+  assert.ok(!("format" in draft.snapshot().book.B));
+});
+
+test("an upper team step taken back after the other plan left that format is used up, not stuck", () => {
+  const draft = createSheetDraft(f, memory());
+  draft.configure({ format: "upper-bo5" });
+  show(draft, "B");
+  draft.configure({ upper: "them" });
+  show(draft, "A");
+  draft.configure({ format: "bo3" });
+  show(draft, "B");
+  assert.deepEqual(settings(draft, "B"), ["us", "bo3", undefined]);
+  draft.undo();
+  assert.deepEqual(settings(draft, "B"), ["us", "bo3", undefined]);
+  assert.equal(draft.snapshot().status, "Autosave · This browser", "two empty Bo3 plans need no entry");
+  assert.equal(draft.snapshot().canUndo, false);
+});
+
+test("a format step puts back the upper team it removed or added", () => {
+  const draft = createSheetDraft(f, memory());
+  draft.configure({ format: "upper-bo5" });
+  draft.configure({ upper: "them" });
+  draft.configure({ first: "them" });
+  draft.configure({ format: "bo5" });
+  draft.undo();
+  assert.deepEqual(settings(draft, "A"), ["them", "upper-bo5", "them"]);
+  draft.undo();
+  assert.deepEqual(settings(draft, "A"), ["us", "upper-bo5", "them"]);
+  draft.undo();
+  assert.deepEqual(settings(draft, "A"), ["us", "upper-bo5", "us"]);
+  draft.undo();
+  assert.deepEqual(open(draft), freshSheet());
+});
+
 test("Reset and a copy onto a plan empty its steps", () => {
   const draft = createSheetDraft(f, memory());
   draft.press(answer("corrode"));

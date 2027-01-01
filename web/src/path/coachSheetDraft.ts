@@ -2,7 +2,7 @@
 // map pool. An old draft is read only while there is no new entry, and is never written or deleted.
 import type { StorageLike } from "../prep/store.ts";
 import { exact, fixtureKey, object, readDraft, validFixture, validNotes, type Fixture } from "./coachDraft.ts";
-import { copyToOther, formatOf, noteKey, simulate } from "./coachPlan.ts";
+import { copyToOther, formatOf, noteKey, simulate, withSettings } from "./coachPlan.ts";
 import {
   ORDER_IDS, configureSheets, isBlank, orderSettings, planOf, resetSheet, shapeOf, sheetFromPlan, situationKey, startSheets,
   theirTurnsBefore, type Settings, type Shape, type Sheet, type SheetBook,
@@ -80,18 +80,22 @@ interface Snapshot {
   canUndo: boolean;
 }
 export const UNDO_LIMIT = 100;
-/** One press: the orders before it, the settings only when the press changed them, and what it did to the other plan. */
+/** One press: the orders before it, the earlier value of each setting it changed, and what it did to the other plan. */
 interface Step {
   orders: Sheet["orders"];
-  settings?: Settings;
+  settings?: Partial<Settings>;
   peer?: { from: Settings; to: Settings["format"] };
 }
 const noSteps = (): Record<"A" | "B", Step[]> => ({ A: [], B: [] });
 const settingsOf = ({ first, format, upper }: Sheet): Settings => ({ first, format, upper });
-/** The sheet with other settings; a field that is not there stays not there. */
-function restore(sheet: Sheet, { first, format, upper }: Settings): Sheet {
-  const { format: _, upper: __, ...rest } = sheet;
-  return { ...rest, first, set: 0, ...(format && { format }), ...(upper && { upper }) };
+/** Only the settings that differ, as they were before: what the other plan changes is not a press here. */
+const changed = (before: Sheet, after: Sheet) => Object.fromEntries(
+  (["first", "format", "upper"] as const).filter((k) => before[k] !== after[k]).map((k) => [k, before[k]])) as Partial<Settings>;
+/** The sheet with earlier settings put back. A format that was not there is gone again; the upper team follows it. */
+function restore(sheet: Sheet, earlier: Partial<Settings>): Sheet {
+  const next = withSettings(sheet, earlier);
+  if ("format" in earlier && !earlier.format) delete next.format;
+  return { ...next, set: 0 };
 }
 /** What storage held. The old entry counts only while there is no new one. */
 interface Stored {
@@ -198,7 +202,7 @@ export function createSheetDraft(f: Fixture, storage: StorageLike | null, locks?
       if (next === book) return;
       const open = book.active, peer = open === "A" ? "B" : "A";
       const followed = next[peer] === book[peer] ? undefined : { from: settingsOf(book[peer]), to: next[peer].format };
-      save(next, () => remember(open, { orders: book[open].orders, settings: settingsOf(book[open]), peer: followed }));
+      save(next, () => remember(open, { orders: book[open].orders, settings: changed(book[open], next[open]), peer: followed }));
     },
     undo() {
       const { book } = state, open = book.active, peer = open === "A" ? "B" : "A";
@@ -208,7 +212,7 @@ export function createSheetDraft(f: Fixture, storage: StorageLike | null, locks?
       const next = { ...book, [open]: step.settings ? restore(mine, step.settings) : mine };
       // The other plan goes back only while it is still empty and still has the format it was given.
       if (step.peer && isBlank(book[peer]) && book[peer].format === step.peer.to)
-        next[peer] = restore(book[peer], { ...step.peer.from, first: book[peer].first });
+        next[peer] = restore(book[peer], { format: step.peer.from.format, upper: step.peer.from.upper });
       save(next, () => { steps[open] = steps[open].slice(0, -1); });
     },
     reset() {
