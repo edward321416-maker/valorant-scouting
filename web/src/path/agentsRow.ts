@@ -29,11 +29,11 @@ export const gamesWord = (n: number) => `${n} ${n === 1 ? "game" : "games"}`;
 /** The row for the selected map (or none yet). `use` is the opponent's agents on that map, null when no map is selected. */
 export function agentsRow(opponent: string, map: string | null, use: OpponentAgents | null): AgentsRow {
   if (!map || !use) {
-    const text = `Select a map to see ${opponent}'s agents there.`;
+    const text = `Select a map to see the agents ${opponent} used there.`;
     return { kind: "message", text };
   }
   if (use.state === "none") {
-    const text = `${opponent} has no official games on ${mapName(map)}.`;
+    const text = `No official ${opponent} games on ${mapName(map)}.`;
     return { kind: "message", text };
   }
   if (use.state === "unavailable") {

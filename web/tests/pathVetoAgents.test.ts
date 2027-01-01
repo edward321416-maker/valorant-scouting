@@ -75,8 +75,8 @@ test("agents: the second line of the row says 'Win rate with each agent'; the ti
 });
 
 test("agents: no map selected, no games, and no agents for a map with games each have their own sentence", () => {
-  assert.deepEqual(agentsRow("Emberline", null, null), { kind: "message", text: "Select a map to see Emberline's agents there." });
-  assert.equal(agentsRow("Emberline", "haven", agentsOf(summary.them, "haven")).kind === "message" && (agentsRow("Emberline", "haven", agentsOf(summary.them, "haven")) as { text: string }).text, "Emberline has no official games on Haven.");
+  assert.deepEqual(agentsRow("Emberline", null, null), { kind: "message", text: "Select a map to see the agents Emberline used there." });
+  assert.equal(agentsRow("Emberline", "haven", agentsOf(summary.them, "haven")).kind === "message" && (agentsRow("Emberline", "haven", agentsOf(summary.them, "haven")) as { text: string }).text, "No official Emberline games on Haven.");
   const missing = agentsRow("Emberline", "split", agentsOf(summary.them, "split"));
   assert.deepEqual(missing, { kind: "message", text: "Agents unavailable for this map.", hidden: "Emberline on Split. " });
   const none = agentsRow("Emberline", "haven", agentsOf(summary.them, "haven"));

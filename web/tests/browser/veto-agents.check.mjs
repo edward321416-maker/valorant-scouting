@@ -40,7 +40,7 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       await row(p).waitFor();
       const none = await box(p);
       assert.ok(none.row, "the box is there before a map is chosen");
-      assert.equal(await row(p).locator("[role=status] p").innerText(), "Select a map to see Emberline's agents there.");
+      assert.equal(await row(p).locator("[role=status] p").innerText(), "Select a map to see the agents Emberline used there.");
       assert.equal(none.page, height);
       if (look === "white" && width === 1366) await shot("20-veto-agents-none");
       // A map with ten agents, then with one game, then without games, then with five agents: nothing moves.
@@ -86,7 +86,7 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       assert.equal(await live(p).locator("li").count(), 0, "the list stands outside the live region");
       // No games on the map.
       await button(p, "Select Icebox").click();
-      assert.equal(await row(p).locator("[role=status] p").innerText(), "Emberline has no official games on Icebox.");
+      assert.equal(await row(p).locator("[role=status] p").innerText(), "No official Emberline games on Icebox.");
       assert.equal((await box(p)).row.height, none.row.height);
       if (width === 1366) await shot("22-veto-agents-no-games");
       // Live region: one element that stays mounted, its text changes with every choice, in all four states.
@@ -97,7 +97,7 @@ export async function checkVetoAgents({ context, url, capture }, look) {
         states.push((await live(p).innerText()).replace(/\s+/g, " "));
         assert.ok(await p.evaluate(() => window.__live === document.querySelector(".cc-vagents [role=status]") && window.__live.isConnected), "same element, still mounted");
       }
-      assert.deepEqual(states, ["Emberline on Lotus Win rate with each agent", "Emberline has no official games on Icebox.", "Emberline on Lotus Win rate with each agent", "Emberline on Haven Win rate with each agent"]);
+      assert.deepEqual(states, ["Emberline on Lotus Win rate with each agent", "No official Emberline games on Icebox.", "Emberline on Lotus Win rate with each agent", "Emberline on Haven Win rate with each agent"]);
       const snap = await row(p).ariaSnapshot();
       assert.match(snap, /region "Emberline agents on the selected map"/);
       assert.match(snap, /status/);
