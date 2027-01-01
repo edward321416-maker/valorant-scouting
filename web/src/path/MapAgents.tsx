@@ -42,7 +42,7 @@ export function MapAgents({ match: { entry, prep }, map, assets, recent }: {
     {notice && <Retry text={notice.text} retry={notice.retry || busy ? retry : null} busy={busy}
       role={notice.role} slot="composition" series={series} />}
     <div className="cc-pair" tabIndex={-1} data-retry-target="composition">
-      <OpponentCard map={map} assets={assets} record={record} pending={notice?.role === "status"} opponent={opponent} />
+      <OpponentCard map={map} assets={assets} record={record} pending={notice?.role === "status"} opponent={opponent} counts />
       <PracticeCard key={tier} map={map} tier={tier} assets={assets} switchTier={setTier}
         useOurs={() => save(removeExamples(book))} />
     </div>

@@ -53,10 +53,26 @@ export interface ScreenSide {
   sideRounds(map: string): SideRoundsShare | null;
 }
 
+/** One agent the opponent used on a map: in how many of the counted games, and how many of those they won. */
+export interface AgentUse {
+  agent: string;
+  played: number;
+  won: number;
+}
+
+/** What the public summary says about the opponent's agents on one map. */
+export type OpponentAgents =
+  | { state: "list"; games: number; agents: AgentUse[] }
+  | { state: "none" }
+  | { state: "unavailable" };
+
 export interface ScreenRecord {
   mode: "detail" | "summary";
   /** Opponent composition from the same verified sample as the opponent's map rate. */
   opponentFive(map: string): import("./coachComposition").Composition | "empty" | null;
+  /** Agents the opponent used on `map`, most games first, then by name. null when this record has no agent counts at all
+   *  (an older summary or local detail mode): then no screen shows them. */
+  opponentAgents(map: string): OpponentAgents | null;
   us: ScreenSide;
   them: ScreenSide;
   word(map: string): RateWord;

@@ -2,6 +2,9 @@
 // contexts, a synthetic match and its calls, plus a capture/layout assertion callback.
 import assert from "node:assert/strict";
 
+// A change is saved under an asynchronous browser lock (coachDraft.ts); in a freshly started browser the first lock request
+// can take several hundred milliseconds. Going away or reloading before "Saving…" is over would lose the change, so wait for it.
+const quiet = p => p.waitForFunction(() => !document.body.innerText.includes("Saving…"), null, { polling: 50 });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const link = (page, name) => page.getByRole("link", { name, exact: true });
 const text = (page, name) => page.getByText(name, { exact: true });
@@ -78,6 +81,7 @@ async function scenes({ context, url, capture, calls }, look) {
     await p.keyboard.press("Escape");
     await p.waitForFunction(() => document.activeElement.dataset.slot === "our-1");
     await button(p, "Load example five").click();
+    await quiet(p);
     await p.reload();
     await text(p, "Example five & scrims").waitFor();
     await shot("07-prep-example");
@@ -139,9 +143,9 @@ export async function checkPrep(options) {
 }
 
 const ourFive = ["raze", "fade", "brimstone", "viper", "cypher"];
-const draft = p => p.evaluate(() => JSON.parse(localStorage.getItem(
+const draft = async p => { await quiet(p); return p.evaluate(() => JSON.parse(localStorage.getItem(
   Object.keys(localStorage).find(k => k.startsWith("coach-plan:v1:"))
-))?.book);
+))?.book); };
 async function seed(p, map, count, wins) {
   await p.evaluate(({ map, count, wins, five }) => {
     const changedAt = "2026-12-27T00:00:00.000Z";
@@ -169,10 +173,12 @@ async function ownScrims(p, shot, calls) {
   assert.equal(book.A.notes["4:corrode"].defense, "Stay together");
   await p.getByRole("button", { name: /^Set 1 / }).click();
   await seed(p, "lotus", 7, 5);
+  await quiet(p);
   await p.reload();
   await text(p, "None of our scrims are on Bind yet").waitFor();
   assert.equal(await button(p, "Load example five").count(), 0);
   await seed(p, "bind", 5, 3);
+  await quiet(p);
   await p.reload();
   await button(p, "Load our five").waitFor();
   await shot("15-load-our-five");
@@ -181,6 +187,7 @@ async function ownScrims(p, shot, calls) {
   await text(p, "Lake").waitFor();
   assert.ok((await p.locator(".cc-pair").innerText()).includes("3W–2L"));
   await shot("16-own-record-read");
+  await quiet(p);
   await p.reload();
   await button(p, "Read our scrims").waitFor();
   assert.equal(await text(p, "Lake").count(), 0);
@@ -191,6 +198,7 @@ async function ownScrims(p, shot, calls) {
   await link(p, "Our scrims on Lotus: 5W-2L").waitFor();
   await shot("probe-stats-veto");
   const q = await p.context().newPage();
+  await quiet(q);
   await q.goto(p.url().split("&")[0]);
   await link(q, "Lotus stats").click();
   await link(q, "Our scrims on Lotus: 5W-2L").waitFor();
@@ -245,10 +253,13 @@ async function edgeCases(options) {
   const p = await c.newPage();
   async function checkBack(target, previous) {
     await target.waitFor();
+    await quiet(p);
     await p.reload();
     await target.waitFor();
+    await quiet(p);
     await p.goBack();
     await previous.waitFor();
+    await quiet(p);
     await p.goForward();
     await target.waitFor();
   }
@@ -262,12 +273,12 @@ async function edgeCases(options) {
     await text(p, "No round data").first().waitFor();
     assert.equal(await p.getByText(/^Our scrims on /).count(), 0);
     await link(p, "Next: agents on Bind →").click();
-    await checkBack(text(p, "No single most used five"), text(p, "Bind record"));
+    await checkBack(text(p, "No single most used five · Win rate with each agent"), text(p, "Bind record"));
     await link(p, "Start Plan A veto →").click();
-    await checkBack(format, text(p, "No single most used five"));
+    await checkBack(format, text(p, "No single most used five · Win rate with each agent"));
     await bans(p);
     await confirmMap(p, "Pick", "Bind");
-    await checkBack(side(p, "They start Attack"), link(p, "Continue Plan A veto →"));
+    await checkBack(side(p, "They start Attack"), link(p, "Review Plan A veto →"));
     assert.equal(await text(p, "No round data").count(), 2);
     const fixture = 'coach-plan:v1:' + JSON.stringify(["900001", "79", "97", Date.parse("2031-08-29T21:00:00Z"),
       ["ascent", "bind", "corrode", "haven", "icebox", "lotus", "sunset"]]);
@@ -279,6 +290,7 @@ async function edgeCases(options) {
     const plan = { first: "us", moves, notes, set: 0 };
     const book = { active: "A", A: plan, B: plan };
     await p.evaluate(data => localStorage.setItem(data.fixture, JSON.stringify(data)), { version: 1, fixture, book });
+    await quiet(p);
     await p.reload();
     await link(p, "Prepare sets →").click();
     await checkBack(text(p, "Our five"), link(p, "Prepare sets →"));
@@ -325,8 +337,8 @@ async function joined({ context, url }) {
   const c = await context({ roundProbe: true });
   const p = await c.newPage();
   const scrims = url.split("?")[0] + "?scrims=";
-  const stored = () => p.evaluate(() => Object.entries(localStorage)
-    .filter(([key]) => /^(coach-plan:|c9path\.)/.test(key)).sort());
+  const stored = async () => { await quiet(p); return p.evaluate(() => Object.entries(localStorage)
+    .filter(([key]) => /^(coach-plan:|c9path\.)/.test(key)).sort()); };
   try {
     await start(p, url);
     await bans(p);
@@ -349,12 +361,15 @@ async function joined({ context, url }) {
     assert.deepEqual(own(await stored()), own(before));
     await button(p, "Clear five").click();
     await seed(p, "lotus", 7, 5);
+    await quiet(p);
     await p.goto(scrims);
     await button(p, "See the example").click();
     await button(p, "Back to your own.").waitFor();
+    await quiet(p);
     await p.goto(url + "&coach=prep");
     await link(p, "Add a scrim on Bind").click();
     assert.equal(await button(p, "Bind").getAttribute("aria-pressed"), "true");
+    await quiet(p);
     await p.goBack();
     await text(p, "None of our scrims are on Bind yet").waitFor();
     await link(p, "Scout").click();
@@ -369,12 +384,14 @@ async function joined({ context, url }) {
     await link(p, "Our scrims on Lotus: 5W-2L").click();
     await p.getByRole("complementary", { name: "The five we want on Lotus" }).waitFor();
     assert.equal(await p.locator(".scrim-list__score").count(), 7);
+    await quiet(p);
     await p.goBack();
     await link(p, "Our scrims on Lotus: 5W-2L").waitFor();
     await link(p, "Bind stats").click();
     await link(p, "Next: agents on Bind →").click();
     await link(p, "Open Bind scrims →").click();
     await p.getByRole("complementary", { name: "The five we want on Bind" }).waitFor();
+    await quiet(p);
     await p.goBack();
     await link(p, "Edit wanted five").click();
     await p.waitForURL("**?scrims=five&map=bind");
@@ -383,13 +400,17 @@ async function joined({ context, url }) {
     await p.locator("#scrim-player-4").fill("Test assignment");
     await button(p, "Save").click();
     await text(p, "Main · Match ready").waitFor();
+    await quiet(p);
     await p.goBack();
-    await link(p, "Continue Plan A veto →").waitFor();
+    await link(p, "Review Plan A veto →").waitFor();
+    await quiet(p);
     await p.goto(url + "&coach=prep");
     await seedResults(p);
+    await quiet(p);
     await p.goto(scrims);
     await button(p, "See the example").click();
     await button(p, "Back to your own.").waitFor();
+    await quiet(p);
     await p.goto(url + "&coach=prep");
     await button(p, "Load our five").click();
     await text(p, "Match ready").waitFor();
@@ -401,6 +422,7 @@ async function joined({ context, url }) {
     await button(p, "Read our scrims").waitFor();
     assert.equal(await text(p, "Test assignment").count(), 0);
     assert.equal(await text(p, "Match ready").count(), 0);
+    await quiet(p);
     await p.goto(scrims);
     await button(p, "Back to your own.").click();
     await p.evaluate(() => { navigator.clipboard.writeText = async value => { window.snapshot = value; }; });
@@ -408,6 +430,7 @@ async function joined({ context, url }) {
     await p.waitForFunction(() => window.snapshot);
     const local = await stored();
     const hash = await p.evaluate(() => new URL(window.snapshot).hash);
+    await quiet(p);
     await p.goto(scrims + "map&map=bind" + hash);
     await text(p, "View only").waitFor();
     await text(p, "Review this").waitFor();

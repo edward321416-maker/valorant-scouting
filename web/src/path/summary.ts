@@ -11,7 +11,7 @@
 // expected, a rate without its count, a count without its rate, a negative, fractional or impossible value, or a map the chosen
 // context does not have makes the whole file unreadable (one failed load, as in spec 5.11). Map names are compared in lower
 // case; two names that differ only in case make the file unreadable (no guess which one is meant).
-import { canonical, validComposition, type Composition } from "./coachComposition.ts";
+import { canonical, validAgents, validComposition, type AgentGames, type Composition } from "./coachComposition.ts";
 import { LoadError } from "../prep/loadState.ts";
 import { MAX_GAMES, roundsFit } from "./roundRules.ts";
 
@@ -34,6 +34,9 @@ export interface SideRounds {
 export interface SideSummary {
   composition?: Composition;
   rounds?: SideRounds;
+  /** Opponent only: in how many of the counted games each agent was used on this map. Absent when the producer could not
+   *  count every one of those games; never present on a map without games or on our side. */
+  agents?: AgentGames;
   /** Games counted in the rate (games of the last confirmed five on this map, as the producer decides; not decided here). */
   games: number;
   /** Whole percent of maps won, 0 to 100; null exactly when `games` is 0. Never made up for a map without games. */
@@ -70,10 +73,13 @@ function cell(v: unknown, allowComposition: boolean): v is SideSummary {
   if (!isObj(v)) return false;
   const extra = allowComposition && Object.hasOwn(v, "composition");
   const withRounds = Object.hasOwn(v, "rounds");
-  if (!only(v, ["games", "rate", ...(withRounds ? ["rounds"] : []), ...(extra ? ["composition"] : [])])) return false;
+  const withAgents = Object.hasOwn(v, "agents");
+  if (!only(v, ["games", "rate", ...(withRounds ? ["rounds"] : []), ...(extra ? ["composition"] : []), ...(withAgents ? ["agents"] : [])])) return false;
   const { games, rate } = v;
   if (typeof games !== "number" || !Number.isInteger(games) || games < 0 || games > MAX_GAMES) return false;
   if (extra && !validComposition(v.composition, games)) return false;
+  // Only the release check requires the key order (agents last, names alphabetical); refusing a whole match for it would hurt the coach and protect nobody.
+  if (withAgents && !(allowComposition && validAgents(v.agents, games, v.composition, rate))) return false;
   if (withRounds && !validRounds(v.rounds, games, rate)) return false;
   if (games === 0) return rate === null;
   return typeof rate === "number" && Number.isInteger(rate) && rate >= 0 && rate <= 100

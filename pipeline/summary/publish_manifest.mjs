@@ -1,7 +1,7 @@
 // Private build-time manifest & fail-closed release guard for public match_record_summary.json packaging.
 // Binds staged match_prep.json context (series_id, cutoff_utc, teams, sorted map pool, prep_sha256) and summary SHA-256
 // WITHOUT adding any public identifier to match_record_summary.json.
-import { validComposition } from "../../web/src/path/coachComposition.ts";
+import { validAgents, validComposition } from "../../web/src/path/coachComposition.ts";
 import { MAX_GAMES, roundsFit } from "../../web/src/path/roundRules.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -72,7 +72,8 @@ export function validatePublicSummary(raw, poolMaps) {
       seen.add(m);
       const extra = sideName === "them" && isPlainObj(cell) && Object.hasOwn(cell, "composition");
       const withRounds = isPlainObj(cell) && Object.hasOwn(cell, "rounds");
-      const keys = ["games", "rate", ...(withRounds ? ["rounds"] : []), ...(extra ? ["composition"] : [])];
+      const withAgents = sideName === "them" && isPlainObj(cell) && Object.hasOwn(cell, "agents");
+      const keys = ["games", "rate", ...(withRounds ? ["rounds"] : []), ...(extra ? ["composition"] : []), ...(withAgents ? ["agents"] : [])];
       if (!isPlainObj(cell) || !onlyKeys(cell, keys)) {
         errors.push(`${sideName}.${k}: invalid cell keys`);
         continue;
@@ -84,6 +85,11 @@ export function validatePublicSummary(raw, poolMaps) {
       else if (games === 0 && rate !== null) errors.push(`${sideName}.${k}: zero games must have null rate`);
       else if (games > 0 && (!Number.isInteger(rate) || rate < 0 || rate > 100 || Math.round((Math.round((rate * games) / 100) * 100) / games) !== rate)) {
         errors.push(`${sideName}.${k}: impossible rate ${rate} for ${games} games`);
+      }
+      if (withAgents) {
+        if (!validAgents(cell.agents, games, cell.composition, cell.rate)) errors.push(`${sideName}.${k}: invalid agents`);
+        else if (Object.keys(cell).at(-1) !== "agents") errors.push(`${sideName}.${k}: agents must be the last key of the cell`);
+        else if (Object.keys(cell.agents).some((name, i, all) => i > 0 && all[i - 1] > name)) errors.push(`${sideName}.${k}: agents not in alphabetical order`);
       }
       const gamesInRange = Number.isInteger(games) && games >= 0 && games <= MAX_GAMES;
       if (withRounds && gamesInRange) for (const err of roundsErrors(cell.rounds, games, rate)) errors.push(`${sideName}.${k}: ${err}`);
