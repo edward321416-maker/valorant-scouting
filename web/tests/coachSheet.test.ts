@@ -4,7 +4,7 @@ import { advance, copyToOther, editNotes, simulate, type Plan, type Start, type 
 import { removeExamples } from "../src/path/coachPractice.ts";
 import {
   ORDER_IDS, answerAt, chooseRow, configureSheets, freshSheet, isBlank, orderId, planOf, resetSheet, setAnswer,
-  setSide, shapeOf, situationKey, startSheets, walk, withEdits, type Sheet,
+  setSide, setsOf, shapeOf, situationKey, startSheets, walk, withEdits, type Sheet,
 } from "../src/path/coachSheet.ts";
 import type { Five } from "../src/path/scrims/model.ts";
 
@@ -167,6 +167,19 @@ test("the line ends at the first missing map or side; a later side stays on the 
   assert.deepEqual(planOf(setSide(freshSheet(), 2, "ascent", "Attack"), pool).moves, []);
   assert.deepEqual(planOf(setAnswer(sides(whole()), 4, ["bind", "lotus"], "haven"), pool).moves.length, 6,
     "a taken answer ends the line before it");
+});
+
+test("the sets are read from the sheet itself, so a later side stands before an earlier one", () => {
+  const s = setSide(whole(), 1, "lotus", "Attack");
+  assert.deepEqual(setsOf(s, pool), [
+    { number: 1, turn: 2, picker: "us", chooser: "them", map: "haven", ours: undefined },
+    { number: 2, turn: 3, picker: "them", chooser: "us", map: "lotus", ours: "Attack" },
+    { number: 3, turn: 6, picker: null, chooser: "us", map: "ascent", ours: undefined },
+  ]);
+  // The decider is known only after all six bans and picks.
+  const short = setAnswer(setSide(whole(), 2, "ascent", "Defense"), 4, ["bind", "lotus"], "haven");
+  assert.deepEqual(setsOf(short, pool).map((x) => [x.map, x.ours]), [["haven", undefined], ["lotus", undefined], [undefined, undefined]]);
+  assert.deepEqual(setsOf(sides(whole()), pool).map((x) => x.ours), simulate(planOf(sides(whole()), pool), pool).sets.map((x) => x.ours));
 });
 
 test("the moves of any sheet are legal for advance", () => {

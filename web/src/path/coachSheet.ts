@@ -150,6 +150,15 @@ export function planOf(sheet: Sheet, pool: readonly string[]): Plan {
   return plan();
 }
 
+/** The sets as Map veto draws them: from the sheet, so a later side can be there before an earlier one. */
+export function setsOf(sheet: Sheet, pool: readonly string[]) {
+  const { sides } = sheet.orders[orderId(sheet)], { line, used } = walk(sheet);
+  return shapeOf(sheet).sets.map((set, i) => {
+    const map = set.turn < 6 ? line[set.turn]?.map : line.length === 6 ? pool.find((m) => !used.includes(m)) : undefined;
+    return { number: i + 1, ...set, map, ours: map === undefined ? undefined : sides[noteKey(i, map)] };
+  });
+}
+
 /** Takes back what Set prep and Brief edit: agents, calls, examples and the open set. */
 export const withEdits = (sheet: Sheet, { notes, set }: Plan): Sheet =>
   notes === sheet.notes && set === sheet.set ? sheet : { ...sheet, notes, set };
