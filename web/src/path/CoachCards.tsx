@@ -37,15 +37,6 @@ export function Landscape({ map, assets }: { map: string; assets: PrepAssets | n
   </span>;
 }
 
-export function Turns({ view }: { view: Simulation }) {
-  return <ol className="cc-turns" aria-label="Riot veto order">
-    {view.turns.map((t, i) => <li key={i} aria-current={view.current === i ? "step" : undefined}>
-      <span>{i + 1} &nbsp; {i === 6 ? "Decider" : (t.team === "us" ? "Our " : "Their ") + t.action.toLowerCase()}</span>
-      <b>{t.map ? mapName(t.map) : view.current === i ? "Choosing…" : "—"}</b>
-    </li>)}
-  </ol>;
-}
-
 export function SetStrip({ view, plan, change }: { view: Simulation; plan: Plan; change?: (p: Plan) => void }) {
   return <div className="cc-sets" data-sets={view.sets.length}>{view.sets.map((s, i) => {
     const content = <><span>Set {i + 1}</span><b>{s.map ? mapName(s.map) : !s.picker ? "Decider" : s.picker === "us" ? "Our pick" : "Their pick"}</b>
@@ -74,27 +65,21 @@ function SideStats({ prep, map, record, pending, team }: Omit<Source, "assets"> 
   </span>;
 }
 
-export function Cards({ prep, record, pending, assets, view, open, selected, select, href }: Source & {
-  view: Simulation | null;
+/** The map cards of Scout: each opens the record of its map. */
+export function Cards({ prep, record, pending, assets, open, href }: Source & {
   open: string | null;
-  selected: string | null;
-  select: (map: string) => void;
   href: (map: string | null) => string;
 }) {
   return <ul className="cc-deck">{prep.maps.map(({ map }) => {
-    const used = view?.turns.find((t) => t.map === map);
-    const can = view && !used && view.waiting === -1 && !view.done && !open;
     const show = open === map;
-    const chosen = selected === map;
     const body = <><Landscape map={map} assets={assets} />
-      <span className="cc-name">{mapName(map)} <small>{chosen ? "✓" : used?.action}</small></span>
+      <span className="cc-name">{mapName(map)}</span>
       <SideStats map={map} team="them" record={record} pending={pending} prep={prep} />
       <SideStats map={map} team="us" record={record} pending={pending} prep={prep} /></>;
     const link = href(show ? null : map);
-    return <li key={map} data-used={!!used} data-selected={chosen || show}>
-      {can ? <button className="cc-face" aria-label={"Select " + mapName(map)} aria-pressed={chosen} onClick={() => select(map)}>{body}</button>
-        : <Go className="vcard cc-face" href={link} stay={open ? "replace" : "push"}
-            aria-current={show ? "true" : undefined} aria-controls={show ? "vpanel" : undefined}>{body}</Go>}
+    return <li key={map} data-selected={show}>
+      <Go className="vcard cc-face" href={link} stay={open ? "replace" : "push"}
+        aria-current={show ? "true" : undefined} aria-controls={show ? "vpanel" : undefined}>{body}</Go>
       <Go className="cc-stats" href={link} stay={open ? "replace" : "push"} aria-label={mapName(map) + (show ? " close stats" : " stats")}
         aria-expanded={show} aria-controls={show ? "vpanel" : undefined} data-step-focus={show ? "" : undefined}>
         {show ? "Close stats" : "Stats"}</Go>

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { PrepAssets } from "../prep/assets";
 import { leaveFor, navigate } from "../prep/nav";
-import { blankNotes, emptyFive, noteKey, editNotes, type Notes, type Plan, type Book, type Slots, type Simulation } from "./coachPlan";
-import { removeExamples } from "./coachPractice";
+import { blankNotes, emptyFive, noteKey, editNotes, type Notes, type Plan, type Slots, type Simulation } from "./coachPlan";
 import { AgentCounts, AgentPicker, FacesRow, Portrait } from "./CoachAgents";
 import { roleOrder } from "./coachPicker";
 import { PracticeCard } from "./PracticeCard";
@@ -52,8 +51,8 @@ export function OpponentCard({ opponent, assets, map, record, pending, notes = b
   </section>;
 }
 
-export function CoachPrep({ plan, view, record, pending, assets, opponent, change, brief, slot, series, book, save }: Props & {
-  change: (p: Plan) => void; brief: string; series: string; slot?: string; book: Book; save: (b: Book) => void;
+export function CoachPrep({ plan, view, record, pending, assets, opponent, change, brief, slot, series, useOurs }: Props & {
+  change: (p: Plan) => void; brief: string; series: string; slot?: string; useOurs: () => void;
 }) {
   const set = view.sets[plan.set];
   const map = set.map!;
@@ -96,7 +95,7 @@ export function CoachPrep({ plan, view, record, pending, assets, opponent, chang
       <OpponentCard opponent={opponent} assets={assets} map={map} record={record} pending={pending}
         notes={notes} open={open("their")} restore={() => patch({ opponent: undefined })} />
       <PracticeCard key={map + notes.tier} map={map} tier={notes.tier} assets={assets} switchTier={tier => patch({ tier })}
-        useOurs={() => save(removeExamples(book))}
+        useOurs={useOurs}
         edit={{ slots: notes[notes.tier], example: !!notes.example?.[notes.tier], open: open("our"), apply }} />
     </div>
     <div className="cc-calls">{(["attack", "defense"] as const).map((key) =>

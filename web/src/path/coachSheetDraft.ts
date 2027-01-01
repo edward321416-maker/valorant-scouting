@@ -196,11 +196,13 @@ export function createSheetDraft(f: Fixture, storage: StorageLike | null, locks?
       const { book } = state, before = book[book.active], after = change(before);
       if (after !== before) save({ ...book, [book.active]: { ...after, set: 0 } }, () => remember(book.active, { orders: before.orders }));
     },
-    /** Team A, format or upper team: one press; the other plan follows a format while it is empty. */
-    configure(patch: Partial<Settings>) {
+    /** Team A, format or upper team: one press; the other plan follows a format while it is empty. `finish` adds what the
+     *  page saves with the press on the open plan: the suggested rows of its line (coachSheetView.ts). */
+    configure(patch: Partial<Settings>, finish?: (sheet: Sheet) => Sheet) {
       const { book } = state, next = configureSheets(book, patch);
       if (next === book) return;
       const open = book.active, peer = open === "A" ? "B" : "A";
+      if (finish && next[open] !== book[open]) next[open] = finish(next[open]);
       const followed = next[peer] === book[peer] ? undefined : { from: settingsOf(book[peer]), to: next[peer].format };
       save(next, () => remember(open, { orders: book[open].orders, settings: changed(book[open], next[open]), peer: followed }));
     },

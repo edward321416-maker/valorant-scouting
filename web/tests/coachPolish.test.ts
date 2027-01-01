@@ -51,7 +51,9 @@ test("the example has the requested Main statuses, seven exact memos and no vide
 
 test("Narrow Scout and map agents use the active veto label for an empty, started or complete Plan A", () => {
   expectMatch(read("../src/path/Veto.tsx"), /vetoActionLabel\(plan, book\.active\)/);
-  expectMatch(read("../src/path/MapAgents.tsx"), /vetoActionLabel\(book\[book\.active\], book\.active\)/);
+  expectMatch(read("../src/path/MapAgents.tsx"), /vetoActionLabel\(plan, book\.active\)/);
+  // The book holds answer sheets: the label reads the plan made from the active one.
+  expectMatch(read("../src/path/MapAgents.tsx"), /planOf\(book\[book\.active\]/);
   const pool = ["ascent", "bind", "haven", "lotus", "pearl", "icebox", "split"];
   const empty = fresh();
   const started = advance(empty, pool, { map: "ascent" });

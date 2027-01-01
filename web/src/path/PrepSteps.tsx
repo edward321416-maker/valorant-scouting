@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { MatchEntry } from "../matchLink";
 import type { MatchPrep } from "../prep/model";
 import { playable, simulate } from "./coachPlan";
@@ -5,11 +6,12 @@ import { momentOf } from "./eligible";
 import { shortTeam } from "./names";
 import { Go } from "./parts";
 import { hrefOf } from "./route";
-import { useCoachDraft } from "./useCoachDraft";
+import { useCoachSheets } from "./useCoachDraft";
+import { planOf } from "./coachSheet";
 
 type Step = "opponent" | "scout" | "veto" | "prep" | "brief";
 type Back = [label: string, href: string];
-type Props = { step: Step; series?: string; them?: string; ready?: boolean; known?: boolean; done?: boolean; back?: Back; reason?: string };
+type Props = { step: Step; series?: string; them?: string; ready?: boolean; known?: boolean; done?: boolean; back?: Back; reason?: ReactNode };
 
 export function PrepSteps({ step, series, them, ready, known, done, back, reason }: Props) {
   const labels = ["Opponent", "Scout", "Map veto", "Set prep", "Brief"];
@@ -46,9 +48,9 @@ export function PrepSteps({ step, series, them, ready, known, done, back, reason
 export function ScoutSteps({ entry, prep, back }: { entry: MatchEntry; prep: MatchPrep; back: Back }) {
   const pool = prep.maps.map(m => m.map);
   const ready = playable(prep.pool, pool);
-  const { book } = useCoachDraft({
+  const { book } = useCoachSheets({
     series: entry.series, us: entry.us.id, them: entry.them.id, cutoff: momentOf(entry.cutoff_utc), pool: ready ? pool : [],
   });
   return <PrepSteps step="scout" series={entry.series} them={shortTeam(entry.them.name)} ready={ready}
-    known={prep.pool.status === "known"} done={simulate(book[book.active], pool).done} back={back} />;
+    known={prep.pool.status === "known"} done={simulate(planOf(book[book.active], pool), pool).done} back={back} />;
 }
