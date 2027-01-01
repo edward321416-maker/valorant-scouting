@@ -1465,3 +1465,15 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .cc[data-page="prep"] .retry__btn { padding-block: .08em; }
   .cc-map-agents:has(.retry) .cc-heading { min-height: 4em; }
 }
+
+.scrim-back { display: none; }
+@media (min-width: 1001px) {
+  .screen--scrims:has(.scrim-back) {
+    position: relative;
+    & > nav:has(.crumb), & .steps__back { display: none; }
+    & .scrim-back { display: inline-flex; position: absolute; top: 10.5px; left: var(--edge); }
+    & .title { padding-left: 205px; min-height: 58px; display: flex; align-items: center; font-size: min(2.45em, 2.55vw); }
+    & .scrim-head { align-items: start; }
+    & .scrim-head__actions, & .scrim-seg { margin-top: 8px; }
+  }
+}

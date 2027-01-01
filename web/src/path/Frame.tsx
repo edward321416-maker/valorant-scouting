@@ -3,6 +3,7 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { stepShown } from "../prep/nav";
 import { TEAM_COUNT } from "./names";
 import { hrefOf } from "./route";
+import { ScrimBack } from "./scrims/ScrimBack";
 import { Go } from "./parts";
 import { FollowDevice, LookSwitch } from "./LookSwitch";
 
@@ -66,7 +67,10 @@ export function Frame({
           </span>
         </header>
       )}
-      <main className={`screen screen--${kind}`}>{children}</main>
+      <main className={`screen screen--${kind}`}>
+        {kind === "scrims" && !viewOnly && <ScrimBack />}
+        {children}
+      </main>
       <footer className="legal">
         <p>{NOTICE}</p>
         <button type="button" popoverTarget="about">
