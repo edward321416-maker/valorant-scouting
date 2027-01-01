@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { advance, fresh, simulate, type Notes, type Plan, type Slots } from "../src/path/coachPlan.ts";
 import { fixtureKey, readDraft } from "../src/path/coachDraft.ts";
 import { ORDER_IDS, planOf, sheetFromPlan } from "../src/path/coachSheet.ts";
+import { readSheets, writeSheets } from "../src/path/coachSheetDraft.ts";
 import { SCRIM_AGENTS } from "../src/path/scrims/agents.ts";
 
 const pool = ["ascent", "bind", "corrode", "haven", "icebox", "lotus", "sunset"];
@@ -59,6 +60,10 @@ test("6,000 random old plans of both versions come back from their sheets unchan
       const sheet = sheetFromPlan(plan, pool);
       const back = planOf(sheet, pool);
       assert.deepEqual(back, plan);
+      // The first save of a migrated draft must be one the new reader takes, or the edit would be dropped.
+      const saved = readSheets(writeSheets({ active: "A", A: sheet, B: sheet }, f), f);
+      assert.ok(saved, "the sheet is savable: " + raw);
+      assert.deepEqual(planOf(saved.A, pool), plan);
       const before = simulate(plan, pool), after = simulate(back, pool);
       assert.deepEqual([after.turns, after.sets, after.done], [before.turns, before.sets, before.done]);
       // Only what the old line held: no row or answer is invented for a turn it had not reached.

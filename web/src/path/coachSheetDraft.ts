@@ -76,6 +76,22 @@ interface Snapshot {
   book: SheetBook;
   status: string;
   revision: number;
+  /** The open plan has a step to take back. */
+  canUndo: boolean;
+}
+export const UNDO_LIMIT = 100;
+/** One press: the orders before it, the settings only when the press changed them, and what it did to the other plan. */
+interface Step {
+  orders: Sheet["orders"];
+  settings?: Settings;
+  peer?: { from: Settings; to: Settings["format"] };
+}
+const noSteps = (): Record<"A" | "B", Step[]> => ({ A: [], B: [] });
+const settingsOf = ({ first, format, upper }: Sheet): Settings => ({ first, format, upper });
+/** The sheet with other settings; a field that is not there stays not there. */
+function restore(sheet: Sheet, { first, format, upper }: Settings): Sheet {
+  const { format: _, upper: __, ...rest } = sheet;
+  return { ...rest, first, set: 0, ...(format && { format }), ...(upper && { upper }) };
 }
 /** What storage held. The old entry counts only while there is no new one. */
 interface Stored {
@@ -91,9 +107,11 @@ export function createSheetDraft(f: Fixture, storage: StorageLike | null, locks?
   const listeners = new Set<() => void>();
   let seen: Stored | undefined;
   let readable = false;
-  let state: Snapshot = { book: startSheets(), status: "Draft unavailable", revision: 0 };
+  // Steps live here, not in a page: they outlast going to another page and back, not a reload.
+  let steps = noSteps();
+  let state: Snapshot = { book: startSheets(), status: "Draft unavailable", revision: 0, canUndo: false };
   function publish(book: SheetBook, status: string, revision = state.revision) {
-    state = { book, status, revision };
+    state = { book, status, revision, canUndo: steps[book.active].length > 0 };
     listeners.forEach((notify) => notify());
   }
   function stored(from: StorageLike): Stored {
@@ -122,16 +140,19 @@ export function createSheetDraft(f: Fixture, storage: StorageLike | null, locks?
         now.own === null ? "Autosave · This browser" : "Saved · This browser";
       seen = now;
       readable = !!book;
+      steps = noSteps(); // another tab's plans: our steps no longer fit them
       publish(book ?? startSheets(), status, state.revision + 1);
     } catch {
       publish(state.book, unsaved);
     }
   }
   refresh();
-  function save(book: SheetBook) {
+  /** `log` changes the steps, only for a book that is taken. */
+  function save(book: SheetBook, log?: () => void) {
     const revision = state.revision;
     const raw = writeSheets(book, f);
     if (!parse(raw, f)) return;
+    log?.();
     if (raw.length > SHEET_LIMIT) return publish(book, unsaved);
     publish(book, "Saving…");
     function failed() {
@@ -159,21 +180,46 @@ export function createSheetDraft(f: Fixture, storage: StorageLike | null, locks?
     if (locks) void locks.request(oldKey, write).catch(failed);
     else write();
   }
-  /** The open plan with another sheet; every change of the veto goes back to the first set. */
-  const put = (sheet: Sheet) => save({ ...state.book, [state.book.active]: sheet });
+  function remember(key: "A" | "B", step: Step) {
+    steps[key] = [...steps[key], step].slice(-UNDO_LIMIT);
+  }
   return {
-    key, oldKey, save, refresh, snapshot: () => state,
-    /** One press on Map veto: answers, rows and sides of the open plan. */
+    key, oldKey, refresh, snapshot: () => state,
+    /** Everything that is no press: the open plan, Set prep and Brief edits, examples taken out. */
+    save: (book: SheetBook) => save(book),
+    /** One press on Map veto, undone as one: answers, rows and sides of the open plan. */
     press(change: (sheet: Sheet) => Sheet) {
-      const before = state.book[state.book.active], after = change(before);
-      if (after !== before) put({ ...after, set: 0 });
+      const { book } = state, before = book[book.active], after = change(before);
+      if (after !== before) save({ ...book, [book.active]: { ...after, set: 0 } }, () => remember(book.active, { orders: before.orders }));
     },
+    /** Team A, format or upper team: one press; the other plan follows a format while it is empty. */
     configure(patch: Partial<Settings>) {
-      const next = configureSheets(state.book, patch);
-      if (next !== state.book) save(next);
+      const { book } = state, next = configureSheets(book, patch);
+      if (next === book) return;
+      const open = book.active, peer = open === "A" ? "B" : "A";
+      const followed = next[peer] === book[peer] ? undefined : { from: settingsOf(book[peer]), to: next[peer].format };
+      save(next, () => remember(open, { orders: book[open].orders, settings: settingsOf(book[open]), peer: followed }));
     },
-    reset() { put(resetSheet(state.book[state.book.active])); },
-    copy() { save(copyToOther(state.book)); },
+    undo() {
+      const { book } = state, open = book.active, peer = open === "A" ? "B" : "A";
+      const step = steps[open].at(-1);
+      if (!step) return;
+      const mine = { ...book[open], orders: step.orders, set: 0 };
+      const next = { ...book, [open]: step.settings ? restore(mine, step.settings) : mine };
+      // The other plan goes back only while it is still empty and still has the format it was given.
+      if (step.peer && isBlank(book[peer]) && book[peer].format === step.peer.to)
+        next[peer] = restore(book[peer], { ...step.peer.from, first: book[peer].first });
+      save(next, () => { steps[open] = steps[open].slice(0, -1); });
+    },
+    reset() {
+      const { book } = state, open = book.active;
+      save({ ...book, [open]: resetSheet(book[open]) }, () => { steps[open] = []; });
+    },
+    /** Copy to the other plan and open it. */
+    copy() {
+      const next = copyToOther(state.book);
+      save(next, () => { steps[next.active] = []; });
+    },
     /** A storage event of either key; null means all of storage was cleared. */
     heard(changed: string | null) {
       if (changed === null || changed === key || changed === oldKey) refresh();
