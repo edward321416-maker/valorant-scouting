@@ -76,10 +76,10 @@ test("all-maps headline covers empty, too few, strong, best above 50%, ties and 
 test("one-map headline and summary line cover played, unplayed wanted five, no wanted five, empty and draws", () => {
   const rowOf = (book: ScrimBook, map: ScrimMap): MapCount => countMaps(book).find((r) => r.map === map)!;
   assert.equal(mapHeadline(rowOf(EXAMPLE_SCRIMS, "haven")), "On Haven, we won 5 of 6 with the five we want.");
-  assert.equal(mapSummaryLine(rowOf(EXAMPLE_SCRIMS, "haven")), "7 won, 3 lost in 10 scrims on Haven. · Attack 48% · 116 R · Defense 61% · 103 R");
+  assert.equal(mapSummaryLine(rowOf(EXAMPLE_SCRIMS, "haven")), "7 won, 3 lost in 10 scrims on Haven · Attack 48% · 116 R · Defense 61% · 103 R");
   assert.equal(mapHeadline(rowOf({ scrims: [makeScrim("a", { five: other })], wanted: { haven: five } }, "haven")), "On Haven, we have not played the five we want yet.");
   assert.equal(mapHeadline(rowOf(EXAMPLE_SCRIMS, "icebox")), "On Icebox, we won 1 of 2 with the five we want.");
-  assert.equal(mapSummaryLine(rowOf(EXAMPLE_SCRIMS, "icebox")), "2 won, 2 lost in 4 scrims on Icebox. · Attack 53% · 45 R · Defense 48% · 46 R");
+  assert.equal(mapSummaryLine(rowOf(EXAMPLE_SCRIMS, "icebox")), "2 won, 2 lost in 4 scrims on Icebox · Attack 53% · 45 R · Defense 48% · 46 R");
   assert.equal(mapHeadline(rowOf({ scrims: [], wanted: { abyss: five } }, "abyss")), "No scrims on Abyss yet.");
   assert.equal(mapSummaryLine(rowOf({ scrims: [], wanted: { abyss: five } }, "abyss")), null);
   assert.equal(mapSummaryLine(rowOf({ scrims: series("haven", 7, 3, 1), wanted: {} }, "haven")), "7 won, 3 lost, 1 drawn in 11 scrims on Haven.");
@@ -448,11 +448,13 @@ test("map summary counts only listed halves, independently, including one-sided 
   const zero = { won: 0, lost: 0 };
   assert.equal(summary(none), "1 won, 0 lost in 1 scrim on Haven.");
   assert.equal(summary(makeScrim("2", { attack: zero, defense: zero })), summary(none));
+  // No full stop before a middle dot, also when only a count of scrims follows.
+  assert.equal(summary(makeScrim("2", { attack: zero, defense: zero }), none), "2 won, 0 lost in 2 scrims on Haven · 1 without sides");
   const a = makeScrim("3", { attack: { won: 5, lost: 7 } });
   const d = makeScrim("4", { defense: { won: 6, lost: 5 } });
-  assert.equal(summary(a, none), "2 won, 0 lost in 2 scrims on Haven. · Attack 42% · 12 R · 1 without sides · 1 with one side only");
+  assert.equal(summary(a, none), "2 won, 0 lost in 2 scrims on Haven · Attack 42% · 12 R · 1 without sides · 1 with one side only");
   const overtime = makeScrim("5", { ours: 15, theirs: 13, attack: { won: 8, lost: 4 }, defense: { won: 4, lost: 8 } });
-  assert.equal(summary(a, d, none, overtime), "4 won, 0 lost in 4 scrims on Haven. · Attack 54% · 24 R · Defense 43% · 23 R · 1 without sides · 2 with one side only");
+  assert.equal(summary(a, d, none, overtime), "4 won, 0 lost in 4 scrims on Haven · Attack 54% · 24 R · Defense 43% · 23 R · 1 without sides · 2 with one side only");
   for (const row of countMaps(EXAMPLE_SCRIMS)) {
     for (const side of ["attack", "defense"] as const) {
       const rounds = EXAMPLE_SCRIMS.scrims.filter(s => s.map === row.map)

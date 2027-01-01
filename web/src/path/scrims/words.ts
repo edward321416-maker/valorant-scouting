@@ -150,7 +150,7 @@ export function mapHeadline(row: MapCount): string {
 /** Second line on one map's screen: "7 won, 3 lost in 10 scrims on Haven.", or null when no scrims exist. */
 export function mapSummaryLine(row: MapCount): string | null {
   if (row.games === 0) return null;
-  const parts = [`${recordLabel(row)} in ${scrimCount(row.games)} on ${mapName(row.map)}.`];
+  const parts = [`${recordLabel(row)} in ${scrimCount(row.games)} on ${mapName(row.map)}`];
   for (const [name, side] of [["Attack", row.attack], ["Defense", row.defense]] as const) {
     const rounds = side.won + side.lost;
     if (rounds) parts.push(`${name} ${Math.round(100 * side.won / rounds)}% · ${rounds} R`);
@@ -159,7 +159,8 @@ export function mapSummaryLine(row: MapCount): string | null {
   const single = 2 * withSides - row.attack.games - row.defense.games;
   if (withSides && row.withoutSides) parts.push(`${row.withoutSides} without sides`);
   if (single) parts.push(`${single} with one side only`);
-  return parts.join(" · ");
+  // A full stop ends the sentence only when nothing follows it after a middle dot.
+  return parts.length > 1 ? parts.join(" · ") : parts[0] + ".";
 }
 
 /** Sentence below the map table for maps with neither a scrim nor a chosen five. */
