@@ -575,7 +575,7 @@ async (page) => {
         // 3. Leaving by the crumb: Haven -> Add -> crumb "Our scrims" -> ?scrims=; Back -> Haven (never Add); Forward -> ?scrims=
         await p.getByRole("link", { name: /Add a scrim/ }).click();
         await waitStep(() => p.waitForSelector("#scrim-opponent"), "Add form did not open before crumb check");
-        await p.locator(".crumb a", { hasText: "Our scrims" }).click();
+        await p.locator(".crumb a:visible, .scrim-back:visible", { hasText: "Our scrims" }).click();
         await waitStep(() => p.waitForSelector(".scrim-maps"), "Crumb Our scrims did not open all maps");
         await p.goBack();
         await p.waitForTimeout(100);

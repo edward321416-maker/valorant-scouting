@@ -3,7 +3,7 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { stepShown } from "../prep/nav";
 import { TEAM_COUNT } from "./names";
 import { hrefOf } from "./route";
-import { ScrimBack } from "./scrims/ScrimBack";
+import { rememberOutsideScrims, ScrimBack } from "./scrims/ScrimBack";
 import { Go } from "./parts";
 import { FollowDevice, LookSwitch } from "./LookSwitch";
 
@@ -34,6 +34,7 @@ export function Frame({
   }, [title]);
 
   useLayoutEffect(() => {
+    if (entry && !viewOnly && !bare && kind !== "scrims") rememberOutsideScrims();
     if (entry) stepShown(entry);
   });
 

@@ -26,12 +26,19 @@ function outside(href?: string): URL | undefined {
   if (url.origin === location.origin && url.pathname === location.pathname && !url.searchParams.has("scrims")) return url;
 }
 
+// Back/Forward can re-enter a scrim page from a different match than the
+// original click. In that case the more recently displayed match wins.
+export function rememberOutsideScrims() {
+  const url = outside(location.href);
+  if (url) lastOrigin = url;
+}
+
 export const ScrimLocation = createContext<ScrimPlace>({ view: "maps" });
 
 export function ScrimBack() {
   const place = useContext(ScrimLocation);
   const direct = outside(history.state?.from);
-  const origin = direct ?? lastOrigin ?? outside(history.state?.scrimOrigin);
+  const origin = lastOrigin ?? outside(history.state?.scrimOrigin) ?? direct;
   useLayoutEffect(() => {
     lastOrigin = origin;
     if (origin && history.state?.scrimOrigin !== origin.href) {

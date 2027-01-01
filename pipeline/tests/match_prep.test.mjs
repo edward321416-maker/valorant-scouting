@@ -275,11 +275,11 @@ test("buildMatchPrep computes classes, tags, fallback_pick, ban/pick/practice or
   }
 });
 
-test("handles first match of stage (no complete veto -> unknown pool, <3 vetoes -> unknown habit) and empty map record without crash", () => {
+test("handles first match of stage (no announcement or complete veto -> unknown pool, <3 vetoes -> unknown habit) and empty map record without crash", () => {
   const asOf = {
     schema: 1,
     target_series_id: "s_stage_opener",
-    cutoff_utc: "2025-07-01T18:00:00.000Z",
+    cutoff_utc: "2025-06-26T18:00:00.000Z",
     cutoff_source: "scheduled_start",
     scope: { leagues: ["VCT Americas"], season: 2025 },
     included_series: 0,

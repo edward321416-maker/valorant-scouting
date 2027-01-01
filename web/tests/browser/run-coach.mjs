@@ -6,11 +6,15 @@ import fs from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import vm from "node:vm";
+import { checkBar } from "./bar.check.mjs";
+import { madeUp } from "./made-up.mjs";
 import { coachScene, calls } from "./coach-scene.mjs";
 import { checkPrep } from "./coach-prep.check.mjs";
 import { checkAgentsPage, checkCrowded, checkWrapped, checkOlderSummary, checkUnavailable, checkVetoAgents } from "./veto-agents.check.mjs";
 
 const [, , build, output, suite] = process.argv;
+const suites = ["bar", "joint", "toolbar", "white", "black", "history", "edge", "agents", "scrim-extras", "scrim-share"];
+if (suite && !suites.includes(suite)) throw Error("Unknown suite: " + suite);
 if (!build || !output) throw Error("Supply a public build folder and a capture folder");
 fs.mkdirSync(output, { recursive: true });
 const { PLAYWRIGHT_MODULE, CHROME_PATH, ART_CACHE, NO_ART } = process.env; // NO_ART=1: every picture request is refused
@@ -20,8 +24,18 @@ const origin = "https://prep.test";
 const url = origin + "/scout/?match=900001";
 const problems = [], hosts = new Set();
 
-async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, fifteen = false, partial = false, team } = {}) {
+async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, fifteen = false, partial = false, team, pool, outcome } = {}) {
   const { entry, prep, summary } = coachScene();
+  if (pool === "unknown") prep.pool = { status: "unknown", stage: "Stage 2", maps: [] };
+  if (pool === "announced" || pool === "partial") {
+    prep.pool.source_series_id = null;
+    prep.pool.announced = { url: "https://example.test/primer", published: "2031-01-02" };
+    for (const row of prep.maps) {
+      const observed = pool === "partial" && row.map === "bind" ? 1 : 0;
+      row.veto_this_stage.them = { vetoes_seen: observed, banned: observed, picked: 0 };
+    }
+  }
+  const result = outcome && madeUp()[0].files["match_outcome.json"];
   if (team) entry.them.name = prep.teams.them.name = team;
   if (missing) {
     delete summary.them.maps.bind.rounds;
@@ -74,6 +88,7 @@ async function context({ blocked = false, missing = false, roundProbe = false, n
     }
     const file = u.pathname.slice(7) || "index.html";
     if (file === "prep-data/matches.json") return route.fulfill({ json: [entry] });
+    if (result && file.endsWith("/match_outcome.json")) return route.fulfill({ json: result });
     if (file.endsWith("/match_prep.json")) return route.fulfill({ json: prep });
     if (file.endsWith("/match_record_summary.json")) return route.fulfill({ json: summary });
     if (!/^(?:index\.html|path\.html|assets\/[\w.-]+)$/.test(file)) return route.fulfill({ status: 404, body: "" });
@@ -200,6 +215,7 @@ async function scrimCheck(name) {
 }
 
 try {
+  if (!suite || suite === "bar") await checkBar({ context, url, capture });
   if (!suite || ["joint", "toolbar", "white", "black", "history", "edge"].includes(suite)) {
     await checkPrep({ context, url, capture, calls, mode: suite });
   }
@@ -216,4 +232,5 @@ try {
   for (const name of ["scrim-extras", "scrim-share"]) if (!suite || suite === name) await scrimCheck(name);
   console.log("hosts", [...hosts]);
   assert.deepEqual(problems, []);
+  console.log("Passed suites:", suite || suites.join(", "));
 } finally { await browser.close(); }

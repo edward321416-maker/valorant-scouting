@@ -49,9 +49,9 @@ test("the example has the requested Main statuses, seven exact memos and no vide
   assert.ok(EXAMPLE_SCRIMS.scrims.every(row => !row.video));
 });
 
-test("Scout and map agents use the same veto label for an empty, started or complete Plan A", () => {
+test("Narrow Scout and map agents use the active veto label for an empty, started or complete Plan A", () => {
   expectMatch(read("../src/path/Veto.tsx"), /vetoActionLabel\(plan, book\.active\)/);
-  expectMatch(read("../src/path/MapAgents.tsx"), /vetoActionLabel\(book\.A, "A"\)/);
+  expectMatch(read("../src/path/MapAgents.tsx"), /vetoActionLabel\(book\[book\.active\], book\.active\)/);
   const pool = ["ascent", "bind", "haven", "lotus", "pearl", "icebox", "split"];
   const empty = fresh();
   const started = advance(empty, pool, { map: "ascent" });

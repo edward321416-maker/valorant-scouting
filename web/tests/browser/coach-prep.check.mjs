@@ -40,8 +40,8 @@ async function fillBrief(p, maps, calls) {
       await p.getByLabel(key + " call", { exact: false }).fill(calls[map][key] ?? "");
     }
   }
-  await link(p, "Open brief →").click();
-  await link(p, "Back to set prep").waitFor();
+  await link(p, "Brief →").click();
+  await link(p, "← Set prep").waitFor();
   assert.equal(await p.getByRole("article").count(), maps.length);
   assert.equal(await text(p, "Example").count(), maps.length);
 }
@@ -63,7 +63,7 @@ async function scenes({ context, url, capture, calls }, look) {
     await button(p, "Load example five").click();
     await text(p, "Example five & scrims").waitFor();
     await shot("14-map-agents");
-    await link(p, "Start Plan A veto →").click();
+    await link(p, "Map veto →").click();
     await bans(p);
     await confirmMap(p, "Pick", "Bind");
     await shot("01-side-choice");
@@ -240,7 +240,7 @@ async function upperBracket({ context, url, capture }) {
       await text(p, "Our five").waitFor();
       assert.equal(await p.locator(".cc-sets button").count(), 5);
       if (blocked) await text(p, "Storage unavailable").waitFor();
-      await link(p, "Open brief →").click();
+      await link(p, "Brief →").click();
       await p.locator("article").nth(4).waitFor();
     } finally { await c.close(); }
   }
@@ -267,18 +267,18 @@ async function edgeCases(options) {
     await start(p, url);
     await link(p, "Scout").click();
     const format = p.getByLabel("Format", { exact: true });
-    await checkBack(link(p, "Start Plan A veto →"), format);
+    await checkBack(link(p, "Map veto →"), format);
     await link(p, "Bind stats").click();
-    await checkBack(text(p, "Bind record"), link(p, "Start Plan A veto →"));
+    await checkBack(text(p, "Bind record"), link(p, "Map veto →"));
     await text(p, "No round data").first().waitFor();
     assert.equal(await p.getByText(/^Our scrims on /).count(), 0);
     await link(p, "Next: agents on Bind →").click();
     await checkBack(text(p, "No single most used five · Win rate with each agent"), text(p, "Bind record"));
-    await link(p, "Start Plan A veto →").click();
+    await link(p, "Map veto →").click();
     await checkBack(format, text(p, "No single most used five · Win rate with each agent"));
     await bans(p);
     await confirmMap(p, "Pick", "Bind");
-    await checkBack(side(p, "They start Attack"), link(p, "Review Plan A veto →"));
+    await checkBack(side(p, "They start Attack"), link(p, "Map veto →"));
     assert.equal(await text(p, "No round data").count(), 2);
     const fixture = 'coach-plan:v1:' + JSON.stringify(["900001", "79", "97", Date.parse("2031-08-29T21:00:00Z"),
       ["ascent", "bind", "corrode", "haven", "icebox", "lotus", "sunset"]]);
@@ -313,8 +313,8 @@ async function edgeCases(options) {
     assert.ok(await button(p, "Cypher").isDisabled());
     await button(p, "Use these agents").press("Enter");
     await button(p, "their slot 1 Jett").waitFor();
-    await link(p, "Open brief →").click();
-    await checkBack(link(p, "Back to set prep"), text(p, "Our five"));
+    await link(p, "Brief →").click();
+    await checkBack(link(p, "← Set prep"), text(p, "Our five"));
     assert.equal(await text(p, "Defense 2").count(), 1);
     await capture(p, "probe-legacy", "white");
   } finally { await c.close(); }
@@ -402,7 +402,7 @@ async function joined({ context, url }) {
     await text(p, "Main · Match ready").waitFor();
     await quiet(p);
     await p.goBack();
-    await link(p, "Review Plan A veto →").waitFor();
+    await link(p, "Map veto →").waitFor();
     await quiet(p);
     await p.goto(url + "&coach=prep");
     await seedResults(p);
