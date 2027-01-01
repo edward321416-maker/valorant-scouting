@@ -177,7 +177,8 @@ export async function checkEntry({ browser, site, bundle = site, scratch, mode, 
           await goto(page + hash, hash === player ? ".screen--player" : ".screen--scrims");
           if (hash === scrim) await p.locator(".bar__view").waitFor();
           assert.equal(new URL(p.url()).hash, hash);
-          assert.ok(!requests.some((n) => n.startsWith("prep-data/")));
+          // A shared scrim link draws the picture of its map and nothing else of the match data; a player link takes nothing.
+          assert.deepEqual(requests.filter((n) => n.startsWith("prep-data/") && !(hash === scrim && n === "prep-data/art/bind.webp")), []);
         }
       }
     }
