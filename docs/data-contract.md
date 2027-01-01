@@ -200,3 +200,22 @@ Copy this block for each file.
 | 2026-12-24 | `index.json` schema 3: `first_played`, `rounds`, `pistol`, `maps[]` and `lineup`, from the committed team files (`pipeline/build_team_index.mjs`) and two GRID tables. Only additions; team files unchanged | issue #27 |
 | 2026-12-24 | `index.json` schema 3 also has `lineup.names`, the players' names in the last map; still schema 3 (the field is optional for readers) | issue #27 |
 | 2026-12-27 | `index.json` schema 4: top-level `leagues[]` (latest event and maps in play per league) and per-team `current_maps`. Only additions; team files unchanged | issue #36 |
+
+## Announced map pools in match_prep.json
+
+The latest complete veto in the stage before the cutoff supplies the pool and its
+`source_series_id`. If none exists, the target league, season and stage may match
+a published seven-map pool. Use the target series league when available, otherwise
+the only league in `as_of.scope.leagues`. An ambiguous or missing league gives no
+match. The cutoff must fall on a later UTC day than publication.
+
+For this fallback, `pool.status` is `"known"`, `pool.source_series_id` is null and
+`pool.announced` contains exactly `url` (HTTPS) and `published` (YYYY-MM-DD).
+The seven distinct lowercase names in `pool.maps` match the evaluated maps.
+The optional field is absent on observed and unknown pools. It contributes no
+veto counts. Counts on each map still use that team's observed vetoes, including
+partial records that have all bans.
+
+For VCT Americas 2025 Stage 2, the [VCT EMEA Stage 2 primer](https://valorantesports.com/en-GB/news/vct-emea-stage-2-2025-primer-format-and-key-dates)
+was published on 26 June 2025. The first public Americas veto (2843068) confirms
+the same seven maps.

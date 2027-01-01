@@ -1,6 +1,7 @@
 // Private build-time manifest & fail-closed release guard for public match_record_summary.json packaging.
 // Binds staged match_prep.json context (series_id, cutoff_utc, teams, sorted map pool, prep_sha256) and summary SHA-256
 // WITHOUT adding any public identifier to match_record_summary.json.
+import { validAnnouncement } from "../../web/src/prep/announced.ts";
 import { validAgents, validComposition } from "../../web/src/path/coachComposition.ts";
 import { MAX_GAMES, roundsFit } from "../../web/src/path/roundRules.ts";
 import { createHash } from "node:crypto";
@@ -206,6 +207,7 @@ export function verifyStagedRelease(stagedSiteDir, privateManifestPath) {
     }
 
     // S1: strictly bind staged match_prep.json context (target_series_id, cutoff_utc, team IDs, exact sorted pool, prep_sha256)
+    if (!validAnnouncement(prep)) errors.push(`${sid}: invalid pool announcement`);
     const prepTarget = prep?.as_of?.target_series_id != null ? String(prep.as_of.target_series_id) : "";
     if (!prepTarget || prepTarget !== sid) {
       errors.push(`${sid}: staged match_prep target_series_id mismatch (${prepTarget || "missing"})`);

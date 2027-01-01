@@ -13,7 +13,7 @@ import { Go, Retry, Title, Way } from "./parts";
 import { useScreenRecord } from "./recordAdapter";
 import { hrefOf, type Place, type AfterView } from "./route";
 import type { ScreenRecord } from "./screenRecord";
-import { adviceOf, titleOf } from "./veto.ts";
+import { adviceOf, titleOf, vetoesSeen } from "./veto.ts";
 import { RecordPanel, SideChoice } from "./CoachStats";
 import { momentOf } from "./eligible";
 import { useCoachDraft } from "./useCoachDraft";
@@ -104,7 +104,9 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
   const retryAs = (slot: "line" | "panel") => notice ?
     <Retry text={notice.text} retry={notice.retry || busy ? retry : null} busy={busy} role={notice.role} slot={slot} series={entry.series} /> : null;
   const pending = notice?.role === "status";
-  const advice = ready && record ? adviceOf(prep, new Map(prep.maps.map(({ map }) => [map, record.word(map)]))) : null;
+  const seen = vetoesSeen(prep);
+  const announcement = prep.pool.announced ? "Announced pool" + (seen ? "" : " · No vetoes yet this stage") : "";
+  const advice = ready && seen && record ? adviceOf(prep, new Map(prep.maps.map(({ map }) => [map, record.word(map)]))) : null;
   const turn = view.turns[view.current];
   const side = view.sets[view.waiting];
   // The opponent's agents while a ban or pick is chosen; null when there is no row (the side step, Stats, the end, or no agents in the file).
@@ -176,6 +178,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
       {(scouting || (inVeto && (!side || panel))) && <div className="cc-heading">
         <div aria-live="polite">
           <Title>{scouting ? them : title}</Title>
+          {scouting && announcement && <p>{announcement}</p>}
           {scouting && advice && (advice.pick.length || advice.ban.length) ? <p className="cc-advice">
             {advice.text} <Go className="why" href={hrefOf({ match: entry.series, open: panel, show: "why" })}>Why we say this</Go>
           </p> : <p>{scouting ? titleOf(prep, them) : panel ? "Inspecting only. Close stats to resume." : description}</p>}
@@ -216,7 +219,7 @@ export function Veto({ entry, prep, open, firstHabit, hasSheet, after, assets, e
             </p>
           </> : panel && prep.pool.status !== "known" ? null : retryAs("line")}
         </div>
-        {(scouting || inVeto) && <span>{prep.pool.status === "known" ? "Picks & bans / observed vetoes this stage" : "Season maps · Pool unknown"}</span>}
+        {(scouting || inVeto) && <span>{prep.pool.status === "known" ? announcement || "Picks & bans / observed vetoes this stage" : "Season maps · Pool unknown"}</span>}
       </div>}
     </div>
   </Frame>;

@@ -1,5 +1,6 @@
 // Shared fetch helpers for match-prep data files under /prep-data/.
 import { readMatchList, type MatchEntry } from "../matchLink";
+import { validAnnouncement } from "./announced";
 import { LoadError } from "./loadState";
 
 /** Next to the page, like the team app's data (data.ts). */
@@ -14,7 +15,9 @@ export async function getJson<T>(name: string): Promise<T> {
   }
   if (!res.ok) throw new LoadError(name, res.status, "status");
   try {
-    return (await res.json()) as T;
+    const value = await res.json();
+    if (name.endsWith("/match_prep.json") && !validAnnouncement(value)) throw new Error("Invalid pool announcement");
+    return value as T;
   } catch {
     throw new LoadError(name, res.status, "unreadable");
   }

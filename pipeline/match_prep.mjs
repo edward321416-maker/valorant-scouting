@@ -3,7 +3,7 @@
 // No single score, no win probability, no prose sentences — reasons are structured data only.
 // Never receives real match outcome data. Reuses existing veto and timestamp helpers.
 
-import { allBansRecorded, classifySeriesVeto } from "./c9_vct_matchup_summary.mjs";
+import { allBansRecorded, classifySeriesVeto, leagueOf } from "./c9_vct_matchup_summary.mjs";
 import { parseUtcTimestampMs } from "./match_cutoff.mjs";
 import { stageOfEvent } from "./backtest_map_signals.mjs";
 
@@ -212,11 +212,34 @@ function buildTeamMapStats(teamGamesOnMap, teamId, latestRoster, rosterByGameTea
   };
 }
 
+// The first Americas Stage 2 veto (2843068) confirms the primer's seven maps.
+const announcedPools = [{
+  league: "VCT Americas", season: 2025, stage: "Stage 2",
+  maps: ["ascent", "bind", "corrode", "haven", "icebox", "lotus", "sunset"],
+  published: "2025-06-26",
+  url: "https://valorantesports.com/en-GB/news/vct-emea-stage-2-2025-primer-format-and-key-dates",
+}];
+
+function announcedPool(entries, asOf, stage, targetLeague) {
+  const { leagues, season } = asOf.scope ?? {};
+  const league = targetLeague ?? (Array.isArray(leagues) && leagues.length === 1 ? leagues[0] : null);
+  const cutoff = parseUtcTimestampMs(asOf.cutoff_utc);
+  if (cutoff === null) return null;
+  const day = new Date(cutoff).toISOString().slice(0, 10);
+  const hit = entries.find(p => p.league === league && String(p.season) === String(season) &&
+    p.stage === stage && p.published < day);
+  if (!hit) return null;
+  const { url, published, maps } = hit;
+  return { status: "known", stage, source_series_id: null, maps: [...maps], announced: { url, published } };
+}
+
 export function buildMatchPrep({
   asOf,
   usTeamId,
   themTeamId,
   targetStage,
+  targetLeague,
+  announcements = announcedPools,
   games = [],
   series = [],
   rosters = [],
@@ -319,9 +342,10 @@ export function buildMatchPrep({
 
   // Classify vetoes for same-stage series before cutoff.
   const sameStageSeries = [];
+  const cutoff = parseUtcTimestampMs(asOf.cutoff_utc);
   for (const s of series) {
     const sid = String(s.series_id);
-    if (stageOfEvent(s.event) !== stage) continue;
+    if (sid === String(asOf.target_series_id) || stageOfEvent(s.event) !== stage) continue;
     const sg = gamesBySeries.get(sid) ?? [];
     const teamIds = new Set(sg.flatMap((g) => [g.team1_id, g.team2_id]));
     const playedMaps = new Set(sg.map((g) => g.map));
@@ -335,6 +359,7 @@ export function buildMatchPrep({
       sg.length > 0
         ? Math.max(...sg.map((g) => g.started_ms))
         : (parseUtcTimestampMs(s.scheduled_start) ?? 0);
+    if (cutoff !== null && orderMs >= cutoff) continue;
     sameStageSeries.push({
       series_id: sid,
       order_ms: orderMs,
@@ -360,6 +385,11 @@ export function buildMatchPrep({
     };
     evaluatedMaps = poolMaps;
   } else {
+    const target = seriesById.get(String(asOf.target_series_id));
+    pool = announcedPool(announcements, asOf, stage, targetLeague ?? (target?.event ? leagueOf(target.event) : undefined));
+    if (pool) evaluatedMaps = pool.maps;
+  }
+  if (!pool) {
     pool = {
       status: "unknown",
       stage,

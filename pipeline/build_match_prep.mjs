@@ -12,7 +12,7 @@ import { isInside } from "./paths.mjs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { createZstdDecompress } from "node:zlib";
-import { createSeriesFeedExtractor, dataDir, readCsv } from "./c9_vct_matchup_summary.mjs";
+import { createSeriesFeedExtractor, dataDir, leagueOf, readCsv } from "./c9_vct_matchup_summary.mjs";
 import { stageOfEvent } from "./backtest_map_signals.mjs";
 import { buildMatchPrep } from "./match_prep.mjs";
 
@@ -121,7 +121,7 @@ export async function buildMatchOutcome({ fullDataDir, targetSeriesId }) {
   };
 }
 
-// Reads ONLY pre-match fixture metadata (opponent ID and stage) from full data when not passed via CLI flags.
+// Reads ONLY pre-match fixture metadata (opponent ID, league and stage) from full data when not passed via CLI flags.
 function resolvePreMatchFixtureMeta(fullDataDir, targetSeriesId, usTeamId) {
   const absFull = resolve(fullDataDir);
   const series = readCsv(join(absFull, "val", "series.csv"));
@@ -138,7 +138,7 @@ function resolvePreMatchFixtureMeta(fullDataDir, targetSeriesId, usTeamId) {
     if (String(gRow.team1_id) === String(usTeamId)) opponentId = String(gRow.team2_id);
     else if (String(gRow.team2_id) === String(usTeamId)) opponentId = String(gRow.team1_id);
   }
-  return { opponentId, stage };
+  return { opponentId, stage, league: leagueOf(sRow.event) };
 }
 
 function parseCliArgs(argv) {
@@ -184,6 +184,7 @@ async function runCli() {
 
   let themTeamId = cliThem;
   let targetStage = cliStage;
+  let targetLeague;
   const stageMessage = 'The stage of the target match is not known; --stage "<Kickoff|Stage 1|Stage 2>" or --full-data <dir> is needed.';
   const validStage = (stage) => ["Kickoff", "Stage 1", "Stage 2"].includes(stage);
   if (targetStage != null && !validStage(targetStage)) throw new Error(stageMessage);
@@ -192,6 +193,7 @@ async function runCli() {
     if (targetStage != null && targetStage !== meta.stage) {
       throw new Error(`The --stage value "${targetStage}" differs from the full-data stage "${meta.stage}".`);
     }
+    targetLeague = meta.league;
     if (!themTeamId) themTeamId = meta.opponentId;
     if (targetStage == null) targetStage = meta.stage;
   }
@@ -227,6 +229,7 @@ async function runCli() {
     usTeamId,
     themTeamId,
     targetStage,
+    targetLeague,
     games,
     series,
     rosters,

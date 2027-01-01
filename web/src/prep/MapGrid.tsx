@@ -119,7 +119,7 @@ export function MapGrid({
           </p>
           <p>
             {d.prep.pool.status === "known"
-              ? `${d.prep.pool.maps.length} maps, from the latest complete map veto of ${d.prep.pool.stage} before this match, by any two teams of the league.`
+              ? d.prep.pool.announced ? "Announced pool" : `${d.prep.pool.maps.length} maps, from the latest complete map veto of ${d.prep.pool.stage} before this match, by any two teams of the league.`
               : `No complete map veto of ${d.prep.pool.stage} before this match, so there is no plan. These are the maps either team played.`}
             {left ? ` ${left}` : null}
           </p>
