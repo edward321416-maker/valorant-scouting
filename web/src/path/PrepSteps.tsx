@@ -9,9 +9,9 @@ import { useCoachDraft } from "./useCoachDraft";
 
 type Step = "opponent" | "scout" | "veto" | "prep" | "brief";
 type Back = [label: string, href: string];
-type Props = { step: Step; series?: string; them?: string; ready?: boolean; done?: boolean; back?: Back; reason?: string };
+type Props = { step: Step; series?: string; them?: string; ready?: boolean; known?: boolean; done?: boolean; back?: Back; reason?: string };
 
-export function PrepSteps({ step, series, them, ready, done, back, reason }: Props) {
+export function PrepSteps({ step, series, them, ready, known, done, back, reason }: Props) {
   const labels = ["Opponent", "Scout", "Map veto", "Set prep", "Brief"];
   const current = ["opponent", "scout", "veto", "prep", "brief"].indexOf(step);
   const links = [
@@ -37,7 +37,7 @@ export function PrepSteps({ step, series, them, ready, done, back, reason }: Pro
     })}</ol>
     <div>{current > 0 && current < labels.length - 1 && (next
       ? <Go className="prep-button prep-next" href={next}>{labels[current + 1]} →</Go>
-      : <><small>{ready ? reason : "Map pool unknown"}</small>
+      : <><small>{ready ? reason : known ? "Needs a seven-map pool" : "Map pool unknown"}</small>
         <span className="prep-button" aria-disabled="true">{labels[current + 1]} →</span></>)}</div>
   </nav>;
 }
@@ -50,5 +50,5 @@ export function ScoutSteps({ entry, prep, back }: { entry: MatchEntry; prep: Mat
     series: entry.series, us: entry.us.id, them: entry.them.id, cutoff: momentOf(entry.cutoff_utc), pool: ready ? pool : [],
   });
   return <PrepSteps step="scout" series={entry.series} them={shortTeam(entry.them.name)} ready={ready}
-    done={simulate(book[book.active], pool).done} back={back} />;
+    known={prep.pool.status === "known"} done={simulate(book[book.active], pool).done} back={back} />;
 }

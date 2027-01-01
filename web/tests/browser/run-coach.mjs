@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { checkBar } from "./bar.check.mjs";
+import { syntheticSummary } from "../summary-fixture.ts";
 import { madeUp } from "./made-up.mjs";
 import { coachScene, calls } from "./coach-scene.mjs";
 import { checkPrep } from "./coach-prep.check.mjs";
@@ -24,9 +25,13 @@ const origin = "https://prep.test";
 const url = origin + "/scout/?match=900001";
 const problems = [], hosts = new Set();
 
-async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, fifteen = false, partial = false, team, pool, outcome } = {}) {
-  const { entry, prep, summary } = coachScene();
+async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, fifteen = false, partial = false, team, pool, outcome, habits = false } = {}) {
+  // habits: the made-up match with its habit data (match_path.json), for the sheet for the players and the old step line.
+  const made = habits ? madeUp()[0] : null;
+  const { entry, prep, summary } = made ? { entry: made.entry, prep: made.files["match_prep.json"],
+    summary: syntheticSummary({ maps: made.files["match_prep.json"].maps.map(({ map }) => ({ map })) }) } : coachScene();
   if (pool === "unknown") prep.pool = { status: "unknown", stage: "Stage 2", maps: [] };
+  if (pool === "nine") prep.pool.maps = [...prep.pool.maps, "abyss", "pearl"]; // known, but not a pool that can be planned
   if (pool === "announced" || pool === "partial") {
     prep.pool.source_series_id = null;
     prep.pool.announced = { url: "https://example.test/primer", published: "2031-01-02" };
@@ -89,6 +94,8 @@ async function context({ blocked = false, missing = false, roundProbe = false, n
     const file = u.pathname.slice(7) || "index.html";
     if (file === "prep-data/matches.json") return route.fulfill({ json: [entry] });
     if (result && file.endsWith("/match_outcome.json")) return route.fulfill({ json: result });
+    const extra = made?.files[file.replace(`prep-data/${entry.series}/`, "")];
+    if (extra && !file.endsWith("/match_prep.json")) return route.fulfill({ json: extra });
     if (file.endsWith("/match_prep.json")) return route.fulfill({ json: prep });
     if (file.endsWith("/match_record_summary.json")) return route.fulfill({ json: summary });
     if (!/^(?:index\.html|path\.html|assets\/[\w.-]+)$/.test(file)) return route.fulfill({ status: 404, body: "" });

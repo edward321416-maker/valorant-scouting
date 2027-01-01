@@ -36,11 +36,12 @@ async function inspect(p) {
         const range = document.createRange();
         range.selectNodeContents(node);
         for (const rect of range.getClientRects()) {
-          for (const b of boxes) {
-            if (Math.min(rect.right, b.right) - Math.max(rect.left, b.left) > 1 &&
+          for (const [b, other] of boxes) {
+            // The lines of one wrapped text share a little of their line boxes; only another text counts.
+            if (other !== node && Math.min(rect.right, b.right) - Math.max(rect.left, b.left) > 1 &&
               Math.min(rect.bottom, b.bottom) - Math.max(rect.top, b.top) > 1) failures.push(node.textContent);
           }
-          boxes.push(rect);
+          boxes.push([rect, node]);
         }
       }
     }
@@ -186,19 +187,64 @@ export async function checkBar({ context, url, capture }) {
     await link(q, "← Our scrims").waitFor();
   } finally { await direct.close(); }
 
-  for (const pool of ["unknown", "announced", "partial"]) {
+  const withHabits = await context({ habits: true });
+  try {
+    const q = await withHabits.newPage();
+    // Scout with the record of a map open: the bar is the only step display, and the agents link the only way on.
+    await q.goto(url + "&open=bind");
+    await link(q, "Next: agents on Bind →").waitFor();
+    await checkStep(q, 1, "Opponents", "Map veto");
+    assert.equal(await q.locator("main [aria-current=step]").filter({ visible: true }).count(), 1);
+    assert.equal(await q.getByRole("navigation", { name: "Steps" }).count(), 0);
+    await capture(q, "bar-record-habits", "white");
+    await capture(q, "bar-record-habits", "black");
+    // Map veto keeps its step line.
+    await q.goto(url + "&coach=veto&open=bind");
+    await q.getByRole("navigation", { name: "Steps" }).waitFor();
+
+    // Our scrims from the sheet for the players: the widest back button stays clear of the title.
+    const s = await withHabits.newPage();
+    await s.goto(url + "&view=sheet");
+    await link(s, "Our scrims").click();
+    await link(s, "← Sheet for the players").waitFor();
+    // No capture() here: this page keeps lazy pictures that never load, and capture() waits to decode every one.
+    for (const [width, height] of [[1001, 768], [1366, 768], [1440, 900], [1920, 1080]]) {
+      await s.setViewportSize({ width, height });
+      const gap = await s.evaluate(async () => {
+        await document.fonts.ready;
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector(".screen--scrims .title"));
+        return range.getClientRects()[0].left - document.querySelector(".scrim-back").getBoundingClientRect().right;
+      });
+      assert.ok(gap >= 8, `back button to title at ${width}: ${gap}px`);
+      await inspect(s);
+    }
+  } finally { await withHabits.close(); }
+
+  for (const pool of ["unknown", "nine", "announced", "partial"]) {
     const team = "Northern Example Warriors";
     const env = await context({ team, pool });
     const q = await env.newPage();
     try {
       await q.goto(url);
-      await checkStep(q, 1, "Opponents", pool === "unknown" ? null : "Map veto");
+      const closed = pool === "unknown" || pool === "nine";
+      await checkStep(q, 1, "Opponents", closed ? null : "Map veto");
       await bar(q).getByTitle(team).waitFor();
-      if (pool === "unknown") {
-        await bar(q).getByText("Map pool unknown").waitFor();
+      if (closed) {
+        const reason = pool === "unknown" ? "Map pool unknown" : "Needs a seven-map pool";
+        await bar(q).getByText(reason, { exact: true }).waitFor();
         assert.equal(await bar(q).locator("[aria-disabled=true]").count(), 1);
-        await capture(q, "bar-unknown", "white");
-        await capture(q, "bar-unknown", "black");
+        await capture(q, "bar-" + pool, "white");
+        await capture(q, "bar-" + pool, "black");
+        await q.setViewportSize({ width: 1001, height: 768 });
+        await inspect(q);
+        await q.setViewportSize({ width: 1366, height: 768 });
+        // The other pages under Scout give the same reason.
+        for (const page of ["&map=bind", "&show=why"]) {
+          await q.goto(url + page);
+          await bar(q).getByText(reason, { exact: true }).waitFor();
+          await inspect(q);
+        }
       } else {
         const foot = pool === "announced" ? "Announced pool · No vetoes yet this stage" : "Announced pool";
         await q.getByText(/Public summary/).waitFor();

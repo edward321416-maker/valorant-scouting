@@ -28,7 +28,7 @@ export function MapAgents({ match: { entry, prep }, map, assets, recent }: {
   });
   const [tier, setTier] = useState<Tier>("Main");
   return <div className="cc cc-map-agents">
-    <MatchHeader us={shortTeam(entry.us.name)} them={opponent} series={series} step="scout" ready={ready}
+    <MatchHeader us={shortTeam(entry.us.name)} them={opponent} series={series} step="scout" ready={ready} known={prep.pool.status === "known"}
       done={simulate(book[book.active], pool).done} status={status} back={["Scout", hrefOf({ match: series, open: map })]} />
     <div className="cc-heading">
       <Title>{mapName(map)} · Agents</Title>

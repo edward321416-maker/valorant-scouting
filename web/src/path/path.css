@@ -1436,6 +1436,7 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .cc-map-agents + .steps .faces { grid-column: 2; }
   .screen--opponents .opps { --rule: var(--cc-border); }
   .prep-steps ~ .rates { --hair: var(--cc-border); }
+  .prep-steps ~ .way { display: none; } /* Scout with a record open: the bar is the one step display. Map veto has no bar. */
   .prep-save { display: block; font-size: .93em; }
   .cc[data-page="prep"] .cc-heading { min-height: calc(8.3em - 58px); }
   .prep-steps, .prep-button { font-size: clamp(15px, 1.1vw, 17px); }
@@ -1476,7 +1477,8 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
     position: relative;
     & > nav:has(.crumb), & .steps__back { display: none; }
     & .scrim-back { display: inline-flex; position: absolute; top: 10.5px; left: var(--edge); }
-    & .title { padding-left: 205px; min-height: 58px; display: flex; align-items: center; font-size: min(2.45em, 2.55vw); }
+    /* The title starts after the widest back button, "Sheet for the players", which grows with its own font (.prep-button). */
+    & .title { padding-left: max(205px, 13.65 * clamp(15px, 1.1vw, 17px)); min-height: 58px; display: flex; align-items: center; font-size: min(2.45em, 2.55vw); }
     & .scrim-head { align-items: start; }
     & .scrim-head__actions, & .scrim-seg { margin-top: 8px; }
   }
