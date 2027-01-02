@@ -257,8 +257,8 @@ async function whole({ context, url, capture }) {
     const q = await c.newPage();
     await open(q, url);
     await row(q, 0, "Bind").click();
-    await p.bringToFront(); // back to the first tab: a hidden one draws no frames
-    await quiet(q);
+    await quiet(q); // while it is in front: a hidden tab can stop answering (seen in some runs, see scrim-extras)
+    await p.bringToFront();
     await says(title(p), "If Emberline bans Bind, then picks Lotus, we ban Icebox");
     await says(status(p), "Saved · This browser"); // nothing of ours was lost, so no warning
     assert.equal(await button(p, "Undo").isDisabled(), true);
@@ -454,7 +454,43 @@ async function otherOrders({ context, url }) {
   } finally { await c.close(); }
 }
 
+/** The fullest tool line: a long name in both team selects and the longest status (point 19). */
+async function fullToolLine({ context, url }) {
+  const c = await context({ team: "Northern Example Warriors" });
+  const p = await c.newPage();
+  try {
+    await open(p, url);
+    await p.getByLabel("Format", { exact: true }).selectOption("upper-bo5");
+    for (const label of ["Team A", "Upper bracket"]) await p.getByLabel(label).selectOption("them");
+    await stored(p);
+    // The entry changes under the page (no event in the tab that writes it), so the next press is not saved.
+    await p.evaluate(() => {
+      const key = Object.keys(localStorage).find(k => k.startsWith("coach-sheets:v1:"));
+      const entry = JSON.parse(localStorage.getItem(key));
+      entry.book.B.first = "them"; // the other plan: the selects of the open one stay as they are
+      localStorage.setItem(key, JSON.stringify(entry));
+    });
+    await p.locator(".vsheet button.vrow").nth(1).click(); // not the row already on the line
+    await says(status(p), "Another tab changed the draft · Edit not saved");
+    const line = await p.locator(".vtool").evaluate(tool => {
+      const box = tool.getBoundingClientRect();
+      const items = [...tool.children].map(el => ({ el, r: el.getBoundingClientRect() }));
+      const out = items.filter(({ r }) => !r.width || r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 ||
+        r.bottom > box.bottom + 1).map(({ el }) => el.textContent.trim());
+      for (const [i, a] of items.entries()) for (const b of items.slice(i + 1)) {
+        if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1) out.push(a.el.textContent.trim() + " × " + b.el.textContent.trim());
+      }
+      const status = tool.querySelector("[role=status]");
+      return { height: box.height, out, selects: tool.querySelectorAll("select").length,
+        status: [getComputedStyle(status).fontSize, status.scrollHeight <= status.clientHeight + 2, status.scrollWidth <= status.clientWidth + 2],
+        page: document.documentElement.scrollWidth };
+    });
+    assert.deepEqual(line, { height: 37, out: [], selects: 3, status: ["12.5px", true, true], page: 1366 });
+  } finally { await c.close(); }
+}
+
 export async function checkSheet(options) {
+  await fullToolLine(options);
   await whole(options);
   await steps(options);
   await blocked(options);
