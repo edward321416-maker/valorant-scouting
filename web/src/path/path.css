@@ -1272,7 +1272,8 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
     & .cc-toolbar select { field-sizing: content; flex: none; margin-left: 4px; padding-right: 1em }
     & .cc-toolbar[data-wide="true"]:has(label + label) { font-size: .9em; gap: .35em }
     & .cc-toolbar[data-wide="true"]:has(label + label) label { display: grid; text-align: center }
-    &[data-page="scout"][data-panel="true"] .cc-heading { padding-bottom: 10px }
+    &[data-page="scout"][data-panel="true"] .cc-heading { padding-bottom: 2px; min-height: 3.4em }
+    &[data-page="scout"][data-panel="true"] .vpanel { margin-top: 8px }
     & .cc-toolbar small { display: block; font-size: .84em }
     & .cc-sets { gap: 10px; margin-top: 12px }
     & .cc-sets[data-sets="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)) }

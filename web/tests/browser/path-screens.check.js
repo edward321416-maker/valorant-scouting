@@ -770,8 +770,8 @@ async (page) => {
       if (getComputedStyle(originals[i]).display === "none") e.remove();
     });
     // The letters of the sites belong to the picture of the map; the print match line is hidden on screen;
-    // a habit's card and form field text are excluded from the screen word budgets.
-    seen.querySelectorAll(".sr, .spot__site, .near__name, .spot__name, .paper__match, .told, textarea").forEach((e) => e.remove());
+    // the desktop process bar is shared navigation chrome, and a habit's card and form field text are excluded from the screen word budgets.
+    seen.querySelectorAll(".sr, .prep-steps, .spot__site, .near__name, .spot__name, .paper__match, .told, textarea").forEach((e) => e.remove());
     const pieces = (root) => [...root.querySelectorAll("*")].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)).join(" ");
     const words = pieces(seen).split(/\s+/).filter((x) => /[A-Za-z0-9]/.test(x)).length;
     // Digits of a name are no numbers to read: neither inside a word ("s0m") nor in a team's name ("100 Thieves").
