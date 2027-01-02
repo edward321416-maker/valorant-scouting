@@ -162,7 +162,7 @@ export function computeMatchPrepBacktest({ games = [], series = [], vetoBySeries
     for (const us of target.team_ids) {
       const them = target.team_ids.find((t) => t !== us);
       const prep = buildMatchPrep({
-        asOf: { schema: 1, target_series_id: target.series_id, cutoff_utc: target.cutoff_utc },
+        asOf: { schema: 1, target_series_id: target.series_id, cutoff_utc: target.cutoff_utc, scope: { leagues: [league], season } },
         usTeamId: us,
         themTeamId: them,
         targetStage: target.stage,

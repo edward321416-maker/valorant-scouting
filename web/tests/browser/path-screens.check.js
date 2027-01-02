@@ -476,6 +476,7 @@ async (page) => {
         return ms ? [`?match=${ms}`, ...allM.map((m) => `?match=${ms}&map=${m}`)] : [`?team=${t.id}`, ...allM.map((m) => `?team=${t.id}&map=${m}`)];
       }),
     ...[...mapsOf.keys()].map((series) => `?match=${series}&coach=veto`),
+    ...[...mapsOf.values()].flatMap((ms) => ms.map((m) => `?scrims=map&map=${m}`)),
     // Every card of the map veto leads to its own panel (spec 5.3).
     ...[...mapsOf].flatMap(([series, ms]) => ms.map((m) => `?match=${series}&open=${m}`)),
     ...screens.flatMap((s) => [
@@ -763,9 +764,14 @@ async (page) => {
     const said = main.innerText;
     for (const w of ["undefined", "NaN", "null"]) if (new RegExp(`\\b${w}\\b`).test(said)) out.push(`says "${w}"`);
     const seen = main.cloneNode(true);
+    // Desktop and narrow navigation coexist in the DOM. Count only the one on screen.
+    const originals = main.querySelectorAll("*");
+    seen.querySelectorAll("*").forEach((e, i) => {
+      if (getComputedStyle(originals[i]).display === "none") e.remove();
+    });
     // The letters of the sites belong to the picture of the map; the print match line is hidden on screen;
-    // a habit's card and form field text are excluded from the screen word budgets.
-    seen.querySelectorAll(".sr, .spot__site, .near__name, .spot__name, .paper__match, .told, textarea").forEach((e) => e.remove());
+    // the desktop process bar is shared navigation chrome, and a habit's card and form field text are excluded from the screen word budgets.
+    seen.querySelectorAll(".sr, .prep-steps, .spot__site, .near__name, .spot__name, .paper__match, .told, textarea").forEach((e) => e.remove());
     const pieces = (root) => [...root.querySelectorAll("*")].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)).join(" ");
     const words = pieces(seen).split(/\s+/).filter((x) => /[A-Za-z0-9]/.test(x)).length;
     // Digits of a name are no numbers to read: neither inside a word ("s0m") nor in a team's name ("100 Thieves").
@@ -1197,7 +1203,7 @@ async (page) => {
     if (await p.$(".cc-advice")) {
       await press(p, ".cc-advice a.why");
       expect("keyboard, why these maps", await where(p), `?match=${first}&show=why`);
-      await press(p, "a.steps__back");
+      await press(p, ".prep-steps > div:first-child a.prep-button, a.steps__back");
     } else if (await p.$("a.why")) bad("keyboard", "rationale without evidence");
     // A map's panel opens and the card keeps the focus (spec 5.3); "Next: agents on <map>" leads to the five on that map.
     for (let i = 0; i < 60 && !(await p.evaluate(() => document.activeElement?.matches("a.vcard"))); i++) await p.keyboard.press("Tab");
@@ -1207,7 +1213,7 @@ async (page) => {
     await p.waitForFunction((b) => (window.location.search || "?") !== b, closed, { timeout: 5000 });
     expect("keyboard, a card opens its panel", (await where(p)).startsWith(`?match=${first}&open=`), true);
     if (!(await p.evaluate(() => document.activeElement?.matches("a.vcard")))) bad("keyboard", "the focus left the pressed card");
-    await press(p, ".cc-links a.link:last-child");
+    await press(p, ".cc-record a.cc-outline");
     const been = [];
     for (;;) {
       const at = await where(p);
@@ -1322,7 +1328,7 @@ async (page) => {
   once("no reminder_candidates.json", async (p) => {
     await p.route("**/reminder_candidates.json", (r) => r.fulfill({ status: 404, body: "not found" }));
     await p.goto(`${BASE}/path.html${film.of}`);
-    await p.waitForSelector(".five");
+    await p.waitForSelector(".cc-map-agents");
     expect("no reminder_candidates.json", await where(p), film.of.split("&habit=")[0]);
     if (await p.$(".faces, .five a")) bad("no reminder_candidates.json", "a player still leads to a habit");
   });
@@ -1537,9 +1543,9 @@ async (page) => {
 
   onceFresh("keyboard tell, back, example gone after reload", async (p) => {
     await p.goto(`${BASE}/path.html?match=${exSeries}&map=${exMap}`);
-    await p.waitForSelector(".five a");
-    const firstHabitHref = await p.getAttribute(".five a", "href");
-    await press(p, `.five a[href="${firstHabitHref}"]`);
+    await p.waitForSelector(".screen--five .faces a");
+    const firstHabitHref = await p.getAttribute(".screen--five .faces a", "href");
+    await press(p, `.screen--five .faces a[href="${firstHabitHref}"]`);
     expect("keyboard tell, opened habit", await where(p), firstHabitHref);
     const tellSel = (await p.$(".told a")) ? ".told a" : ".say__do a.btn--us";
     await press(p, tellSel);
@@ -1563,7 +1569,7 @@ async (page) => {
     const cardText = await p.innerText(".told");
     if (!cardText.includes("OXY") || !cardText.includes("Hold close and trade together.")) bad("keyboard tell", `card says "${cardText}"`);
     await p.goBack();
-    await p.waitForSelector(".five");
+    await p.waitForSelector(".cc-map-agents");
     expect("keyboard tell, Back goes before habit", await where(p), `?match=${exSeries}&map=${exMap}`);
     // Example is gone from the sheet and stays gone after a reload.
     await p.goto(`${BASE}/path.html?match=${exSeries}&view=sheet`);
@@ -1790,8 +1796,8 @@ async (page) => {
     await p.click('button[type="submit"]');
     await p.waitForSelector(".told");
     await p.click('.crumb a[href*="match="]');
-    await p.waitForSelector("a.door");
-    await p.click("a.door");
+    await p.waitForSelector('.cc-links a[href*="view=sheet"]');
+    await p.click('.cc-links a[href*="view=sheet"]');
     await p.waitForSelector(".notices");
     const notice = await p.innerText(".notices");
     if (!notice.includes("This browser does not save your lines")) bad("full storage", `notice says "${notice}"`);
@@ -1890,8 +1896,8 @@ async (page) => {
     const s = afterBoth.series;
     once("after-match keyboard and back three times", async (p) => {
       await p.goto(`${BASE}/path.html?match=${s}`);
-      await p.waitForSelector('a.door[href*="view=after"]');
-      await press(p, 'a.door[href*="view=after"]');
+      await p.waitForSelector('.cc-links a[href*="view=after"]');
+      await press(p, '.cc-links a[href*="view=after"]');
       expect("keyboard, Did it come true?", await where(p), `?match=${s}&view=after`);
       await press(p, ".steps a.btn");
       expect("keyboard, And the maps?", await where(p), `?match=${s}&view=after-maps`);
@@ -1935,7 +1941,7 @@ async (page) => {
       await p.route("**/match_outcome.json", (r) => r.fulfill({ status: 404, body: "not found" }));
       await p.goto(`${BASE}/path.html?match=${s}`);
       await p.waitForSelector("main h1");
-      if (await p.$('a.door[href*="view=after"]')) bad("no match_outcome.json", "door still shown on maps");
+      if (await p.$('.cc-links a[href*="view=after"]')) bad("no match_outcome.json", "door still shown on maps");
       await p.goto(`${BASE}/path.html?match=${s}&view=sheet`);
       await p.waitForSelector(".paper");
       if (await p.$('.steps a.btn[href*="view=after"]')) bad("no match_outcome.json", "next step still shown on sheet");
@@ -1947,12 +1953,12 @@ async (page) => {
     onceFresh("without reminder_outcome.json", async (p) => {
       await p.route("**/reminder_outcome.json", (r) => r.fulfill({ status: 404, body: "not found" }));
       await p.goto(`${BASE}/path.html?match=${s}`);
-      await p.waitForSelector('a.door[href*="view=after"]');
-      expect("no reminder_outcome.json, door leads to after-maps", await p.getAttribute('a.door[href*="view=after"]', "href"), `?match=${s}&view=after-maps`);
+      await p.waitForSelector('.cc-links a[href*="view=after"]');
+      expect("no reminder_outcome.json, door leads to after-maps", await p.getAttribute('.cc-links a[href*="view=after"]', "href"), `?match=${s}&view=after-maps`);
       await p.goto(`${BASE}/path.html?match=${s}&view=after`);
       await p.waitForSelector(".screen--after .split");
       expect("no reminder_outcome.json, view=after settles to after-maps", await where(p), `?match=${s}&view=after-maps`);
-      expect("no reminder_outcome.json, back goes to Maps", await p.getAttribute(".steps__back", "href"), `?match=${s}`);
+      expect("no reminder_outcome.json, back goes to Maps", await p.getAttribute(".prep-steps > div:first-child a", "href"), `?match=${s}`);
     });
   } else {
     skipped.push("after-match interactive checks: no match here has both habit results and map advice");
@@ -1976,7 +1982,7 @@ async (page) => {
         return tab.evaluate(
           ([d, n]) => {
             const clone = document.querySelector("main").cloneNode(true);
-            if (d) clone.querySelectorAll('a.door[href*="view=after"]').forEach((e) => e.remove());
+            if (d) clone.querySelectorAll('.cc-links a[href*="view=after"]').forEach((e) => e.remove());
             if (n) clone.querySelectorAll('.steps a.btn[href*="view=after"]').forEach((e) => e.remove());
             return clone.innerHTML;
           },

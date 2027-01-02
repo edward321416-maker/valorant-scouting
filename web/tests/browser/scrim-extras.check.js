@@ -96,12 +96,17 @@ async (page) => {
   await press("Back to your own.");
   check(await raw() === before, "Example altered own records");
   const other = await page.context().newPage();
+  await page.bringToFront();
   await go("five&map=bind");
+  await other.bringToFront();
   await go("five&map=bind", other);
+  await page.bringToFront();
   await page.fill("#scrim-player-0", "Changed");
+  await other.bringToFront();
   await other.fill("#scrim-player-0", "Other");
   await press("Save", other);
   await other.waitForSelector(".scrim-list");
+  await page.bringToFront();
   await press("Save");
   await page.waitForSelector(".scrim-conflict");
   check(await page.inputValue("#scrim-player-0") === "Changed", "Conflict overwrote draft");

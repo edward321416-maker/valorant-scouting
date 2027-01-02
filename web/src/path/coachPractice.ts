@@ -1,7 +1,7 @@
 import { exampleFive, scrimsForDisplay } from "./scrims/example.ts";
 import { countRecord, listScrims, sameFive, wantedLineup } from "./scrims/counts.ts";
 import { isScrimMap, validateFive, type OwnScrims, type Tier, type ScrimBook } from "./scrims/model.ts";
-import { editNotes, emptyFive, type Book, type Plan, type Slots } from "./coachPlan.ts";
+import { editNotes, emptyFive, type Plan, type Slots } from "./coachPlan.ts";
 
 // Only the explicitly selected book. No writer or fallback to official results.
 export function practiceOn(book: ScrimBook, map: string, slots: Slots) {
@@ -39,8 +39,8 @@ export function practiceOptions(own: OwnScrims, map: string, tier: Tier) {
 }
 
 /** Keep calls, opponent choices and unmarked fives, including notes hidden by Undo. */
-export function removeExamples(book: Book): Book {
-  function clean(plan: Plan): Plan {
+export function removeExamples<T extends { active: "A" | "B"; A: Pick<Plan, "notes">; B: Pick<Plan, "notes"> }>(book: T): T {
+  function clean<P extends Pick<Plan, "notes">>(plan: P): P {
     const notes = { ...plan.notes };
     for (const [key, note] of Object.entries(notes)) {
       if (!note.example) continue;
@@ -49,5 +49,5 @@ export function removeExamples(book: Book): Book {
     }
     return { ...plan, notes };
   }
-  return { active: book.active, A: clean(book.A), B: clean(book.B) };
+  return { ...book, A: clean(book.A), B: clean(book.B) };
 }

@@ -1,6 +1,7 @@
 // Isolated deployment-only CLI to build match_record_summary.json from sanctioned local val-prep/views (read-only).
 // Refuses any output inside the git repository. Writes public summaries + private manifest + private reconciliation separately.
 //   node pipeline/summary/build_match_record_summary.mjs --views <viewsDir> --matches <matchesDir> --out <outDir> --private-out <privateDir>
+import { validAnnouncement } from "../../web/src/prep/announced.ts";
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -51,6 +52,7 @@ export async function readViewSides({ viewDir, matchPrepPath }) {
   const asof = JSON.parse(readFileSync(join(viewDir, "asof.json"), "utf8"));
   const prepText = readFileSync(matchPrepPath, "utf8");
   const prep = JSON.parse(prepText);
+  if (!validAnnouncement(prep)) throw new Error("Invalid pool announcement");
   const targetSeriesId = String(asof.target_series_id);
   const cutoffUtc = String(asof.cutoff_utc);
   if (prep.as_of?.target_series_id && String(prep.as_of.target_series_id) !== targetSeriesId) {

@@ -13,8 +13,8 @@ export interface Fixture {
 // Share the key and the lock with v1 tabs. Only use v1 for books they understand.
 const extended = (plan: Plan) => plan.format !== undefined || Object.values(plan.notes ?? {}).some(n => n?.example);
 const agents = new Set<string>(SCRIM_AGENTS.map((a) => a.key));
-const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const exact = (v: unknown, keys: string): v is Record<string, unknown> =>
+export const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+export const exact = (v: unknown, keys: string): v is Record<string, unknown> =>
   object(v) && Object.keys(v).sort().join(" ") === keys && !Object.keys(v).some((k) => k.includes(" "));
 
 function slots(v: unknown) {
@@ -36,7 +36,7 @@ function validPlan(v: unknown, pool: readonly string[], legacy: boolean): v is P
     plan.upper = v.upper;
   } else return false;
   const sets = !plan.format || plan.format === "bo3" ? 3 : 5;
-  if (!Array.isArray(v.moves) || v.moves.length > 6 + sets || !object(v.notes) ||
+  if (!Array.isArray(v.moves) || v.moves.length > 6 + sets ||
       typeof v.set !== "number" || !Number.isInteger(v.set) || v.set < 0 || v.set >= sets ||
       (v.set && v.moves.length !== 6 + sets)) return false;
   for (const move of v.moves) {
@@ -47,8 +47,14 @@ function validPlan(v: unknown, pool: readonly string[], legacy: boolean): v is P
     if (next === plan) return false;
     plan = next;
   }
+  return validNotes(v.notes, pool, legacy);
+}
+
+/** Agents and calls per set and map, as the old drafts and the answer sheets both keep them. */
+export function validNotes(v: unknown, pool: readonly string[], legacy: boolean): v is Plan["notes"] {
+  if (!object(v)) return false;
   // Undo can leave a previous set/map's notes for a later re-pick.
-  for (const [key, n] of Object.entries(v.notes)) {
+  for (const [key, n] of Object.entries(v)) {
     // After undoing every move a coach may switch back to Bo3, retaining Bo5 notes.
     if (!/^[0-4]:/.test(key) || (legacy && Number(key[0]) > 2) || !pool.includes(key.slice(2))) return false;
     if (!object(n)) return false;
@@ -67,7 +73,7 @@ function validPlan(v: unknown, pool: readonly string[], legacy: boolean): v is P
   return true;
 }
 
-function validFixture(f: Fixture) {
+export function validFixture(f: Fixture) {
   return [f.series, f.us, f.them].every((s) => typeof s === "string" && s.trim() !== "") &&
     f.us !== f.them && Number.isSafeInteger(f.cutoff) && playable({ status: "known", maps: f.pool }, f.pool);
 }

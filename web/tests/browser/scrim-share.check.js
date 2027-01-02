@@ -44,6 +44,8 @@ async (page) => {
     const saved = await page.evaluate(() => JSON.stringify(localStorage));
     await page.goto(base + "?scrims=map&map=bind" + hash);
     await page.waitForSelector(".scrim-wanted-grid");
+    check(!await page.locator(".scrim-back, .prep-steps").count(), "Reader gained coach navigation");
+    check((await page.locator(".lead").innerText()).includes(`Attack 58% · ${12 * count} R · Defense 60% · ${10 * count} R`), "Reader half totals");
     check(await page.locator(".scrim-list__score").count() === count, "Results dropped");
     check(await page.locator(".scrim-memo").count() === count - omitted, "Wrong number of notes");
     check((await page.locator(".scrim-video").first().innerText()).includes("www.youtube.com"), "No host");

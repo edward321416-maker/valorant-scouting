@@ -8,28 +8,43 @@ const quiet = p => p.waitForFunction(() => !document.body.innerText.includes("Sa
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const link = (page, name) => page.getByRole("link", { name, exact: true });
 const text = (page, name) => page.getByText(name, { exact: true });
-async function confirmMap(p, action, map) {
-  await button(p, "Select " + map).click();
-  await button(p, action + " " + map + " →").click();
+// Map veto is a sheet: our turns are answered on the map cards, theirs are rows of their column (their last ban or pick has
+// no column: it is two buttons in "If this happens"). Sides are the buttons of the open part, always OUR starting side.
+const card = (p, map) => button(p, "Choose " + map);
+const theirRow = (p, i, map) => p.locator(".vsheet .vcol").nth(i).locator("button.vrow")
+  .filter({ has: p.locator(".vrow__map b").getByText(map, { exact: true }) });
+const part = p => p.locator(".vif .vopen");
+const who = (p, team) => part(p).getByText(team + " choose the side. We start", { exact: true });
+/** Presses the turns from `from` on. A press on a card moves the row before it on to the next open one, so the rows of
+ *  their turns so far are pressed again after it. */
+async function veto(p, turns, from = 0) {
+  const theirs = upto => turns.slice(0, upto).filter(([team]) => team === "them").map(([, map]) => map);
+  const rows = async upto => {
+    for (const [i, map] of theirs(upto).entries()) {
+      if (i < await p.locator(".vsheet .vcol").count()) await theirRow(p, i, map).click();
+    }
+  };
+  for (const [i, [team, map]] of turns.entries()) {
+    if (i < from) continue;
+    if (team === "us") {
+      await card(p, map).click();
+      await rows(i);
+    } else if (theirs(i).length < await p.locator(".vsheet .vcol").count()) await rows(i + 1);
+    else await part(p).getByRole("button", { name: map, exact: true }).click();
+  }
 }
-const side = (p, label) => p.getByRole("button", { name: new RegExp("^" + label + " →") });
+async function sides(p, list) {
+  for (const start of list) await part(p).getByRole("button", { name: start, exact: true }).click();
+}
+// Bo3 and Bo5 with us as Team A.
+const LINE = [["us", "Sunset"], ["them", "Icebox"], ["us", "Bind"], ["them", "Lotus"], ["us", "Haven"], ["them", "Ascent"]];
 async function start(p, url, format = "bo3") {
   await p.goto(url + "&coach=veto");
   await p.getByLabel("Format", { exact: true }).waitFor();
   if (format !== "bo3") await p.getByLabel("Format", { exact: true }).selectOption(format);
 }
-async function bans(p, second = "Icebox") {
-  await confirmMap(p, "Ban", "Sunset");
-  await confirmMap(p, "Ban", second);
-}
-async function finish(p, long) {
-  await confirmMap(p, long ? "Pick" : "Ban", "Haven");
-  if (long) await side(p, "They start Attack").click();
-  await confirmMap(p, long ? "Pick" : "Ban", "Ascent");
-  if (long) await side(p, "We start Attack").click();
-  await text(p, "Corrode is the decider. " + (long ? "Emberline" : "Cloud9") + " chooses the side.").waitFor();
-  await side(p, long ? "They start Defense" : "We start Attack").click();
-  await link(p, "Prepare sets →").click();
+async function toPrep(p) {
+  await link(p, "Set prep →").click();
   await text(p, "Our five").waitFor();
 }
 async function fillBrief(p, maps, calls) {
@@ -40,8 +55,8 @@ async function fillBrief(p, maps, calls) {
       await p.getByLabel(key + " call", { exact: false }).fill(calls[map][key] ?? "");
     }
   }
-  await link(p, "Open brief →").click();
-  await link(p, "Back to set prep").waitFor();
+  await link(p, "Brief →").click();
+  await link(p, "← Set prep").waitFor();
   assert.equal(await p.getByRole("article").count(), maps.length);
   assert.equal(await text(p, "Example").count(), maps.length);
 }
@@ -63,16 +78,18 @@ async function scenes({ context, url, capture, calls }, look) {
     await button(p, "Load example five").click();
     await text(p, "Example five & scrims").waitFor();
     await shot("14-map-agents");
-    await link(p, "Start Plan A veto →").click();
-    await bans(p);
-    await confirmMap(p, "Pick", "Bind");
+    await link(p, "Map veto →").click();
+    await veto(p, LINE);
+    await who(p, "They").waitFor();
     await shot("01-side-choice");
-    await side(p, "They start Attack").focus();
+    await part(p).getByRole("button", { name: "Defense", exact: true }).focus();
     await p.keyboard.press("Enter");
-    await confirmMap(p, "Pick", "Lotus");
+    await who(p, "We").waitFor();
     await shot("19-side-choice-ours");
-    await side(p, "We start Defense").click();
-    await finish(p, false);
+    await sides(p, ["Defense"]);
+    await who(p, "We").waitFor(); // the Bo3 decider: Cloud9 chooses
+    await sides(p, ["Attack"]);
+    await toPrep(p);
     await shot("06-prep-first-visit");
     await button(p, "Choose agents myself").click();
     await button(p, "Jett").click();
@@ -108,8 +125,7 @@ async function scenes({ context, url, capture, calls }, look) {
     await button(p, "Plan A").click();
     p.once("dialog", d => d.accept());
     await button(p, "Reset plan").click();
-    await bans(p, "Lotus");
-    await confirmMap(p, "Pick", "Icebox");
+    await veto(p, [["us", "Sunset"], ["them", "Lotus"], ["us", "Icebox"]]);
     await shot("02-side-choice-no-rounds");
     assert.equal(await text(p, "No games").count() >= 2, true);
     p.once("dialog", d => d.accept());
@@ -119,14 +135,15 @@ async function scenes({ context, url, capture, calls }, look) {
     await p.getByLabel("Upper bracket").selectOption("them");
     await shot("05-veto-upper-bracket");
     await format.selectOption("bo5");
-    await bans(p);
-    await confirmMap(p, "Pick", "Bind");
-    await side(p, "They start Attack").click();
-    await confirmMap(p, "Pick", "Lotus");
-    await side(p, "We start Defense").click();
-    await button(p, "Select Haven").click();
-    await shot("04-veto-bo5");
-    await finish(p, true);
+    await veto(p, LINE.slice(0, 4));
+    await sides(p, ["Defense", "Defense"]);
+    await p.locator(".vcards > li").filter({ hasText: "Haven" }).hover();
+    await capture(p, "04-veto-bo5", look, () => p.locator(".vcards > li").filter({ hasText: "Haven" }).hover());
+    await veto(p, LINE, 4);
+    await sides(p, ["Defense", "Attack"]);
+    await who(p, "They").waitFor(); // the Bo5 decider: Emberline chooses
+    await sides(p, ["Attack"]);
+    await toPrep(p);
     await fillBrief(p, ["Bind", "Lotus", "Haven", "Ascent", "Corrode"], calls);
     await shot("08-brief-bo5");
     await ownScrims(p, shot, calls);
@@ -144,7 +161,7 @@ export async function checkPrep(options) {
 
 const ourFive = ["raze", "fade", "brimstone", "viper", "cypher"];
 const draft = async p => { await quiet(p); return p.evaluate(() => JSON.parse(localStorage.getItem(
-  Object.keys(localStorage).find(k => k.startsWith("coach-plan:v1:"))
+  Object.keys(localStorage).find(k => k.startsWith("coach-sheets:v1:"))
 ))?.book); };
 async function seed(p, map, count, wins) {
   await p.evaluate(({ map, count, wins, five }) => {
@@ -203,11 +220,16 @@ async function ownScrims(p, shot, calls) {
   await link(q, "Lotus stats").click();
   await link(q, "Our scrims on Lotus: 5W-2L").waitFor();
   await q.evaluate(() => localStorage.removeItem("c9path.our-scrims:scrim:lotus-0"));
+  await p.bringToFront();
   await link(p, "Our scrims on Lotus: 4W-2L").waitFor();
   await link(p, "Close record").click();
+  // Undo steps stay in their own tab, so the second tab changes the decider's side instead.
+  await q.bringToFront();
   await start(q, p.url().split("&")[0]);
-  await button(q, "Undo").click();
-  await side(p, "They start Attack").waitFor();
+  await q.locator(".vif button.vln").filter({ hasText: "Set 5" }).click();
+  await sides(q, ["Defense"]);
+  await p.bringToFront();
+  await p.locator(".vif button.vln").filter({ hasText: "Set 5" }).filter({ hasText: "We start Defense" }).waitFor();
   await q.close();
 }
 
@@ -220,27 +242,26 @@ async function upperBracket({ context, url, capture }) {
       await start(p, url, "upper-bo5");
       await p.getByLabel("Team A").selectOption(first);
       await p.getByLabel("Upper bracket").selectOption(upper);
-      const ban = upper === "us" ? "Our" : "Their";
-      await text(p, ban + " first ban").waitFor();
-      await confirmMap(p, "Ban", "Sunset");
-      await text(p, ban + " second ban").waitFor();
-      if (blocked) await text(p, "Not saved · In memory only").waitFor();
-      assert.equal(await p.locator(".cc-toolbar select:disabled").count(), 3);
-      await confirmMap(p, "Ban", "Icebox");
-      const maps = ["Bind", "Lotus", "Haven", "Ascent"];
-      for (const [i, map] of maps.entries()) {
-        const ours = (first === "us") === (i % 2 === 0);
-        await text(p, (ours ? "Our" : "Their") + " pick · Set " + (i + 1)).waitFor();
-        await confirmMap(p, "Pick", map);
-        if (!i && first === upper) await capture(p, "probe-locked-upper", "white");
-        await side(p, (ours ? "They" : "We") + " start Defense").click();
+      // The upper team bans twice first: ours stand in the first column, theirs in a column without answers.
+      assert.equal(await p.locator(".vsheet .vfirst__pick").count(), upper === "us" ? (first === "us" ? 3 : 2) : 0);
+      assert.equal(await p.locator(".vsheet .vcol--blind").count(), upper === "us" ? 0 : first === "us" ? 1 : 2);
+      const other = team => team === "us" ? "them" : "us";
+      const picks = [first, other(first), first, other(first)];
+      const turns = [[upper, "Sunset"], [upper, "Icebox"], ...picks.map((team, i) => [team, ["Bind", "Lotus", "Haven", "Ascent"][i]])];
+      await veto(p, turns.slice(0, 3));
+      if (blocked) await p.locator(".vtool [role=status]").filter({ hasText: "Not saved · In memory only" }).waitFor();
+      if (first === upper) await capture(p, "probe-locked-upper", "white");
+      await veto(p, turns, 3);
+      for (const team of picks) {
+        await who(p, team === "us" ? "They" : "We").waitFor();
+        await sides(p, [team === "us" ? "Attack" : "Defense"]);
       }
-      await side(p, (first === "us" ? "They" : "We") + " start Attack").click();
-      await link(p, "Prepare sets →").click();
+      await sides(p, [first === "us" ? "Defense" : "Attack"]);
+      await link(p, "Set prep →").click();
       await text(p, "Our five").waitFor();
       assert.equal(await p.locator(".cc-sets button").count(), 5);
       if (blocked) await text(p, "Storage unavailable").waitFor();
-      await link(p, "Open brief →").click();
+      await link(p, "Brief →").click();
       await p.locator("article").nth(4).waitFor();
     } finally { await c.close(); }
   }
@@ -267,18 +288,17 @@ async function edgeCases(options) {
     await start(p, url);
     await link(p, "Scout").click();
     const format = p.getByLabel("Format", { exact: true });
-    await checkBack(link(p, "Start Plan A veto →"), format);
+    await checkBack(link(p, "Map veto →"), format);
     await link(p, "Bind stats").click();
-    await checkBack(text(p, "Bind record"), link(p, "Start Plan A veto →"));
+    await checkBack(text(p, "Bind record"), link(p, "Map veto →"));
     await text(p, "No round data").first().waitFor();
     assert.equal(await p.getByText(/^Our scrims on /).count(), 0);
     await link(p, "Next: agents on Bind →").click();
     await checkBack(text(p, "No single most used five · Win rate with each agent"), text(p, "Bind record"));
-    await link(p, "Start Plan A veto →").click();
+    await link(p, "Map veto →").click();
     await checkBack(format, text(p, "No single most used five · Win rate with each agent"));
-    await bans(p);
-    await confirmMap(p, "Pick", "Bind");
-    await checkBack(side(p, "They start Attack"), link(p, "Review Plan A veto →"));
+    await veto(p, LINE.slice(0, 3));
+    await checkBack(who(p, "They"), link(p, "Map veto →"));
     assert.equal(await text(p, "No round data").count(), 2);
     const fixture = 'coach-plan:v1:' + JSON.stringify(["900001", "79", "97", Date.parse("2031-08-29T21:00:00Z"),
       ["ascent", "bind", "corrode", "haven", "icebox", "lotus", "sunset"]]);
@@ -289,12 +309,18 @@ async function edgeCases(options) {
     }]));
     const plan = { first: "us", moves, notes, set: 0 };
     const book = { active: "A", A: plan, B: plan };
-    await p.evaluate(data => localStorage.setItem(data.fixture, JSON.stringify(data)), { version: 1, fixture, book });
+    // An old draft is read only while there is no answer sheet, and reading it writes nothing.
+    const old = JSON.stringify({ version: 1, fixture, book });
     await quiet(p);
+    await p.evaluate(([key, value]) => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith("coach-sheets:v1:")) localStorage.removeItem(k);
+      localStorage.setItem(key, value);
+    }, [fixture, old]);
     await p.reload();
-    await link(p, "Prepare sets →").click();
-    await checkBack(text(p, "Our five"), link(p, "Prepare sets →"));
-    assert.deepEqual(await draft(p), book);
+    await link(p, "Set prep →").click();
+    await checkBack(text(p, "Our five"), link(p, "Set prep →"));
+    assert.equal(await draft(p), undefined);
+    assert.equal(await p.evaluate(key => localStorage.getItem(key), fixture), old);
     await p.getByText("No single most used five. Choose agents manually.").waitFor();
     assert.equal(await p.getByLabel("Attack call").inputValue(), "Attack 0");
     await button(p, "Sub").click();
@@ -313,24 +339,19 @@ async function edgeCases(options) {
     assert.ok(await button(p, "Cypher").isDisabled());
     await button(p, "Use these agents").press("Enter");
     await button(p, "their slot 1 Jett").waitFor();
-    await link(p, "Open brief →").click();
-    await checkBack(link(p, "Back to set prep"), text(p, "Our five"));
+    await link(p, "Brief →").click();
+    await checkBack(link(p, "← Set prep"), text(p, "Our five"));
     assert.equal(await text(p, "Defense 2").count(), 1);
     await capture(p, "probe-legacy", "white");
   } finally { await c.close(); }
 }
 
-async function assertSides(p, ours) {
-  const we = ["Cloud9 attack 71% · 34 rounds", "Cloud9 defense 39% · 33 rounds"];
-  const they = ["Emberline attack 40% · 20 rounds", "Emberline defense 58% · 24 rounds"];
-  for (const [i, start] of ["Attack", "Defense"].entries()) {
-    const heading = (ours ? "We" : "They") + " start " + start;
-    const choice = side(p, heading);
-    await choice.waitFor();
-    const lines = await choice.locator(":scope > *").evaluateAll(nodes =>
-      nodes.map(n => n.innerText.replace(/\s+/g, " ").trim()));
-    assert.deepEqual(lines, [heading + " →", (ours ? we : they)[i], (ours ? they : we)[1 - i]]);
-  }
+/** The open part of one set: under each of our starting sides, our round win rate and theirs on the other side. */
+async function assertSides(p, chooser) {
+  await who(p, chooser).waitFor();
+  const lines = await part(p).locator(".vtwo > div").evaluateAll(columns =>
+    columns.map(c => c.innerText.replace(/\s+/g, " ").trim()));
+  assert.deepEqual(lines, ["Attack Our attack 71% · 34 R Their defense 58% · 24 R", "Defense Our defense 39% · 33 R Their attack 40% · 20 R"]);
 }
 
 async function joined({ context, url }) {
@@ -338,21 +359,17 @@ async function joined({ context, url }) {
   const p = await c.newPage();
   const scrims = url.split("?")[0] + "?scrims=";
   const stored = async () => { await quiet(p); return p.evaluate(() => Object.entries(localStorage)
-    .filter(([key]) => /^(coach-plan:|c9path\.)/.test(key)).sort()); };
+    .filter(([key]) => /^(coach-(plan|sheets):|c9path\.)/.test(key)).sort()); };
   try {
     await start(p, url);
-    await bans(p);
-    await confirmMap(p, "Pick", "Bind");
-    await assertSides(p, false);
-    await side(p, "They start Attack").click();
-    await confirmMap(p, "Pick", "Lotus");
-    await assertSides(p, true);
-    await side(p, "We start Defense").click();
-    await confirmMap(p, "Ban", "Haven");
-    await confirmMap(p, "Ban", "Ascent");
-    await assertSides(p, true);
-    await side(p, "We start Attack").click();
-    await link(p, "Prepare sets →").click();
+    await veto(p, LINE);
+    await assertSides(p, "They");
+    await sides(p, ["Defense"]);
+    await assertSides(p, "We");
+    await sides(p, ["Defense"]);
+    await assertSides(p, "We");
+    await sides(p, ["Attack"]);
+    await link(p, "Set prep →").click();
     await button(p, "Load example five").waitFor();
     const before = await stored();
     await button(p, "Load example five").click();
@@ -402,7 +419,7 @@ async function joined({ context, url }) {
     await text(p, "Main · Match ready").waitFor();
     await quiet(p);
     await p.goBack();
-    await link(p, "Review Plan A veto →").waitFor();
+    await link(p, "Map veto →").waitFor();
     await quiet(p);
     await p.goto(url + "&coach=prep");
     await seedResults(p);
@@ -457,22 +474,21 @@ async function checkToolbar({ context, url, capture }) {
     await start(p, url, "upper-bo5");
     for (const label of ["Team A", "Upper bracket"]) await p.getByLabel(label).selectOption("them");
     for (const locked of [false, true]) {
-      if (locked) {
-        await bans(p);
-        await confirmMap(p, "Pick", "Bind");
-        await side(p, "We start Attack").waitFor();
-      }
+      if (locked) await veto(p, [["them", "Sunset"], ["them", "Icebox"], ["them", "Bind"], ["us", "Lotus"]]);
       await capture(p, "probe-wide-" + locked, "white");
+      // A long team name is cut in the select, with the full name as its tooltip; the others show their whole text.
       const selects = await p.getByRole("combobox").evaluateAll(elements => elements.map(el => {
-        const ctx = document.createElement("canvas").getContext("2d");
         const style = getComputedStyle(el);
-        ctx.font = style.font;
-        const value = el.selectedOptions[0].text;
-        const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 15;
-        return { value, fits: room >= ctx.measureText(value).width - 1 };
+        return { value: el.selectedOptions[0].text, title: el.title, em: (el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 15) / parseFloat(style.fontSize),
+          cut: style.textOverflow };
       }));
       assert.deepEqual(selects.map(s => s.value), ["Upper-bracket Bo5", team, team]);
-      assert.ok(selects.every(s => s.fits), JSON.stringify(selects));
+      for (const s of selects.slice(1)) {
+        assert.equal(s.title, team);
+        assert.equal(s.cut, "ellipsis");
+        assert.ok(s.em <= 8.6, JSON.stringify(s));
+      }
+      assert.equal(await p.locator(".vtool").evaluate(el => el.getBoundingClientRect().height), 37, "the tool line stays one line");
     }
   } finally { await c.close(); }
 }

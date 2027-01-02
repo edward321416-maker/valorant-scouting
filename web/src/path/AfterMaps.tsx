@@ -2,6 +2,8 @@
 import type { MatchEntry } from "../matchLink";
 import type { PrepAssets } from "../prep/assets";
 import { resultLine, type Advice, type After } from "./after";
+import type { MatchPrep } from "../prep/model";
+import { ScoutSteps } from "./PrepSteps";
 import { Frame } from "./Frame";
 import { BareMap } from "./MapPicture";
 import { SHELF_NAME } from "./Maps";
@@ -11,6 +13,7 @@ import { hrefOf } from "./route";
 
 export function AfterMaps({
   entry,
+  prep,
   after,
   advice,
   why,
@@ -19,6 +22,7 @@ export function AfterMaps({
   entryId,
 }: {
   entry: MatchEntry;
+  prep: MatchPrep;
   after: After;
   advice: Advice;
   why: boolean;
@@ -34,6 +38,7 @@ export function AfterMaps({
   if (why) {
     return (
       <Frame title={`Did it come true? The maps, why · ${them} · Opponent Scout`} kind="after" entry={entryId}>
+        <ScoutSteps entry={entry} prep={prep} back={["Did it come true?", afterMapsHref]} />
         <Crumb
           items={[
             ["Opponents", hrefOf({})],
@@ -89,6 +94,7 @@ export function AfterMaps({
 
   return (
     <Frame title={`Did it come true? The maps · ${them} · Opponent Scout`} kind="after" entry={entryId}>
+      <ScoutSteps entry={entry} prep={prep} back={["Scout", mapsHref]} />
       <div className="split">
         <div className="say">
           <Crumb items={[["Opponents", hrefOf({})], [them, mapsHref], ["After the match", null]]} />

@@ -1,4 +1,5 @@
 // Top-level controller for Our scrims (?scrims=...): reads browser storage, watches other tabs, settles routes, handles files.
+import { ScrimLocation } from "./ScrimBack";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PrepAssets } from "../../prep/assets";
 import { DISCORD_LIMIT } from "../../prep/link";
@@ -414,7 +415,7 @@ export function ScrimsScreen({
       <div className="sr" role="status" aria-live="polite" aria-atomic="true">
         {liveText}
       </div>
-      {view}
+      <ScrimLocation value={settled.place}>{view}</ScrimLocation>
     </>
   );
 }

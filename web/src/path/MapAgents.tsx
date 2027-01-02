@@ -6,7 +6,8 @@ import { Go, Retry, Title } from "./parts";
 import { hrefOf } from "./route";
 import { useScreenRecord } from "./recordAdapter";
 import { momentOf } from "./eligible";
-import { useCoachDraft } from "./useCoachDraft";
+import { useCoachSheets } from "./useCoachDraft";
+import { planOf } from "./coachSheet";
 import { playable, simulate, vetoActionLabel } from "./coachPlan";
 import { removeExamples } from "./coachPractice";
 import { Landscape } from "./CoachCards";
@@ -23,19 +24,19 @@ export function MapAgents({ match: { entry, prep }, map, assets, recent }: {
   const { record, notice, retry, busy, announce } = useScreenRecord(series, prep);
   const pool = prep.maps.map(m => m.map);
   const ready = playable(prep.pool, pool);
-  const { book, save, status } = useCoachDraft({
+  const { book, save, status } = useCoachSheets({
     series, us: entry.us.id, them: entry.them.id, cutoff: momentOf(entry.cutoff_utc), pool: ready ? pool : [],
   });
+  const plan = planOf(book[book.active], pool);
   const [tier, setTier] = useState<Tier>("Main");
   return <div className="cc cc-map-agents">
-    <MatchHeader us={shortTeam(entry.us.name)} them={opponent} series={series} step="scout" ready={ready}
-      done={simulate(book[book.active], pool).done} status={status} />
+    <MatchHeader us={shortTeam(entry.us.name)} them={opponent} series={series} step="scout" ready={ready} known={prep.pool.status === "known"}
+      done={simulate(plan, pool).done} status={status} back={["Scout", hrefOf({ match: series, open: map })]} />
     <div className="cc-heading">
       <Title>{mapName(map)} · Agents</Title>
       <span>Official games and local scrims</span>
-      {ready ? <Go className="cc-action" href={hrefOf({ match: series, coach: "veto" })}
-        onClick={() => { if (book.active !== "A") save({ ...book, active: "A" }); }}>
-        {vetoActionLabel(book.A, "A")} →
+      {ready ? <Go className="cc-action" href={hrefOf({ match: series, coach: "veto" })}>
+        {vetoActionLabel(plan, book.active)} →
       </Go> : <strong>Simulation needs a confirmed seven-map pool.</strong>}
     </div>
     <Landscape assets={assets} map={map} />

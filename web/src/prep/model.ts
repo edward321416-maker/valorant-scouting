@@ -74,7 +74,7 @@ export interface MatchPrep {
   as_of: { target_series_id?: string; cutoff_utc: string; included_series: number; scope: { leagues: string[]; season: number } };
   teams: { us: TeamInfo; them: TeamInfo };
   config: Record<string, number>;
-  pool: { status: string; stage: string; maps: string[] };
+  pool: { status: string; stage: string; maps: string[]; source_series_id?: string | null; announced?: import("./announced").Announcement };
   maps: PrepMap[];
   orders: {
     pick_order: OrderItem[];

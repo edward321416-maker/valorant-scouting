@@ -22,6 +22,7 @@ export interface MapCount extends RecordCount {
   wanted: Five | null;
   withWantedFive: RecordCount | null;
   withAnotherFive: RecordCount | null;
+  withoutSides: number;
   attack: SideCount;
   defense: SideCount;
 }
@@ -94,6 +95,7 @@ export function countMaps(book: ScrimBook): MapCount[] {
       ...record, map, level: mapLevel(record), wanted,
       withWantedFive: wanted && countRecord(scrims.filter((scrim) => sameFive(scrim.five, wanted))),
       withAnotherFive: wanted && countRecord(scrims.filter((scrim) => !sameFive(scrim.five, wanted))),
+      withoutSides: scrims.filter(s => !s.attack && !s.defense).length,
       attack: countSide(scrims, "attack"),
       defense: countSide(scrims, "defense"),
     };

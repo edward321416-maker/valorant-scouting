@@ -6,11 +6,17 @@ import fs from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import vm from "node:vm";
+import { checkBar } from "./bar.check.mjs";
+import { syntheticSummary } from "../summary-fixture.ts";
+import { madeUp } from "./made-up.mjs";
 import { coachScene, calls } from "./coach-scene.mjs";
 import { checkPrep } from "./coach-prep.check.mjs";
+import { checkSheet } from "./sheet.check.mjs";
 import { checkAgentsPage, checkCrowded, checkWrapped, checkOlderSummary, checkUnavailable, checkVetoAgents } from "./veto-agents.check.mjs";
 
 const [, , build, output, suite] = process.argv;
+const suites = ["sheet", "bar", "joint", "toolbar", "white", "black", "history", "edge", "agents", "scrim-extras", "scrim-share"];
+if (suite && !suites.includes(suite)) throw Error("Unknown suite: " + suite);
 if (!build || !output) throw Error("Supply a public build folder and a capture folder");
 fs.mkdirSync(output, { recursive: true });
 const { PLAYWRIGHT_MODULE, CHROME_PATH, ART_CACHE, NO_ART } = process.env; // NO_ART=1: every picture request is refused
@@ -20,8 +26,23 @@ const origin = "https://prep.test";
 const url = origin + "/scout/?match=900001";
 const problems = [], hosts = new Set();
 
-async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, fifteen = false, partial = false, team } = {}) {
-  const { entry, prep, summary } = coachScene();
+async function context({ blocked = false, missing = false, roundProbe = false, noAgents = false, stress = false, fifteen = false, partial = false, team, pool, outcome, noVetoes = false, habits = false } = {}) {
+  // habits: the made-up match with its habit data (match_path.json), for the sheet for the players and the old step line.
+  const made = habits ? madeUp()[0] : null;
+  const { entry, prep, summary } = made ? { entry: made.entry, prep: made.files["match_prep.json"],
+    summary: syntheticSummary({ maps: made.files["match_prep.json"].maps.map(({ map }) => ({ map })) }) } : coachScene();
+  if (pool === "unknown") prep.pool = { status: "unknown", stage: "Stage 2", maps: [] };
+  if (pool === "nine") prep.pool.maps = [...prep.pool.maps, "abyss", "pearl"]; // known, but not a pool that can be planned
+  if (pool === "announced" || pool === "partial") {
+    prep.pool.source_series_id = null;
+    prep.pool.announced = { url: "https://example.test/primer", published: "2031-01-02" };
+    for (const row of prep.maps) {
+      const observed = pool === "partial" && row.map === "bind" ? 1 : 0;
+      row.veto_this_stage.them = { vetoes_seen: observed, banned: observed, picked: 0 };
+    }
+  }
+  if (noVetoes) for (const row of prep.maps) row.veto_this_stage.them = { vetoes_seen: 0, banned: 0, picked: 0 };
+  const result = outcome && madeUp()[0].files["match_outcome.json"];
   if (team) entry.them.name = prep.teams.them.name = team;
   if (missing) {
     delete summary.them.maps.bind.rounds;
@@ -74,6 +95,9 @@ async function context({ blocked = false, missing = false, roundProbe = false, n
     }
     const file = u.pathname.slice(7) || "index.html";
     if (file === "prep-data/matches.json") return route.fulfill({ json: [entry] });
+    if (result && file.endsWith("/match_outcome.json")) return route.fulfill({ json: result });
+    const extra = made?.files[file.replace(`prep-data/${entry.series}/`, "")];
+    if (extra && !file.endsWith("/match_prep.json")) return route.fulfill({ json: extra });
     if (file.endsWith("/match_prep.json")) return route.fulfill({ json: prep });
     if (file.endsWith("/match_record_summary.json")) return route.fulfill({ json: summary });
     if (!/^(?:index\.html|path\.html|assets\/[\w.-]+)$/.test(file)) return route.fulfill({ status: 404, body: "" });
@@ -102,7 +126,8 @@ async function switchLook(page, desired) {
   assert.equal(await check(), desired);
 }
 
-async function capture(p, name, look) {
+// `hold` puts back what moving the mouse and switching the look take away, a card that is pointed at.
+async function capture(p, name, look, hold) {
   await switchLook(p, look);
   if (!NO_ART) await p.waitForFunction(() => !document.querySelector(".cc-art svg, .scrim-face > span")
     && [...document.images].every(i => i.naturalWidth > 0));
@@ -110,6 +135,7 @@ async function capture(p, name, look) {
   for (const [width, height] of [[1366, 768], [1440, 900]]) {
     await p.setViewportSize({ width, height });
     await p.mouse.move(2, 2);
+    if (hold) await hold();
     const stats = await p.evaluate(async () => {
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const errors = new Set(), ratios = { text: 99, border: 99 };
@@ -158,6 +184,8 @@ async function capture(p, name, look) {
         for (const side of ["Top", "Bottom", "Left", "Right"]) {
           const color = style["border" + side + "Color"];
           if (!parseFloat(style["border" + side + "Width"]) || color.endsWith(", 0)")) continue;
+          // The hairlines between the rows of the answer sheet and above a card's Stats are decoration.
+          if ((side === "Top" || side === "Bottom") && el.matches(".vsheet li, .vmap__stats")) continue;
           // A solid inset keyline touches the border instead of the card fill.
           const inset = style.boxShadow.includes("inset") && style.boxShadow.match(/^rgb\([^)]+\) 0px 0px 0px [1-9]/);
           const inside = inset ? style.boxShadow.split(")")[0] + ")" : bg;
@@ -200,6 +228,8 @@ async function scrimCheck(name) {
 }
 
 try {
+  if (!suite || suite === "sheet") await checkSheet({ context, url, capture });
+  if (!suite || suite === "bar") await checkBar({ context, url, capture });
   if (!suite || ["joint", "toolbar", "white", "black", "history", "edge"].includes(suite)) {
     await checkPrep({ context, url, capture, calls, mode: suite });
   }
@@ -216,4 +246,5 @@ try {
   for (const name of ["scrim-extras", "scrim-share"]) if (!suite || suite === name) await scrimCheck(name);
   console.log("hosts", [...hosts]);
   assert.deepEqual(problems, []);
+  console.log("Passed suites:", suite || suites.join(", "));
 } finally { await browser.close(); }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Go, Title } from "./parts";
+import { Go } from "./parts";
 import { mapName } from "./names";
 import { hrefOf } from "./route";
-import { other, type SetChoice, type Start, type Team } from "./coachPlan";
+import type { Start, Team } from "./coachPlan";
 import type { ScreenRecord, ScreenSide } from "./screenRecord";
 import { browserScrimStore, watchScrims } from "./scrims/store";
 import { countRecord } from "./scrims/counts";
@@ -21,29 +21,6 @@ function Rate({ side, map, start }: { side: ScreenSide; map: string; start?: Sta
   const rounds = side.sideRounds(map)?.[start === "Attack" ? "attack" : "defense"];
   if (!rounds || rounds.pct === null) return <b>No round data</b>;
   return <span><b>{rounds.pct}%</b> · {rounds.played} {rounds.played === 1 ? "round" : "rounds"}</span>;
-}
-
-export function SideChoice({ map, names, record, set, choose }: StatsProps & {
-  set: SetChoice; choose: (start: Start) => void;
-}) {
-  const { chooser, picker } = set;
-  const label = mapName(map);
-  const line = (team: Team, start: Start) => <span>
-    {names[team]} {start.toLowerCase()}
-    {record && <Rate side={record[team]} map={map} start={start} />}
-  </span>;
-  return <div className="choices">
-    <div aria-live="polite">
-      <Title>Starting side on {label}</Title>
-      <p>{picker ? (picker === "us" ? "We" : "They") + " picked " + label : label + " is the decider"}. {names[chooser]} chooses the side.</p>
-      <p>Official round win rates</p>
-    </div>
-    {(["Attack", "Defense"] as const).map(start => <button key={start} onClick={() => choose(start)}>
-      <strong>{chooser === "us" ? "We" : "They"} start {start} →</strong>
-      {line(chooser, start)}
-      {line(other(chooser), start === "Attack" ? "Defense" : "Attack")}
-    </button>)}
-  </div>;
 }
 
 export function OwnRecord({ map }: { map: string }) {

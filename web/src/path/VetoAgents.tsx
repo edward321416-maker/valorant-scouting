@@ -1,8 +1,11 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { PrepAssets } from "../prep/assets";
 import { Portrait } from "./CoachAgents";
 import type { ScrimAgent } from "./scrims/model";
-import type { AgentsRow } from "./agentsRow";
+import { agentsRow, type AgentsRow, type AgentLine } from "./agentsRow";
+import type { ScreenRecord } from "./screenRecord";
+import { mapName } from "./names";
 
 // Sizes in px at the 15 px text of a 1366 px screen; the box is in em, so they scale with the text around it.
 const EM = 15;
@@ -25,6 +28,59 @@ function fit(section: HTMLElement, list: HTMLElement) {
   for (let pic = PIC - 1; pic >= PIC_MIN; pic -= 1) if (set(GAP_MIN, pic)) return;
   set(GAP_MIN, PIC);
   section.setAttribute("data-wrap", "true");
+}
+
+function AgentItems({ items, assets }: { items: AgentLine[]; assets: PrepAssets | null }) {
+  return items.map(item => <li key={item.agent}>
+    <Portrait agent={item.agent as ScrimAgent} assets={assets} />
+    <span>
+      <b><span aria-hidden="true">{item.name}</span><span className="sr">{item.name}, {item.spoken}</span></b>
+      <span aria-hidden="true"><b>{item.rate}</b>{item.games}</span>
+    </span>
+  </li>);
+}
+
+/** Measure all possible previews in one grid cell before the pointer arrives. The grid is detached
+ * except during synchronous layout and uses the portrait placeholders, so it loads no extra art. */
+export function useAgentPreviews(record: ScreenRecord | null, opponent: string, maps: readonly { map: string }[]) {
+  return useMemo(() => {
+    const grid = document.createElement("div");
+    grid.style.cssText = "display:grid;grid-template-columns:minmax(0,1fr);align-items:start;flex:none;visibility:hidden";
+    const titles = maps.map(({ map }) => opponent + " on " + mapName(map));
+    const previews = maps.map(({ map }) => agentsRow(opponent, map, record?.opponentAgents(map) ?? null));
+    const content = createPortal(previews.map((row, i) => row.kind === "list" &&
+      <div key={i} className="cc-vagents" style={{ gridArea: "1 / 1" }}>
+        <div className="cc-vagents__who">
+          {titles.map(t => <b key={t} className="cc-vagents__ghost">{t}</b>)}
+          <div><span>{row.sub}</span></div>
+        </div>
+        <ul className="cc-vagents__list"><AgentItems items={row.items} assets={null} /></ul>
+      </div>), grid);
+    const measure = (live: HTMLElement | null, run: () => void) => {
+      if (!live || !grid.childElementCount) return run();
+      live.before(grid);
+      live.style.display = "none";
+      try {
+        // Only the smallest one-line size matters here. Wrap at full portrait size, just as fit() does.
+        const lists = grid.querySelectorAll<HTMLElement>("ul");
+        for (const list of lists) {
+          list.parentElement!.removeAttribute("data-wrap");
+          list.style.setProperty("--gap", GAP_MIN / EM + "em");
+          list.style.setProperty("--pic", PIC_MIN / EM + "em");
+        }
+        const wrapped = [...lists].filter(list => list.scrollWidth > list.clientWidth + .5);
+        for (const list of wrapped) {
+          list.style.setProperty("--pic", PIC / EM + "em");
+          list.parentElement!.setAttribute("data-wrap", "true");
+        }
+        run();
+      } finally {
+        live.style.removeProperty("display");
+        grid.remove();
+      }
+    };
+    return { content, measure };
+  }, [record, opponent, maps]);
 }
 
 /** One line under the veto cards: the opponent's agents on the selected map. Always the same box, so nothing moves.
@@ -56,11 +112,8 @@ export function VetoAgents({ row, opponent, assets, titles }: { row: AgentsRow; 
       </div>
       {titles.map((t) => <b key={t} className="cc-vagents__ghost" aria-hidden="true">{t}</b>)}
     </div>
-    {row.kind === "list" && <ul className="cc-vagents__list" aria-labelledby={titleId} data-count={row.items.length}>{row.items.map((item) => {
-      return <li key={item.agent}>
-        <Portrait agent={item.agent as ScrimAgent} assets={assets} />
-        <span><b><span aria-hidden="true">{item.name}</span><span className="sr">{item.name}, {item.spoken}</span></b><span aria-hidden="true"><b>{item.rate}</b>{item.games}</span></span>
-      </li>;
-    })}</ul>}
+    {row.kind === "list" && <ul className="cc-vagents__list" aria-labelledby={titleId} data-count={row.items.length}>
+      <AgentItems items={row.items} assets={assets} />
+    </ul>}
   </section>;
 }

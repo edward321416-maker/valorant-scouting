@@ -1,6 +1,7 @@
 // Opponents screen: the next match on the left and earlier matches on the right.
 import { dayOf, type MatchEntry } from "../matchLink";
 import { teamArt } from "../prep/teamArt";
+import { PrepSteps } from "./PrepSteps";
 import { Frame } from "./Frame";
 import { dayKey, initials, shortTeam } from "./names";
 import { Go, Stand, Title } from "./parts";
@@ -12,6 +13,7 @@ export function Opponents({ list, entryId }: { list: readonly MatchEntry[]; entr
 
   return (
     <Frame title="Opponents · Opponent Scout" kind="opponents" entry={entryId}>
+      <PrepSteps step="opponent" />
       <Title>
         {shortTeam(first.us.name)} play {firstThem} next.
       </Title>

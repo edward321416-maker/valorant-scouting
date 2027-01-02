@@ -6,10 +6,14 @@ const link = (page, name) => page.getByRole("link", { name, exact: true });
 const nameOf = (page, i) => page.locator(".cc-vagents li > span > b").nth(i).evaluate(b => b.firstChild.textContent);
 const live = page => page.locator(".cc-vagents [role=status]");
 const row = page => page.getByRole("region", { name: "Emberline agents on the selected map" });
+// The row shows the map of the card that is pointed at or focused; pressing a card is an answer, not a selection.
+const card = (page, map) => page.locator(".vcards > li").filter({ has: page.locator(".vmap__name", { hasText: map }) });
+const point = (page, map) => card(page, map).hover();
+const focus = (page, map) => card(page, map).locator(".vmap__face").focus();
 const box = async page => page.evaluate(() => {
   const r = el => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, height: b.height }; };
   const section = document.querySelector(".cc-vagents");
-  return { page: document.documentElement.scrollHeight, deck: r(document.querySelector(".cc-deck")), row: section && r(section) };
+  return { page: document.documentElement.scrollHeight, deck: r(document.querySelector(".vcards")), row: section && r(section) };
 });
 
 async function lineCheck(p) {
@@ -30,7 +34,7 @@ async function lineCheck(p) {
 export async function checkVetoAgents({ context, url, capture }, look) {
   const c = await context({ look });
   const p = await c.newPage();
-  const shot = name => capture(p, name, look);
+  const shot = (name, map) => capture(p, name, look, map && (() => point(p, map)));
   try {
     for (const [width, height] of [[1366, 768], [1440, 900]]) {
       await p.setViewportSize({ width, height });
@@ -53,7 +57,7 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       ];
       const sub = "Win rate with each agent";
       for (const [map, title, count, first, spoken] of cases) {
-        await button(p, "Select " + map).click();
+        await point(p, map);
         const now = await box(p);
         assert.deepEqual(now.deck, none.deck, map + ": the cards did not move");
         assert.equal(now.row.top, none.row.top);
@@ -71,10 +75,10 @@ export async function checkVetoAgents({ context, url, capture }, look) {
         const x = await p.evaluate(() => Math.round(document.querySelector(".cc-vagents__list img, .cc-vagents__list li > span[aria-hidden]").getBoundingClientRect().left));
         xs.push(x);
         assert.equal(new Set(xs).size, 1, "the list starts at the same x for every map: " + xs);
-        if (width === 1366 && (map === "Lotus" || map === "Sunset" || map === "Haven")) await shot("21-veto-agents-" + map.toLowerCase());
+        if (width === 1366 && (map === "Lotus" || map === "Sunset" || map === "Haven")) await shot("21-veto-agents-" + map.toLowerCase(), map);
       }
       // The agents are named in the order: most games first, then by name.
-      await button(p, "Select Lotus").click();
+      await point(p, "Lotus");
       const names = await row(p).locator("li > span > b").evaluateAll(b => b.map(e => e.firstChild.textContent));
       assert.deepEqual(names, ["Omen", "Raze", "Fade", "Viper", "Killjoy", "Jett", "Neon", "Sage", "Sova", "Yoru"]);
       // The change is announced once, in one live region of the box.
@@ -85,15 +89,15 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       assert.equal(await row(p).getByRole("list", { name: "Emberline on Lotus" }).count(), 1, "the list is named by the title");
       assert.equal(await live(p).locator("li").count(), 0, "the list stands outside the live region");
       // No games on the map.
-      await button(p, "Select Icebox").click();
+      await point(p, "Icebox");
       assert.equal(await row(p).locator("[role=status] p").innerText(), "No official Emberline games on Icebox.");
       assert.equal((await box(p)).row.height, none.row.height);
-      if (width === 1366) await shot("22-veto-agents-no-games");
+      if (width === 1366) await shot("22-veto-agents-no-games", "Icebox");
       // Live region: one element that stays mounted, its text changes with every choice, in all four states.
       await p.evaluate(() => { window.__live = document.querySelector(".cc-vagents [role=status]"); });
       const states = [];
       for (const map of ["Lotus", "Icebox", "Lotus", "Haven"]) {
-        await button(p, "Select " + map).click();
+        await point(p, map);
         states.push((await live(p).innerText()).replace(/\s+/g, " "));
         assert.ok(await p.evaluate(() => window.__live === document.querySelector(".cc-vagents [role=status]") && window.__live.isConnected), "same element, still mounted");
       }
@@ -112,29 +116,15 @@ export async function checkVetoAgents({ context, url, capture }, look) {
       await link(p, "Close record").click();
       await row(p).waitFor();
     }
-    // The side step and the end of the veto have no row.
+    // Away from the cards the row shows the map of the asked answer; there is no side step and no step without the row.
     await p.setViewportSize({ width: 1366, height: 768 });
-    for (const map of ["Sunset", "Icebox", "Haven"]) {
-      await button(p, "Select " + map).click();
-      await button(p, (map === "Haven" ? "Pick" : "Ban") + " " + map + " →").click();
-    }
-    await p.getByRole("button", { name: /^They start Attack →/ }).waitFor();
-    assert.equal(await p.locator(".cc-vagents").count(), 0);
-    if (look === "white") await shot("24-veto-agents-side-step");
-    await p.getByRole("button", { name: /^They start Attack →/ }).click();
-    await button(p, "Select Ascent").click();
-    await button(p, "Pick Ascent →").click();
-    await p.getByRole("button", { name: /^We start Attack →/ }).waitFor();
-    assert.equal(await p.locator(".cc-vagents").count(), 0);
-    await p.getByRole("button", { name: /^We start Attack →/ }).click();
-    assert.equal(await p.locator(".cc-vagents").count(), 1, "back to choosing: the row is back");
-    for (const map of ["Bind", "Lotus"]) {
-      await button(p, "Select " + map).click();
-      await button(p, "Ban " + map + " →").click();
-    }
-    await p.getByRole("button", { name: /^We start Attack →/ }).click();
-    await link(p, "Prepare sets →").waitFor();
-    assert.equal(await p.locator(".cc-vagents").count(), 0, "a finished veto has no row");
+    await card(p, "Corrode").locator(".vmap__face").click();
+    await card(p, "Bind").locator(".vmap__face").click();
+    await p.locator(".vfill").click();
+    await card(p, "Haven").locator(".vmap__face").click();
+    await p.mouse.move(2, 2);
+    await p.waitForFunction(() => document.querySelector(".cc-vagents [role=status]").innerText.startsWith("Emberline on Haven"));
+    assert.equal(await p.locator(".cc-vagents").count(), 1);
   } finally { await c.close(); }
 }
 
@@ -144,9 +134,9 @@ export async function checkOlderSummary({ context, url }) {
   try {
     await p.goto(url + "&coach=veto");
     await p.getByLabel("Format", { exact: true }).waitFor();
-    await button(p, "Select Lotus").click();
+    await point(p, "Lotus");
     assert.equal(await p.locator(".cc-vagents").count(), 0, "a summary without agents leaves the box out");
-    assert.equal(await p.locator(".cc-deck").count(), 1);
+    assert.equal(await p.locator(".vcards").count(), 1);
   } finally { await c.close(); }
 }
 
@@ -184,7 +174,7 @@ export async function checkCrowded({ context, url }) {
     await p.setViewportSize({ width: 1366, height: 768 });
     await p.goto(url + "&coach=veto");
     await p.getByLabel("Format", { exact: true }).waitFor();
-    await button(p, "Select Lotus").click();
+    await focus(p, "Lotus");
     const m = await p.evaluate(() => {
       const list = document.querySelector(".cc-vagents__list");
       const pic = list.querySelector("img, li > span[aria-hidden]").getBoundingClientRect();
@@ -235,7 +225,7 @@ export async function checkWrapped({ context, url }) {
     await p.setViewportSize({ width: 1366, height: 768 });
     await p.goto(url + "&coach=veto");
     await p.getByLabel("Format", { exact: true }).waitFor();
-    await button(p, "Select Lotus").click();
+    await focus(p, "Lotus");
     await p.locator(".cc-vagents").waitFor();
     const one = await wrapGeometry(p);
     assert.equal(one.wrap, false);
@@ -265,7 +255,7 @@ export async function checkWrapped({ context, url }) {
     await p.setViewportSize({ width: 1366, height: 768 });
     await p.goto(url + "&coach=veto");
     await p.getByLabel("Format", { exact: true }).waitFor();
-    await button(p, "Select Lotus").click();
+    await focus(p, "Lotus");
     await p.locator(".cc-vagents").waitFor();
     await p.waitForTimeout(400); // the fit runs after the resize
     const fifteen = await wrapGeometry(p);
@@ -286,7 +276,7 @@ export async function checkWrapped({ context, url }) {
     await p.waitForTimeout(400); // the fit runs after the resize
     assertShown(await wrapGeometry(p), 15);
     // Another map without so many agents: the box is the fixed one again.
-    await button(p, "Select Haven").click();
+    await focus(p, "Haven");
     await p.waitForFunction(() => document.querySelector(".cc-vagents").dataset.wrap !== "true");
     const haven = await wrapGeometry(p);
     assert.equal(haven.lines, 1);
@@ -304,12 +294,12 @@ export async function checkUnavailable({ context, url }) {
     await p.getByLabel("Format", { exact: true }).waitFor();
     const texts = [];
     for (const map of ["Sunset", "Haven", "Lotus"]) {
-      await button(p, "Select " + map).click();
+      await focus(p, map);
       texts.push((await live(p).innerText()).replace(/\s+/g, " "));
     }
     assert.deepEqual(texts, ["Emberline on Sunset. Agents unavailable for this map.", "Emberline on Haven. Agents unavailable for this map.", "Emberline on Lotus Win rate with each agent"]);
     assert.equal(await p.locator(".cc-vagents__who .sr").count(), 0, "the hidden prefix is only in the message state");
-    await button(p, "Select Sunset").click();
+    await focus(p, "Sunset");
     assert.equal(await p.locator(".cc-vagents__who .sr").count(), 1);
     assert.equal(await p.locator(".cc-vagents__who p").evaluate(e => getComputedStyle(e.querySelector(".sr")).clipPath !== "none"), true, "the prefix is not shown");
   } finally { await c.close(); }
