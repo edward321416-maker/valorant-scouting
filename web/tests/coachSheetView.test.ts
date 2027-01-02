@@ -98,6 +98,49 @@ test("a card is the answer at once, then the next open row of the column right b
   assert.equal(line(last.sheet)[1], line(s)[1]);
 });
 
+test("changing our first ban keeps a chosen row ahead of open siblings and restores the line", () => {
+  // Ban Corrode, choose their Bind -> Haven while other rows of column 1 remain open.
+  let s = banned();
+  s = pressed(s, pool, counts, (x) => pressRow(x, shown(x), 1, "bind").sheet);
+  const answered = card(s, 2, "haven");
+  // Point 11: answering Bind moves the next open row (Sunset) to the front.
+  assert.deepEqual([answered.asked, line(answered.sheet)[1]], [2, "sunset"]);
+  // Put Bind back on the active line, then change our first ban: Corrode -> Bind -> Haven -> Corrode.
+  s = pressed(answered.sheet, pool, counts, (x) => pressRow(x, shown(x), 1, "bind").sheet);
+  assert.deepEqual(line(s).slice(0, 3), ["corrode", "bind", "haven"]);
+
+  const toBind = card(s, 0, "bind");
+  s = pressed(s, pool, counts, () => toBind.sheet);
+  assert.equal(toBind.asked, 2);
+  assert.equal(s.orders["bo3:us"].rows["1:"][0], "bind");
+  assert.deepEqual(line(s), ["bind", "sunset"]);
+
+  const toHaven = card(s, 0, "haven");
+  s = pressed(s, pool, counts, () => toHaven.sheet);
+  assert.equal(toHaven.asked, 2);
+  assert.equal(s.orders["bo3:us"].rows["1:"][0], "bind");
+  assert.deepEqual(line(s), ["haven", "bind"]);
+  assert.deepEqual(rows(s).find((r) => r.map === "bind")?.answer, { map: "haven", state: "taken" });
+
+  const back = card(s, 0, "corrode");
+  s = pressed(s, pool, counts, () => back.sheet);
+  assert.equal(back.asked, 2);
+  assert.equal(s.orders["bo3:us"].rows["1:"][0], "bind");
+  assert.deepEqual(line(s).slice(0, 3), ["corrode", "bind", "haven"]);
+  assert.equal(setsOf(shown(s), pool)[0].map, "haven");
+
+  // Also when rows["1:"] only has ["bind"] (no fallback saved yet): the suggestion goes at the END.
+  let onlyBind = setAnswer(freshSheet(), 0, [], "corrode");
+  onlyBind = chooseRow(onlyBind, 1, [], "bind");
+  onlyBind = setAnswer(onlyBind, 2, ["bind"], "haven");
+  const moved = card(onlyBind, 0, "bind");
+  assert.deepEqual(moved.sheet.orders["bo3:us"].rows["1:"], ["bind", "sunset"]);
+  const returned = card(card(moved.sheet, 0, "haven").sheet, 0, "corrode");
+  assert.deepEqual(line(returned.sheet).slice(0, 3), ["corrode", "bind", "haven"]);
+  // Pressing the same first ban changes nothing on the sheet.
+  assert.equal(card(returned.sheet, 0, "corrode").sheet, returned.sheet);
+});
+
 test("our own first turns are asked one after the other, then the first column", () => {
   const upper = settle(freshSheet(), { format: "upper-bo5", upper: "us" });
   assert.deepEqual(firstTurns(shapeOf(upper)), [0, 1, 2]);

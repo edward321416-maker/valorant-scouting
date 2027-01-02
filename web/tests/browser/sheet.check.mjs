@@ -218,11 +218,11 @@ async function whole({ context, url, capture }) {
     await firstBan(p).click();
     await says(title(p), "We ban Corrode first");
     await card(p, "Sunset").click();
-    await says(title(p), "If Emberline bans Corrode, we pick…");
+    await says(title(p), "If Emberline bans Bind, we pick Haven");
     await firstBan(p).click();
     await says(title(p), "We ban Sunset first");
     await card(p, "Corrode").click();
-    await says(title(p), "We ban Corrode first");
+    await says(title(p), "If Emberline bans Bind, we pick Haven");
     assert.deepEqual(await rows(p, 0), first);
     assert.deepEqual(await rows(p, 1), second);
     assert.deepEqual(await setLines(p), done);
@@ -489,8 +489,64 @@ async function fullToolLine({ context, url }) {
   } finally { await c.close(); }
 }
 
+/** Point 3 round-trip with only Bind -> Haven answered (sibling rows still open), each step through a reload. */
+async function firstBanRoundTrip({ context, url }) {
+  const c = await context();
+  const p = await c.newPage();
+  const reload = async () => {
+    await quiet(p);
+    await p.reload();
+    await p.getByText("Official map wins", { exact: false }).waitFor();
+  };
+  try {
+    await open(p, url);
+    await card(p, "Corrode").click();
+    await says(title(p), "If Emberline bans Icebox, we pick…");
+    await reload();
+    await says(title(p), "If Emberline bans Icebox, we pick…");
+
+    await row(p, 0, "Bind").click();
+    await card(p, "Haven").click();
+    // Point 11: answering Bind moves the next open row (Icebox) to the front.
+    await says(title(p), "If Emberline bans Icebox, we pick…");
+    await row(p, 0, "Bind").click();
+    await reload();
+    await says(title(p), "If Emberline bans Bind, then picks Lotus, we ban…");
+    assert.ok((await setLines(p))[0].startsWith("Set 1 · Haven"));
+
+    await firstBan(p).click();
+    await card(p, "Bind").click();
+    await says(title(p), "If Emberline bans Icebox, we pick…");
+    await reload();
+    await says(title(p), "If Emberline bans Icebox, we pick…");
+    assert.equal((await book(p)).A.orders["bo3:us"].rows["1:"][0], "bind");
+
+    await firstBan(p).click();
+    await card(p, "Haven").click();
+    await says(title(p), "If Emberline bans Bind, we pick…");
+    assert.equal(await row(p, 0, "Bind").getAttribute("aria-current"), "true");
+    assert.equal(await row(p, 0, "Bind").locator(".vrow__answer").getAttribute("data-state"), "taken");
+    await reload();
+    await says(title(p), "If Emberline bans Bind, we pick…");
+    assert.equal(await row(p, 0, "Bind").locator(".vrow__answer").getAttribute("data-state"), "taken");
+
+    await firstBan(p).click();
+    await card(p, "Corrode").click();
+    await says(title(p), "If Emberline bans Bind, we pick Haven");
+    assert.equal(await row(p, 0, "Bind").getAttribute("aria-current"), "true");
+    assert.equal(await row(p, 0, "Bind").locator(".vrow__answer").getAttribute("data-state"), "given");
+    assert.ok((await setLines(p))[0].startsWith("Set 1 · Haven"));
+    await reload();
+    await says(title(p), "If Emberline bans Bind, then picks Lotus, we ban…");
+    assert.equal(await row(p, 0, "Bind").getAttribute("aria-current"), "true");
+    assert.ok((await setLines(p))[0].startsWith("Set 1 · Haven"));
+    assert.equal((await book(p)).A.orders["bo3:us"].rows["1:"][0], "bind");
+  } finally { await c.close(); }
+}
+
 export async function checkSheet(options) {
   await fullToolLine(options);
+  await firstBanRoundTrip(options);
   await whole(options);
   await steps(options);
   await blocked(options);

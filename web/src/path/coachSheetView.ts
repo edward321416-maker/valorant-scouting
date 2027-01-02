@@ -129,15 +129,19 @@ export function pressRow(sheet: Sheet, shown: Sheet, turn: number, map: string) 
 }
 
 /** A press on a map card: the answer to the asked turn; then the next open row of the column right before it (the first from
- *  the top) goes to the front and is asked. Our own first turns are asked one after the other, then the first column.
- *  `column` is that of the answer, for "Use <map> for the other open rows". */
+ *  the top) goes to the front and is asked. Our own first turns are asked one after the other, then the first column. */
 export function pressCard(sheet: Sheet, pool: readonly string[], countOf: CountOf, asked: number, map: string) {
   const shape = shapeOf(sheet), shownBefore = shownSheet(sheet, pool, countOf);
   const answered = setAnswer(sheet, asked, before(shownBefore, asked).theirs, map);
-  const firsts = firstTurns(shape), own = firsts.includes(asked);
-  if (own && firsts.includes(asked + 1)) return { sheet: answered, asked: asked + 1 };
-  const shown = shownSheet(answered, pool, countOf), columns = columnsOf(shown, pool, countOf);
-  const column = columns.find((c) => own ? c.answerTurn !== null : c.answerTurn === asked);
+  const firsts = firstTurns(shape);
+  if (firsts.includes(asked)) {
+    if (firsts.includes(asked + 1)) return { sheet: answered, asked: asked + 1 };
+    const shown = answered === sheet ? sheet : shownSheet(answered, pool, countOf);
+    const column = columnsOf(shown, pool, countOf).find((c) => c.answerTurn !== null);
+    return { sheet: shown, asked: column?.answerTurn ?? asked };
+  }
+  const shown = shownSheet(answered, pool, countOf);
+  const column = columnsOf(shown, pool, countOf).find((c) => c.answerTurn === asked);
   const open = column?.rows.find((r) => r.answer && r.answer.state !== "given");
   if (!column || !open || column.answerTurn === null) return { sheet: answered, asked };
   return { sheet: chooseRow(answered, column.turn, before(shown, column.turn).theirs, open.map), asked: column.answerTurn };
