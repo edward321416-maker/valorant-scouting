@@ -413,45 +413,203 @@ async function unseen({ context, url, capture }) {
   }
 }
 
-/** The other orders and a long name: the page works and Bo3 keeps what it had. Their own layout is not checked here. */
-async function otherOrders({ context, url }) {
+/** Point 21: 13 chars after shortTeam keeps the name everywhere; 14 chars uses "they" in heads and right column, full in title, ellipsis+tooltip in bar. */
+async function longNames({ context, url }) {
+  for (const [raw, short, isLong] of [
+    ["Alpha Bravo X Esports", "Alpha Bravo X", false],
+    ["Alpha Bravo XY Esports", "Alpha Bravo XY", true],
+  ]) {
+    assert.equal(short.length, isLong ? 14 : 13);
+    const c = await context({ team: raw });
+    const p = await c.newPage();
+    try {
+      await open(p, url);
+      await card(p, "Corrode").click();
+      await row(p, 0, "Icebox").click();
+      await card(p, "Bind").click();
+      await row(p, 0, "Icebox").click();
+      await row(p, 1, "Lotus").click();
+      await card(p, "Haven").click();
+      await row(p, 1, "Lotus").click();
+      const barOpp = p.locator(".prep-steps li").first().locator("span > span");
+      assert.equal(await barOpp.innerText(), isLong ? short.slice(0, 13) + "…" : short);
+      assert.equal(await barOpp.getAttribute("title"), short);
+      const heads = await p.locator(".vsheet .vcol header h2:first-child").allInnerTexts();
+      assert.deepEqual(heads, isLong ? ["If they ban…", "Then if they pick…"] : [`If ${short} bans…`, `Then if ${short} picks…`]);
+      const last = await right(p).locator(".vln").filter({ hasText: "last" }).innerText();
+      assert.ok(last.includes(isLong ? "They ban last" : `${short} bans last`), "last line: " + last);
+      assert.ok((await title(p).innerText()).includes(short), "full name in title");
+      await apart(p, "longName-" + short.length);
+    } finally { await c.close(); }
+  }
+}
+
+/** No CSS text-overflow ellipsis truncation outside the places the plan names (team selects). */
+async function noStrayEllipsis(p, name) {
+  const cut = await p.evaluate(() => [...document.querySelectorAll(".cc *")].filter(el => {
+    if (!el.offsetWidth || el.matches(".vtool label select")) return false;
+    return getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1;
+  }).map(el => el.className + ":" + el.textContent.trim()));
+  assert.deepEqual(cut, [], name + ": unexpected ellipsis");
+}
+
+/** All eight orders with 15 agents, a side open, the fill button, a last-pick/ban line where present, and a long name (points 18 & 21). */
+async function otherOrders({ context, url, capture }) {
   const team = "Northern Example Warriors";
-  const c = await context({ team });
+  const c = await context({ team, fifteen: true });
   const p = await c.newPage();
-  const press = async count => {
-    for (let i = 0; i < count; i++) {
-      const next = p.locator("button.vmap__face:enabled[aria-pressed=false]");
-      if (!await next.count()) return;
-      await next.first().click();
-    }
-  };
+  const hoverLotus = () => p.locator(".vcards > li").filter({ hasText: "Lotus" }).hover();
   try {
     await open(p, url);
-    await press(3);
+    await card(p, "Corrode").click();
+    await row(p, 0, "Icebox").click();
+    await card(p, "Bind").click();
+    await row(p, 0, "Icebox").click();
     const mine = (await book(p)).A.orders["bo3:us"];
     assert.ok(Object.keys(mine.answers).length);
+
     const format = p.getByLabel("Format", { exact: true });
-    for (const kind of ["bo3", "bo5", "upper-bo5"]) {
+    // Each order: [id, format, first, upper, theyFirst, big, hasLast, setup]
+    const specs = [
+      ["bo3-us", "bo3", "us", null, false, true, true, async () => {
+        await row(p, 1, "Haven").click();
+        await card(p, "Lotus").click();
+        await row(p, 1, "Haven").click();
+        await right(p).locator("button.vln").filter({ hasText: "Set 1" }).click();
+      }],
+      ["bo3-them", "bo3", "them", null, true, false, false, async () => {
+        await row(p, 0, "Icebox").click();
+        await card(p, "Corrode").click();
+        await row(p, 0, "Icebox").click();
+        await row(p, 1, "Haven").click();
+        await card(p, "Bind").click();
+        await row(p, 1, "Haven").click();
+        await row(p, 2, "Ascent").click();
+        await card(p, "Lotus").click();
+      }],
+      ["bo5-us", "bo5", "us", null, false, true, true, async () => {
+        await card(p, "Corrode").click();
+        await row(p, 0, "Icebox").click();
+        await card(p, "Bind").click();
+        await row(p, 0, "Icebox").click();
+        await row(p, 1, "Haven").click();
+        await card(p, "Lotus").click();
+        await row(p, 1, "Haven").click();
+        await right(p).locator("button.vln").filter({ hasText: "Set 1" }).click();
+      }],
+      ["bo5-them", "bo5", "them", null, true, false, false, async () => {
+        await row(p, 0, "Icebox").click();
+        await card(p, "Corrode").click();
+        await row(p, 0, "Icebox").click();
+        await row(p, 1, "Haven").click();
+        await card(p, "Bind").click();
+        await row(p, 1, "Haven").click();
+        await row(p, 2, "Ascent").click();
+        await card(p, "Lotus").click();
+      }],
+      ["upper-us-us", "upper-bo5", "us", "us", false, true, true, async () => {
+        await card(p, "Sunset").click();
+        await card(p, "Corrode").click();
+        await card(p, "Bind").click();
+        await row(p, 0, "Haven").click();
+        await card(p, "Lotus").click();
+        await row(p, 0, "Haven").click();
+        await right(p).locator("button.vln").filter({ hasText: "Set 1" }).click();
+      }],
+      ["upper-us-them", "upper-bo5", "them", "us", false, true, false, async () => {
+        await card(p, "Sunset").click();
+        await card(p, "Corrode").click();
+        await row(p, 0, "Haven").click();
+        await card(p, "Bind").click();
+        await row(p, 0, "Haven").click();
+        await row(p, 1, "Ascent").click();
+        await card(p, "Lotus").click();
+      }],
+      ["upper-them-us", "upper-bo5", "us", "them", true, false, true, async () => {
+        await row(p, 0, "Sunset").click();
+        await row(p, 1, "Ascent").click();
+        await card(p, "Bind").click();
+        await row(p, 1, "Ascent").click();
+        await row(p, 2, "Haven").click();
+        await card(p, "Lotus").click();
+        await row(p, 2, "Haven").click();
+        await right(p).locator("button.vln").filter({ hasText: "Set 1" }).click();
+      }],
+      ["upper-them-them", "upper-bo5", "them", "them", true, false, false, async () => {
+        await row(p, 0, "Sunset").click();
+        await row(p, 1, "Ascent").click();
+        await row(p, 2, "Corrode").click();
+        await card(p, "Bind").click();
+        await row(p, 2, "Corrode").click();
+        await row(p, 3, "Icebox").click();
+        await card(p, "Lotus").click();
+      }],
+    ];
+
+    for (const [id, kind, first, upper, theyFirst, big, hasLast, setup] of specs) {
       await format.selectOption(kind);
-      for (const first of ["them", "us"]) {
-        await p.getByLabel("Team A").selectOption(first);
-        for (const upper of kind === "upper-bo5" ? ["us", "them"] : [null]) {
-          if (upper) await p.getByLabel("Upper bracket").selectOption(upper);
-          if (kind === "bo3" && first === "us") continue;
-          await press(8);
-          await p.locator(".vsheet").waitFor();
-          await quiet(p);
-        }
+      if (upper) await p.getByLabel("Upper bracket").selectOption(upper);
+      await p.getByLabel("Team A").selectOption(first);
+      await setup();
+      await quiet(p);
+      await hoverLotus();
+      await p.waitForFunction(() => document.querySelectorAll(".cc-vagents__list > li").length === 15);
+      // Verify row height (38px when they act first, else 42px), wide vs narrow layout, fill button, open side, last line, long name.
+      const info = await p.evaluate(() => ({
+        rowH: Math.round(document.querySelector(".vrows > li").getBoundingClientRect().height),
+        big: document.querySelector(".vsheet").hasAttribute("data-big"),
+        hasFill: !!document.querySelector(".vfill"),
+        hasOpen: !!document.querySelector(".vif .vopen"),
+        hasLast: document.querySelector(".vif").innerText.includes("last"),
+        title: document.querySelector(".vtitle .title").innerText,
+        heads: [...document.querySelectorAll(".vsheet .vcol header h2:first-child")].map(e => e.textContent),
+      }));
+      assert.equal(info.rowH, theyFirst ? 38 : 42, id + " row height");
+      assert.equal(info.big, big, id + " big flag");
+      assert.equal(info.hasFill, true, id + " fill button");
+      assert.equal(info.hasOpen, true, id + " open side");
+      assert.equal(info.hasLast, hasLast, id + " last line");
+      assert.ok(info.title.includes(team), id + " full name in title");
+      assert.ok(info.heads.every(h => !h.includes(team) && h.includes("they")), id + " heads use they");
+      for (const look of ["white", "black"]) {
+        await capture(p, "probe-order-" + id, look, hoverLotus);
+        await apart(p, id + " " + look);
+        await noStrayEllipsis(p, id + " " + look);
       }
+      await p.mouse.move(2, 2);
     }
+
+    // Bo3:us kept what it had across all other orders and a reload.
     await format.selectOption("bo3");
     await p.getByLabel("Team A").selectOption("us");
-    assert.deepEqual((await book(p)).A.orders["bo3:us"], mine);
+    const back = (await book(p)).A.orders["bo3:us"];
+    assert.deepEqual(back.answers["0:"], mine.answers["0:"]);
+    assert.deepEqual(back.answers["2:icebox"], mine.answers["2:icebox"]);
     await p.reload();
     await p.getByText("Official map wins", { exact: false }).waitFor();
-    assert.deepEqual((await book(p)).A.orders["bo3:us"], mine);
-    assert.ok((await title(p).innerText()).includes(team));
+    assert.equal((await book(p)).A.orders["bo3:us"].answers["2:icebox"], mine.answers["2:icebox"]);
   } finally { await c.close(); }
+
+  // Also Bo5 us-first with a short name (Emberline) where "Emberline picks last Ascent or Sunset" wraps to 2 lines + 15 agents.
+  const c2 = await context({ fifteen: true });
+  const p2 = await c2.newPage();
+  try {
+    await open(p2, url);
+    await p2.getByLabel("Format", { exact: true }).selectOption("bo5");
+    await card(p2, "Corrode").click();
+    await row(p2, 0, "Icebox").click();
+    await card(p2, "Bind").click();
+    await row(p2, 0, "Icebox").click();
+    await row(p2, 1, "Haven").click();
+    await card(p2, "Lotus").click();
+    await row(p2, 1, "Haven").click();
+    await right(p2).locator("button.vln").filter({ hasText: "Set 1" }).click();
+    const hover = () => p2.locator(".vcards > li").filter({ hasText: "Lotus" }).hover();
+    for (const look of ["white", "black"]) {
+      await capture(p2, "probe-order-bo5-us-emberline-15", look, hover);
+      await apart(p2, "bo5-us-emberline-15 " + look);
+    }
+  } finally { await c2.close(); }
 }
 
 /** The fullest tool line: a long name in both team selects and the longest status (point 19). */
@@ -546,6 +704,7 @@ async function firstBanRoundTrip({ context, url }) {
 
 export async function checkSheet(options) {
   await fullToolLine(options);
+  await longNames(options);
   await firstBanRoundTrip(options);
   await whole(options);
   await steps(options);

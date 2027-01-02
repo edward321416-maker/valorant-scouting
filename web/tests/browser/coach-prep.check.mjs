@@ -220,9 +220,11 @@ async function ownScrims(p, shot, calls) {
   await link(q, "Lotus stats").click();
   await link(q, "Our scrims on Lotus: 5W-2L").waitFor();
   await q.evaluate(() => localStorage.removeItem("c9path.our-scrims:scrim:lotus-0"));
+  await p.bringToFront();
   await link(p, "Our scrims on Lotus: 4W-2L").waitFor();
   await link(p, "Close record").click();
   // Undo steps stay in their own tab, so the second tab changes the decider's side instead.
+  await q.bringToFront();
   await start(q, p.url().split("&")[0]);
   await q.locator(".vif button.vln").filter({ hasText: "Set 5" }).click();
   await sides(q, ["Defense"]);
@@ -473,9 +475,7 @@ async function checkToolbar({ context, url, capture }) {
     for (const label of ["Team A", "Upper bracket"]) await p.getByLabel(label).selectOption("them");
     for (const locked of [false, true]) {
       if (locked) await veto(p, [["them", "Sunset"], ["them", "Icebox"], ["them", "Bind"], ["us", "Lotus"]]);
-      // With maps chosen the agents row of a long name can take two lines and the page grow; that room is taken with the
-      // other orders and long names (Map veto plan, points 18 and 21). Until then only the untouched sheet is captured.
-      if (!locked) await capture(p, "probe-wide", "white");
+      await capture(p, "probe-wide-" + locked, "white");
       // A long team name is cut in the select, with the full name as its tooltip; the others show their whole text.
       const selects = await p.getByRole("combobox").evaluateAll(elements => elements.map(el => {
         const style = getComputedStyle(el);
