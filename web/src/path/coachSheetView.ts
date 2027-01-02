@@ -213,6 +213,21 @@ export function openPart(shown: Sheet, pool: readonly string[], countOf: CountOf
   return set < 0 ? null : set;
 }
 
+/** Opponent names longer than 13 characters (after shortTeam) become "they" in column heads and the right column. */
+export const LONG_OPPONENT = 13;
+
+export function columnHead(column: Column, index: number, them: string): string {
+  if (!column.reached && index > 0) return "Then…";
+  const act = column.action.toLowerCase();
+  const lead = column.later ? "Then if" : "If";
+  return them.length > LONG_OPPONENT ? `${lead} they ${act}…` : `${lead} ${them} ${act}s…`;
+}
+
+export function lastHead(action: string, them: string): string {
+  const act = action.toLowerCase();
+  return them.length > LONG_OPPONENT ? `They ${act} last` : `${them} ${act}s last`;
+}
+
 /** What "4 of 5" means, once; `action` is that of their first turn. */
 export function countsText(pool: readonly string[], countOf: CountOf, action: string, them: string): string {
   const top = countOf(byShare(pool, countOf, action)[0], action);

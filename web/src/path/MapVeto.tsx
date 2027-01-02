@@ -14,8 +14,8 @@ import type { ScreenRecord } from "./screenRecord";
 import { vetoesSeen } from "./veto.ts";
 import { answerAt, chooseRow, setSide, setsOf, shapeOf, walk, type Settings, type Sheet, type SheetBook } from "./coachSheet";
 import {
-  answeredText, before, canAsk, columnsOf, countsText, defaultAsked, fill, fillTargets, firstTurns, lastPart, openPart,
-  pressCard, pressRow, pressed, shownSheet, titleText, type Column, type CountOf, type Row,
+  answeredText, before, canAsk, columnHead, columnsOf, countsText, defaultAsked, fill, fillTargets, firstTurns, lastHead,
+  lastPart, openPart, pressCard, pressRow, pressed, shownSheet, titleText, type Column, type CountOf, type Row,
 } from "./coachSheetView";
 import { formatOf, type Format, type Team } from "./coachPlan";
 
@@ -109,7 +109,7 @@ export function MapVeto({
 
   const columns = columnsOf(shown, pool, countOf);
   const firsts = firstTurns(shape);
-  const big = columns.filter((c) => c.answerTurn !== null).length <= 2;
+  const big = columns.length <= 2;
   const sets = setsOf(shown, pool);
   const last = lastPart(shown, pool, countOf);
   const open = openPart(shown, pool, countOf, part);
@@ -123,6 +123,56 @@ export function MapVeto({
   const other = book.active === "A" ? "B" : "A";
   const label = "Plan " + book.active;
   const format = formatOf(sheet);
+  const titleStr = titleText(shown, asked, them);
+  const toolRef = useRef<HTMLDivElement>(null);
+  // Point 18: where the page would exceed the window on desktop, take room in the approved order without touching rows, cards or agents.
+  useLayoutEffect(() => {
+    const cc = toolRef.current?.closest<HTMLElement>(".cc");
+    if (!cc) return;
+    const clearTight = () => {
+      cc.removeAttribute("data-tight");
+      cc.removeAttribute("data-tight-title");
+    };
+    let agentsH = 0;
+    const agentsEl = cc.querySelector<HTMLElement>(".cc-vagents");
+    const fit = () => {
+      clearTight();
+      if (panel || window.innerWidth <= 1000) { agentsH = agentsEl?.offsetHeight ?? 0; return; }
+      const fits = () => document.documentElement.scrollHeight <= window.innerHeight;
+      const steps: string[] = [];
+      const take = (step: string) => {
+        if (fits()) return true;
+        steps.push(step);
+        cc.setAttribute("data-tight", steps.join(" "));
+        return fits();
+      };
+      if (!take("1") && !take("2")) {
+        const h1 = cc.querySelector<HTMLElement>(".vtitle .title");
+        if (h1) {
+          const lh = parseFloat(getComputedStyle(h1).lineHeight) || parseFloat(getComputedStyle(h1).fontSize) * 1.2;
+          if (h1.getBoundingClientRect().height > lh * 1.5) cc.setAttribute("data-tight-title", "true");
+        }
+        for (const step of ["4", "5", "6", "7", "8"]) if (take(step)) break;
+      }
+      agentsH = agentsEl?.offsetHeight ?? 0;
+    };
+    fit();
+    const observer = new ResizeObserver(() => {
+      const h = agentsEl?.offsetHeight ?? 0;
+      if (h === agentsH) return;
+      fit();
+    });
+    if (agentsEl) observer.observe(agentsEl);
+    window.addEventListener("resize", fit);
+    let gone = false;
+    void document.fonts?.ready.then(() => { if (!gone) fit(); });
+    return () => {
+      gone = true;
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+      clearTight();
+    };
+  }, [panel, format, sheet.first, sheet.upper, open, titleStr, filling, targets.length, pointed, seen, status, agents !== null]);
   const settings = (patch: Partial<Settings>) => {
     remember();
     configure(patch, (next) => shownSheet(next, pool, countOf));
@@ -166,20 +216,19 @@ export function MapVeto({
   }
 
   function theirColumn(column: Column, i: number) {
-    const act = column.action.toLowerCase();
     const next = column.answerTurn === null ? null : shape.turns[column.answerTurn].action.toLowerCase();
-    const head = column.reached || !i ? `${column.later ? "Then if" : "If"} ${them} ${act}s…` : "Then…";
+    const head = columnHead(column, i, them);
     return <section key={column.turn} className={next === null ? "vcol vcol--blind" : "vcol"}>
       <header>
         <h2>{head}</h2>
-        {big && <span>{column.action === "Ban" ? "banned" : "picked"}</span>}
+        {big && next !== null && <span>{column.action === "Ban" ? "banned" : "picked"}</span>}
         {next !== null && column.reached && <h2>we {next}</h2>}
       </header>
       {column.reached ? <ol className="vrows">
         {column.rows.map((r) => <li key={r.map} data-on={r.on || undefined}>
           <button className="vrow" aria-label={sentence(column, r)} aria-current={r.on ? "true" : undefined}
             onClick={() => row(column.turn, r.map)}>
-            <span className="vrow__map">{big && <Landscape map={r.map} assets={assets} />}<b>{mapName(r.map)}</b></span>
+            <span className="vrow__map">{big && next !== null && <Landscape map={r.map} assets={assets} />}<b>{mapName(r.map)}</b></span>
             <span className="vrow__count">{r.count ? <><b>{r.count.n}</b> of {r.count.of}</> : "-"}</span>
             {r.answer && <span className="vrow__answer" data-state={r.answer.state}
               data-asked={r.on && asked === column.answerTurn || undefined}>
@@ -200,12 +249,12 @@ export function MapVeto({
   /** Their last ban or pick: the two maps left. */
   function lastLine() {
     if (!last) return null;
-    const verb = last.action === "Ban" ? "bans" : "picks";
+    const head = lastHead(last.action, them);
     const isOpen = open === "last";
     return <li key="last" data-open={isOpen || undefined}>
       <button className="vln" aria-expanded={isOpen} onClick={() => setPart("last")}>
-        {isOpen ? <b>{them} {verb} last</b> : <>
-          <i>{them} {verb} last</i>
+        {isOpen ? <b>{head}</b> : <>
+          <i>{head}</i>
           <b>{last.chosen ? mapName(last.chosen) : ""}</b>
           <span>{last.chosen ? "" : last.maps.map(mapName).join(" or ")}</span>
         </>}
@@ -254,7 +303,7 @@ export function MapVeto({
   ].join(" ");
 
   return <>
-    <div className="cc-toolbar vtool">
+    <div ref={toolRef} className="cc-toolbar vtool">
       {(["A", "B"] as const).map((key) => <button key={key} aria-pressed={book.active === key}
         onClick={() => { remember(); openPlan(key); clear(); }}>Plan {key}</button>)}
       <button onClick={() => {
@@ -297,7 +346,7 @@ export function MapVeto({
     </div>
 
     <div className="vtitle">
-      <div aria-live="polite"><Title>{titleText(shown, asked, them)}</Title></div>
+      <div aria-live="polite"><Title>{titleStr}</Title></div>
       {panel ? <Go className="link vtitle__end" href={link(null)} stay="replace">Close record</Go> : <>
         {filling && targets.length > 0 && <button className="vfill" onClick={() => {
           apply((s) => fill(s, shown, pool, filling.turn, filling.map));

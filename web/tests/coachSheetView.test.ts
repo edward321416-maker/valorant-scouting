@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chooseRow, freshSheet, planOf, setAnswer, setSide, settle, setsOf, shapeOf, walk, type Sheet } from "../src/path/coachSheet.ts";
 import {
-  answeredText, byShare, canAsk, columnsOf, countsText, defaultAsked, fill, fillTargets, firstTurns, lastPart, openPart,
-  pressCard, pressRow, pressed, shownSheet, stillOpen, titleText, type CountOf,
+  answeredText, byShare, canAsk, columnHead, columnsOf, countsText, defaultAsked, fill, fillTargets, firstTurns, lastHead,
+  lastPart, openPart, pressCard, pressRow, pressed, shownSheet, stillOpen, titleText, type CountOf,
 } from "../src/path/coachSheetView.ts";
+import { shortTeam } from "../src/path/names.ts";
 
 const pool = ["ascent", "bind", "corrode", "haven", "icebox", "lotus", "sunset"];
 /** Banned and picked in the observed vetoes of the made-up opponent, all of 5. */
@@ -271,4 +272,26 @@ test("the counts are explained once, with their own numbers", () => {
   const mixed: CountOf = (m) => m === "sunset" ? { n: 3, of: 8 } : m === "bind" ? { n: 1, of: 5 } : null;
   assert.equal(countsText(pool, mixed, "Ban", "NRG"), "3 of 8 = banned or picked in 3 of the 8 observed vetoes with that map");
   assert.equal(countsText(pool, () => null, "Ban", "NRG"), "No vetoes of NRG on record this stage");
+});
+
+test("opponent names longer than 13 characters after shortTeam become they in heads and right column, full in title", () => {
+  const thirteen = shortTeam("Alpha Bravo X Esports"); // 13 chars
+  const fourteen = shortTeam("Alpha Bravo XY Esports"); // 14 chars
+  assert.equal(thirteen.length, 13);
+  assert.equal(fourteen.length, 14);
+  const s = pressed(card(banned(), 2, "bind").sheet, pool, counts, (x) => chooseRow(x, 1, [], "sunset"));
+  const cols = columnsOf(shown(s), pool, counts);
+  assert.equal(columnHead(cols[0], 0, thirteen), "If Alpha Bravo X bans…");
+  assert.equal(columnHead(cols[1], 1, thirteen), "Then if Alpha Bravo X picks…");
+  assert.equal(columnHead({ ...cols[1], reached: false }, 1, thirteen), "Then…");
+  assert.equal(lastHead("Ban", thirteen), "Alpha Bravo X bans last");
+  assert.equal(lastHead("Pick", thirteen), "Alpha Bravo X picks last");
+
+  assert.equal(columnHead(cols[0], 0, fourteen), "If they ban…");
+  assert.equal(columnHead(cols[1], 1, fourteen), "Then if they pick…");
+  assert.equal(columnHead({ ...cols[1], reached: false }, 1, fourteen), "Then…");
+  assert.equal(lastHead("Ban", fourteen), "They ban last");
+  assert.equal(lastHead("Pick", fourteen), "They pick last");
+
+  assert.equal(titleText(shown(s), 2, fourteen), "If Alpha Bravo XY bans Sunset, we pick Bind");
 });
