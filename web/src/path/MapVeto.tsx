@@ -6,7 +6,7 @@ import type { MatchPrep } from "../prep/model";
 import { Go, Title, Way } from "./parts";
 import { Landscape } from "./CoachCards";
 import { RecordPanel } from "./CoachStats";
-import { VetoAgents } from "./VetoAgents";
+import { useAgentPreviews, VetoAgents } from "./VetoAgents";
 import { agentsRow } from "./agentsRow";
 import { mapName } from "./names";
 import { hrefOf } from "./route";
@@ -113,6 +113,8 @@ export function MapVeto({
   const sets = setsOf(shown, pool);
   const last = lastPart(shown, pool, countOf);
   const open = openPart(shown, pool, countOf, part);
+  // A manual choice expires as soon as its map disappears, even if the next answer restores that set.
+  useLayoutEffect(() => { if (part !== null && open !== part) setPart(null); }, [open, part]);
   const current = line[asked]?.map;
   const count = answeredText(shown, columns);
   const seen = vetoesSeen(prep);
@@ -125,19 +127,36 @@ export function MapVeto({
   const format = formatOf(sheet);
   const titleStr = titleText(shown, asked, them);
   const toolRef = useRef<HTMLDivElement>(null);
+  const previews = useAgentPreviews(record, them, prep.maps);
+  const layout = useRef<{ width: number; height: number; title: number } | null>(null);
+  useLayoutEffect(() => {
+    const cc = toolRef.current?.closest(".cc");
+    return () => {
+      cc?.removeAttribute("data-tight");
+      cc?.removeAttribute("data-tight-title");
+    };
+  }, []);
   // Point 18: where the page would exceed the window on desktop, take room in the approved order without touching rows, cards or agents.
   useLayoutEffect(() => {
     const cc = toolRef.current?.closest<HTMLElement>(".cc");
     if (!cc) return;
-    const clearTight = () => {
+    const title = cc.querySelector<HTMLElement>(".vtitle")!;
+    const fit = () => {
+      // Stats replaces only the sheet. Keep its compression and the title's space even without Fill.
+      const lastFit = layout.current;
+      if (panel && lastFit?.width === window.innerWidth && lastFit.height === window.innerHeight) {
+        title.style.minHeight = lastFit.title + "px";
+        return;
+      }
+      layout.current = null;
+      title.style.removeProperty("min-height");
       cc.removeAttribute("data-tight");
       cc.removeAttribute("data-tight-title");
+      if (window.innerWidth <= 1000) return;
+      previews.measure(cc.querySelector(".cc-vagents"), compact);
+      layout.current = { width: window.innerWidth, height: window.innerHeight, title: title.getBoundingClientRect().height };
     };
-    let agentsH = 0;
-    const agentsEl = cc.querySelector<HTMLElement>(".cc-vagents");
-    const fit = () => {
-      clearTight();
-      if (panel || window.innerWidth <= 1000) { agentsH = agentsEl?.offsetHeight ?? 0; return; }
+    const compact = () => {
       const fits = () => document.documentElement.scrollHeight <= window.innerHeight;
       const steps: string[] = [];
       const take = (step: string) => {
@@ -154,25 +173,16 @@ export function MapVeto({
         }
         for (const step of ["4", "5", "6", "7", "8"]) if (take(step)) break;
       }
-      agentsH = agentsEl?.offsetHeight ?? 0;
     };
     fit();
-    const observer = new ResizeObserver(() => {
-      const h = agentsEl?.offsetHeight ?? 0;
-      if (h === agentsH) return;
-      fit();
-    });
-    if (agentsEl) observer.observe(agentsEl);
     window.addEventListener("resize", fit);
     let gone = false;
     void document.fonts?.ready.then(() => { if (!gone) fit(); });
     return () => {
       gone = true;
-      observer.disconnect();
       window.removeEventListener("resize", fit);
-      clearTight();
     };
-  }, [panel, format, sheet.first, sheet.upper, open, titleStr, filling, targets.length, pointed, seen, status, agents !== null]);
+  }, [panel, format, sheet.first, sheet.upper, open, titleStr, filling, targets.length, previews, seen, status]);
   const settings = (patch: Partial<Settings>) => {
     remember();
     configure(patch, (next) => shownSheet(next, pool, countOf));
@@ -220,7 +230,7 @@ export function MapVeto({
     const head = columnHead(column, i, them);
     return <section key={column.turn} className={next === null ? "vcol vcol--blind" : "vcol"}>
       <header>
-        <h2>{head}</h2>
+        <h2 data-long={head.length > 22 || undefined}>{head}</h2>
         {big && next !== null && <span>{column.action === "Ban" ? "banned" : "picked"}</span>}
         {next !== null && column.reached && <h2>we {next}</h2>}
       </header>
@@ -389,6 +399,7 @@ export function MapVeto({
         </Go>
       </li>;
     })}</ul>
+    {previews.content}
     {agents !== null && <VetoAgents row={agentsRow(them, pointed, pointed ? agents : null)} opponent={them} assets={assets}
       titles={pool.map((m) => them + " on " + mapName(m))} />}
 

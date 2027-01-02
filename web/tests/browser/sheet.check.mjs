@@ -75,6 +75,51 @@ async function apart(p, name) {
   assert.deepEqual(hits, [], name + ": text boxes overlap");
 }
 
+// Inspect the painted edges, including shadows that are not CSS borders. Runs inside the page.
+function contrast(el, state) {
+  const lum = c => {
+    const [r, g, b] = c.match(/[\d.]+/g).map(x => Number(x) / 255)
+      .map(a => a <= .04045 ? a / 12.92 : ((a + .055) / 1.055) ** 2.4);
+    return r * .2126 + g * .7152 + b * .0722;
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+  const background = node => {
+    const color = getComputedStyle(node).backgroundColor;
+    return node.parentElement && color.endsWith(", 0)") ? background(node.parentElement) : color;
+  };
+  const out = [];
+  function edge(label, color, node) {
+    if (!color) return out.push(state + " missing " + label);
+    for (const against of new Set([background(node), background(node.parentElement)])) {
+      const value = ratio(color, against);
+      if (value < 3) out.push(`${state} ${label} ${value.toFixed(2)} against ${against}`);
+    }
+  }
+  const nodes = [el, ...el.querySelectorAll("*")];
+  if (el.matches(".vmap__face, .vmap__stats")) nodes.push(el.parentElement);
+  for (const node of nodes) {
+    const style = getComputedStyle(node);
+    if ([...node.childNodes].some(t => t.nodeType === 3 && t.textContent.trim())) {
+      const value = ratio(style.color, background(node));
+      if (value < 4.5) out.push(`${state} text ${node.textContent.trim()} ${value.toFixed(2)}`);
+    }
+    if (node.matches(".vrow[aria-current], .vrow__answer[data-asked], .vcards > li[data-current], .vfirst__pick[aria-current]")) {
+      edge(node.className + " shadow", style.boxShadow.match(/rgba?\([^)]+\)/)?.[0], node);
+    }
+    if (!node.matches("button, select, .vrow__answer, .vcards > li")) continue;
+    for (const side of ["Top", "Bottom", "Left", "Right"]) {
+      const color = style["border" + side + "Color"];
+      if (parseFloat(style["border" + side + "Width"]) && !color.endsWith(", 0)")) edge(node.className + " border", color, node);
+    }
+  }
+  if (state === "focus") {
+    const style = getComputedStyle(el);
+    if (!el.matches(":focus-visible") || style.outlineStyle === "none" || !parseFloat(style.outlineWidth)) out.push("no focus ring");
+    else edge("focus ring", style.outlineColor, el);
+  }
+  return out;
+}
+
 /** Text at least 4.5 and the focus ring at least 3 while the control is at rest, pointed at and focused by keyboard. */
 async function readable(p, locator, name) {
   for (const state of ["rest", "hover", "focus"]) {
@@ -85,33 +130,7 @@ async function readable(p, locator, name) {
       await p.keyboard.press("Shift+Tab");
       await p.keyboard.press("Tab");
     }
-    const low = await locator.evaluate((el, state) => {
-      const lum = c => {
-        const [r, g, b] = c.match(/[\d.]+/g).map(x => Number(x) / 255)
-          .map(a => a <= .04045 ? a / 12.92 : ((a + .055) / 1.055) ** 2.4);
-        return r * .2126 + g * .7152 + b * .0722;
-      };
-      const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-      const background = node => {
-        const color = getComputedStyle(node).backgroundColor;
-        return node.parentElement && color.endsWith(", 0)") ? background(node.parentElement) : color;
-      };
-      const out = [];
-      for (const node of [el, ...el.querySelectorAll("*")]) {
-        if (![...node.childNodes].some(t => t.nodeType === 3 && t.textContent.trim())) continue;
-        const value = ratio(getComputedStyle(node).color, background(node));
-        if (value < 4.5) out.push(`${state} text ${node.textContent.trim()} ${value.toFixed(2)}`);
-      }
-      if (state === "focus") {
-        const style = getComputedStyle(el);
-        if (style.outlineStyle === "none" || !parseFloat(style.outlineWidth)) out.push("no focus ring");
-        else for (const against of new Set([background(el), background(el.parentElement)])) {
-          const value = ratio(style.outlineColor, against);
-          if (value < 3) out.push(`focus ring ${value.toFixed(2)} against ${against}`);
-        }
-      }
-      return out;
-    }, state);
+    const low = await locator.evaluate(contrast, state);
     assert.deepEqual(low, [], name);
   }
   await p.mouse.move(2, 2);
@@ -184,7 +203,6 @@ async function whole({ context, url, capture }) {
       "Set 3 Ascent We start Attack"];
     assert.deepEqual(await setLines(p), done);
     assert.equal(await p.locator(".vtitle .cc-legacy").isVisible(), false, "one way on from 1001 px");
-    await apart(p, "complete");
     await capture(p, "20-sheet-complete", "white");
 
     // Set prep writes its calls into the sheet and changes nothing of the veto.
@@ -303,17 +321,18 @@ async function steps({ context, url, capture }) {
     await row(p, 0, "Bind").click();
     await quiet(p);
     for (const look of ["white", "black"]) {
-      await capture(p, "21-sheet", look);
-      await apart(p, "sheet " + look);
-      await readable(p, row(p, 0, "Bind"), "chosen row");
-      await readable(p, row(p, 0, "Icebox"), "other row");
-      await readable(p, card(p, "Haven"), "current card");
-      await readable(p, card(p, "Ascent"), "other card");
-      await readable(p, link(p, "Haven stats"), "stats link");
-      await readable(p, firstBan(p), "first ban");
-      await readable(p, right(p).locator("button.vln").first(), "set line");
-      await readable(p, right(p).locator(".vopen button").first(), "open part button");
-      await readable(p, button(p, "Plan A"), "chosen plan");
+      await capture(p, "21-sheet", look, async () => {
+        await readable(p, row(p, 0, "Bind"), "chosen row");
+        await readable(p, row(p, 0, "Icebox"), "other row");
+        await readable(p, card(p, "Haven"), "current card");
+        await readable(p, card(p, "Ascent"), "other card");
+        await readable(p, link(p, "Haven stats"), "stats link");
+        await readable(p, firstBan(p), "first ban");
+        await readable(p, right(p).locator("button.vln").first(), "set line");
+        await readable(p, right(p).locator(".vopen button").first(), "open part button");
+        await readable(p, button(p, "Plan A"), "chosen plan");
+        await p.evaluate(() => document.activeElement.blur());
+      });
     }
 
     // A card that is pointed at or focused shows its map in the agents row.
@@ -465,8 +484,7 @@ async function otherOrders({ context, url, capture }) {
     await row(p, 0, "Icebox").click();
     await card(p, "Bind").click();
     await row(p, 0, "Icebox").click();
-    const mine = (await book(p)).A.orders["bo3:us"];
-    assert.ok(Object.keys(mine.answers).length);
+    let mine;
 
     const format = p.getByLabel("Format", { exact: true });
     // Each order: [id, format, first, upper, theyFirst, big, hasLast, setup]
@@ -551,6 +569,10 @@ async function otherOrders({ context, url, capture }) {
       if (upper) await p.getByLabel("Upper bracket").selectOption(upper);
       await p.getByLabel("Team A").selectOption(first);
       await setup();
+      if (id === "bo3-us") {
+        mine = (await book(p)).A.orders["bo3:us"];
+        assert.ok(Object.keys(mine.answers).length >= 3);
+      }
       await quiet(p);
       await hoverLotus();
       await p.waitForFunction(() => document.querySelectorAll(".cc-vagents__list > li").length === 15);
@@ -573,8 +595,6 @@ async function otherOrders({ context, url, capture }) {
       assert.ok(info.heads.every(h => !h.includes(team) && h.includes("they")), id + " heads use they");
       for (const look of ["white", "black"]) {
         await capture(p, "probe-order-" + id, look, hoverLotus);
-        await apart(p, id + " " + look);
-        await noStrayEllipsis(p, id + " " + look);
       }
       await p.mouse.move(2, 2);
     }
@@ -583,11 +603,10 @@ async function otherOrders({ context, url, capture }) {
     await format.selectOption("bo3");
     await p.getByLabel("Team A").selectOption("us");
     const back = (await book(p)).A.orders["bo3:us"];
-    assert.deepEqual(back.answers["0:"], mine.answers["0:"]);
-    assert.deepEqual(back.answers["2:icebox"], mine.answers["2:icebox"]);
+    assert.deepEqual(back, mine);
     await p.reload();
     await p.getByText("Official map wins", { exact: false }).waitFor();
-    assert.equal((await book(p)).A.orders["bo3:us"].answers["2:icebox"], mine.answers["2:icebox"]);
+    assert.deepEqual((await book(p)).A.orders["bo3:us"], mine);
   } finally { await c.close(); }
 
   // Also Bo5 us-first with a short name (Emberline) where "Emberline picks last Ascent or Sunset" wraps to 2 lines + 15 agents.
@@ -607,7 +626,6 @@ async function otherOrders({ context, url, capture }) {
     const hover = () => p2.locator(".vcards > li").filter({ hasText: "Lotus" }).hover();
     for (const look of ["white", "black"]) {
       await capture(p2, "probe-order-bo5-us-emberline-15", look, hover);
-      await apart(p2, "bo5-us-emberline-15 " + look);
     }
   } finally { await c2.close(); }
 }
@@ -630,20 +648,24 @@ async function fullToolLine({ context, url }) {
     });
     await p.locator(".vsheet button.vrow").nth(1).click(); // not the row already on the line
     await says(status(p), "Another tab changed the draft · Edit not saved");
-    const line = await p.locator(".vtool").evaluate(tool => {
-      const box = tool.getBoundingClientRect();
-      const items = [...tool.children].map(el => ({ el, r: el.getBoundingClientRect() }));
-      const out = items.filter(({ r }) => !r.width || r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 ||
-        r.bottom > box.bottom + 1).map(({ el }) => el.textContent.trim());
-      for (const [i, a] of items.entries()) for (const b of items.slice(i + 1)) {
-        if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1) out.push(a.el.textContent.trim() + " × " + b.el.textContent.trim());
-      }
-      const status = tool.querySelector("[role=status]");
-      return { height: box.height, out, selects: tool.querySelectorAll("select").length,
-        status: [getComputedStyle(status).fontSize, status.scrollHeight <= status.clientHeight + 2, status.scrollWidth <= status.clientWidth + 2],
-        page: document.documentElement.scrollWidth };
-    });
-    assert.deepEqual(line, { height: 37, out: [], selects: 3, status: ["12.5px", true, true], page: 1366 });
+    for (const [width, height] of [[1366, 768], [1440, 900]]) {
+      await p.setViewportSize({ width, height });
+      const line = await p.locator(".vtool").evaluate(tool => {
+        const box = tool.getBoundingClientRect();
+        const items = [...tool.children].map(el => ({ el, r: el.getBoundingClientRect() }));
+        const out = items.filter(({ r }) => !r.width || r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 ||
+          r.bottom > box.bottom + 1).map(({ el }) => el.textContent.trim());
+        for (const [i, a] of items.entries()) for (const b of items.slice(i + 1)) {
+          if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1) out.push(a.el.textContent.trim() + " × " + b.el.textContent.trim());
+        }
+        const status = tool.querySelector("[role=status]");
+        return { height: box.height, out, selects: tool.querySelectorAll("select").length,
+          status: [getComputedStyle(status).fontSize, status.getBoundingClientRect().width <= 13 * parseFloat(getComputedStyle(status).fontSize),
+            status.scrollHeight <= status.clientHeight + 2, status.scrollWidth <= status.clientWidth + 2],
+          page: document.documentElement.scrollWidth };
+      });
+      assert.deepEqual(line, { height: 37, out: [], selects: 3, status: ["12.5px", true, true, true], page: width });
+    }
   } finally { await c.close(); }
 }
 
@@ -702,7 +724,114 @@ async function firstBanRoundTrip({ context, url }) {
   } finally { await c.close(); }
 }
 
-export async function checkSheet(options) {
+async function blindHeaders({ context, url }) {
+  for (const team of ["Thunderwolves", "DragonMasters"]) {
+    const c = await context({ team });
+    const p = await c.newPage();
+    try {
+      await open(p, url);
+      await p.getByLabel("Format", { exact: true }).selectOption("upper-bo5");
+      for (const label of ["Team A", "Upper bracket"]) await p.getByLabel(label).selectOption("them");
+      await row(p, 0, "Sunset").click();
+      await row(p, 1, "Ascent").click();
+      await p.evaluate(() => document.fonts.ready);
+      for (const [width, height] of [[1366, 768], [1440, 900]]) {
+        await p.setViewportSize({ width, height });
+        const heads = p.locator(".vcol--blind h2");
+        assert.deepEqual(await heads.allTextContents(), [`If ${team} bans…`, `Then if ${team} bans…`]);
+        assert.ok(await heads.evaluateAll(list => list.every(h => h.offsetHeight <= h.parentElement.clientHeight && h.scrollWidth <= h.clientWidth)));
+        await apart(p, team + " " + width);
+      }
+    } finally { await c.close(); }
+  }
+}
+
+// A manual choice that disappeared cannot override the next undecided part.
+async function lostPart({ context, url }) {
+  const c = await context();
+  const p = await c.newPage();
+  try {
+    await open(p, url);
+    await card(p, "Corrode").click();
+    await card(p, "Bind").click();
+    await p.locator(".vfill").click();
+    await row(p, 0, "Icebox").click();
+    await row(p, 1, "Haven").click();
+    await card(p, "Lotus").click();
+    await row(p, 1, "Haven").click();
+    await button(p, "Sunset").click();
+    for (let i = 0; i < 3; i++) await button(p, "Attack").click();
+    assert.equal(await right(p).locator(".vopen").count(), 0);
+    await right(p).getByRole("button", { name: /^Set 2 / }).click();
+    await row(p, 0, "Bind").click();
+    assert.equal(await right(p).locator(".vopen").count(), 0);
+    await card(p, "Icebox").click();
+    const expanded = right(p).locator("button[aria-expanded=true]");
+    await says(expanded, "Set 1 · Icebox");
+    await row(p, 1, "Lotus").click();
+    await card(p, "Haven").click();
+    await row(p, 1, "Lotus").click();
+    await says(expanded, "Emberline bans last");
+  } finally { await c.close(); }
+}
+
+async function stableStats({ context, url }) {
+  const c = await context({ team: "Northern Example Warriors", fifteen: true });
+  const p = await c.newPage();
+  const positions = () => p.locator(".prep-steps, .vtool, .vtitle, .vcards").evaluateAll(list =>
+    list.map(el => el.getBoundingClientRect().top));
+  try {
+    await open(p, url);
+    await p.getByLabel("Format", { exact: true }).selectOption("bo5");
+    await card(p, "Corrode").click();
+    await row(p, 0, "Icebox").click();
+    await card(p, "Bind").click();
+    await row(p, 0, "Icebox").click();
+    for (const map of ["Sunset", "Lotus"]) {
+      await row(p, 1, "Haven").click();
+      await card(p, map).click();
+      await row(p, 1, "Haven").click();
+      await right(p).getByRole("button", { name: /^Set 1 / }).click();
+      await p.mouse.move(2, 2);
+      await quiet(p);
+      await p.evaluate(() => document.fonts.ready);
+      const stats = link(p, "Lotus stats");
+      const where = await positions();
+      const box = await stats.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await stats.evaluate(el => {
+        el.dataset.events = "";
+        for (const e of ["pointerover", "pointerout"]) el.addEventListener(e, () => { el.dataset.events += e; }, { once: true });
+      });
+      await p.mouse.move(x, y);
+      await p.locator('.cc-vagents[data-wrap="true"]').waitFor();
+      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await stats.getAttribute("data-events"), "pointerover");
+      assert.deepEqual(await positions(), where);
+      assert.deepEqual(await stats.boundingBox(), box);
+      await p.mouse.click(x, y);
+      await p.locator("#vpanel").waitFor();
+      assert.equal(new URL(p.url()).searchParams.get("open"), "lotus");
+      assert.deepEqual(await positions(), where);
+      await link(p, "Close record").click();
+      await p.locator(".vsheet").waitFor();
+      assert.deepEqual(await positions(), where);
+    }
+  } finally { await c.close(); }
+}
+
+export async function checkSheet({ capture, ...options }) {
+  // The runner restores 1366 after capture. Check each viewport while it is still active.
+  options.capture = (p, name, look, hold) => capture(p, name, look, async () => {
+    if (hold) await hold();
+    const view = name + " " + look + " " + p.viewportSize().width;
+    await apart(p, view);
+    await noStrayEllipsis(p, view);
+    if (await p.locator(".vsheet").isVisible()) assert.deepEqual(await p.locator(".vsheet").evaluate(contrast, "rest"), [], view);
+  });
+  await blindHeaders(options);
+  await lostPart(options);
+  await stableStats(options);
   await fullToolLine(options);
   await longNames(options);
   await firstBanRoundTrip(options);

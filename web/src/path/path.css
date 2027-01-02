@@ -1486,6 +1486,8 @@ a.card:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
 .cc .vsheet[data-big] .vcol header, .cc .vsheet[data-big] button.vrow { grid-template-columns: minmax(0, 1fr) 82px minmax(120px, .75fr); column-gap: 8px; }
 .cc .vsheet:not([data-big]) .vcol:not(.vcol--blind) header { grid-template-columns: minmax(0, 1fr) minmax(104px, .62fr); }
 .cc .vsheet .vcol--blind header { grid-template-columns: minmax(0, 1fr); }
+.cc .vsheet .vcol--blind + .vcol--blind header:has(h2[data-long]) { padding-inline: 4px; }
+.cc .vsheet .vcol--blind + .vcol--blind h2[data-long] { letter-spacing: -.065em; }
 .cc .vsheet .vcol--blind button.vrow { grid-template-columns: minmax(0, 1fr) 54px; }
 .cc .vcol header h2 + h2, .cc .vcol header span + h2 { padding-left: 11px; }
 .cc .vrows > li { height: var(--row); }
@@ -1586,7 +1588,7 @@ li[data-on] .vrow__answer { background: var(--page); border-color: var(--cc-gree
   .cc[data-page="veto"] .cc-toolbar.vtool:has(label + label) label select { max-width: 10.2em; }
   .cc[data-page="veto"] .cc-toolbar.vtool:has(label + label) .prep-save { margin-right: 0; }
   .cc .vtool .prep-save { max-width: 13em; margin-right: 4px; color: var(--soft); font-size: .93em; line-height: 1.2; text-align: right; }
-  .cc .vtool .prep-save[data-long] { font-size: 12.5px; max-width: 15.6em; }
+  .cc .vtool .prep-save[data-long] { font-size: 12.5px; }
 }
 /* A narrow computer window: the sheet of wide columns is drawn as the one of three. */
 @media (min-width: 1001px) and (max-width: 1260px) {

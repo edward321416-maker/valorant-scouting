@@ -91,7 +91,7 @@ export async function checkEntry({ browser, site, bundle = site, scratch, mode, 
       const fits = await p.evaluate(() => ({
         horizontal: document.documentElement.scrollWidth <= innerWidth + 1,
         vertical: document.documentElement.scrollHeight <= innerHeight + 1,
-        cut: [...document.querySelectorAll('.cc-top > *, .cc-pair p')].some((el) => el.scrollWidth > el.clientWidth + 1),
+        cut: [...document.querySelectorAll('.cc-top > *, .vtool > *, .cc-pair p')].some((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1),
       }));
       assert.ok(fits.horizontal && !fits.cut, name + " clipped");
       if (["stale", "clear", "single", "cards"].includes(name)) assert.ok(fits.vertical, name + " too tall");
@@ -259,6 +259,7 @@ export async function checkEntry({ browser, site, bundle = site, scratch, mode, 
       await p.locator(".vif button.vln").filter({ hasText: "Set 3" }).click();
       await p.locator(".vif .vopen").getByRole("button", { name: "Defense", exact: true }).press("Enter");
       await status(p, false).filter({ hasText: "Another tab changed the draft · Edit not saved" }).waitFor();
+      assert.ok(await p.locator(".vtitle h1").evaluate(el => el === document.activeElement), "focus after changed draft");
       await measure(status(p, false));
       await picture("stale");
       await other.bringToFront();
@@ -269,6 +270,7 @@ export async function checkEntry({ browser, site, bundle = site, scratch, mode, 
       await p.locator(".vif button.vln").filter({ hasText: "Set 1" }).click();
       await p.locator(".vif .vopen").getByRole("button", { name: "Defense", exact: true }).press("Enter");
       await status(p, false).filter({ hasText: "Another tab cleared the draft · Edit not saved" }).waitFor();
+      assert.ok(await p.locator(".vtitle h1").evaluate(el => el === document.activeElement), "focus after cleared draft");
       assert.equal(await p.evaluate((k) => localStorage.getItem(k), skey), null);
       await measure(status(p, false));
       await picture("clear");
